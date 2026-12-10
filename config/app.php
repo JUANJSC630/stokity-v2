@@ -62,6 +62,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Canonical Host and Legacy Hosts
+    |--------------------------------------------------------------------------
+    |
+    | When APP_CANONICAL_HOST is set (e.g. "stokity.app"), page loads that
+    | arrive on any host listed in APP_LEGACY_HOSTS (comma separated, e.g. the
+    | old Railway domain and "www.stokity.app") are redirected there. Leave
+    | both empty and nothing is redirected. See RedirectLegacyHosts.
+    |
+    */
+
+    'canonical_host' => env('APP_CANONICAL_HOST'),
+
+    'legacy_hosts' => array_values(array_filter(array_map(
+        'strtolower',
+        array_map('trim', explode(',', (string) env('APP_LEGACY_HOSTS', '')))
+    ))),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |
