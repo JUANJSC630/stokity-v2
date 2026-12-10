@@ -3,7 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TenantFeatureModules, type FeatureModuleItem } from '../tenant-feature-modules';
 
+import toast from 'react-hot-toast';
+
 vi.mock('@inertiajs/react', () => ({ router: { put: vi.fn(), post: vi.fn() } }));
+vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }));
 
 const batches = (enabled: boolean, fefo = false): FeatureModuleItem => ({
     key: 'batches',
@@ -54,5 +57,15 @@ describe('TenantFeatureModules', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Aplicar perfil Droguería' }));
 
         expect(router.post).toHaveBeenCalledWith('/admin/tenants/7/features/profile', { profile: 'drogueria' }, expect.anything());
+    });
+
+    it('shows the server rejection when the page was stale', () => {
+        renderCard([batches(true)]);
+
+        fireEvent.click(screen.getByRole('switch', { name: 'Vender primero el lote que vence primero (FEFO)' }));
+        const options = vi.mocked(router.put).mock.calls[0][2] as { onError: (errors: Record<string, string>) => void };
+        options.onError({ key: 'Primero activa el módulo para poder activar esta opción.' });
+
+        expect(toast.error).toHaveBeenCalledWith('Primero activa el módulo para poder activar esta opción.');
     });
 });

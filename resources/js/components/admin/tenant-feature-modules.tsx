@@ -2,6 +2,7 @@ import { OUTLINE_ACTION } from '@/components/admin/styles';
 import { Switch } from '@/components/ui/switch';
 import { formatDateTime } from '@/lib/format';
 import { router } from '@inertiajs/react';
+import toast from 'react-hot-toast';
 
 export interface FeatureOption {
     key: string;
@@ -44,7 +45,14 @@ interface Props {
  * but keep showing their stored value so turning the module back on is predictable.
  */
 export function TenantFeatureModules({ tenantId, modules, profiles, changes }: Props) {
-    const toggle = (key: string, enabled: boolean) => router.put(`/admin/tenants/${tenantId}/features`, { key, enabled }, { preserveScroll: true });
+    // The page may be stale (another super admin switched the module off):
+    // surface the server's rejection instead of failing silently.
+    const visitOptions = {
+        preserveScroll: true,
+        onError: (errors: Record<string, string>) => toast.error(Object.values(errors)[0] ?? 'No se pudo guardar el cambio.'),
+    };
+
+    const toggle = (key: string, enabled: boolean) => router.put(`/admin/tenants/${tenantId}/features`, { key, enabled }, visitOptions);
 
     const labels = new Map<string, string>();
     modules.forEach((module) => {
@@ -61,9 +69,7 @@ export function TenantFeatureModules({ tenantId, modules, profiles, changes }: P
                             key={profile.key}
                             type="button"
                             className={OUTLINE_ACTION}
-                            onClick={() =>
-                                router.post(`/admin/tenants/${tenantId}/features/profile`, { profile: profile.key }, { preserveScroll: true })
-                            }
+                            onClick={() => router.post(`/admin/tenants/${tenantId}/features/profile`, { profile: profile.key }, visitOptions)}
                         >
                             Aplicar perfil {profile.label}
                         </button>
