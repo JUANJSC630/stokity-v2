@@ -4,20 +4,53 @@ use Illuminate\Mail\Transport\ResendTransport;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Mail;
 
+/**
+ * Evaluates config/services.php with exactly these Resend variables defined, whatever the surrounding
+ * environment (CI copies .env.example, which defines RESEND_API_KEY empty), and restores it afterwards.
+ *
+ * @param  array<string, string>  $variables
+ */
 function resendKeyFromEnvironment(array $variables): ?string
 {
-    $repository = Env::getRepository();
+    $names = ['RESEND_API_KEY', 'RESEND_KEY'];
+    $saved = [];
+
+    $forget = function (string $name): void {
+        unset($_ENV[$name], $_SERVER[$name]);
+        putenv($name);
+    };
+
+    foreach ($names as $name) {
+        $saved[$name] = [$_ENV[$name] ?? null, $_SERVER[$name] ?? null, getenv($name)];
+        $forget($name);
+    }
 
     foreach ($variables as $name => $value) {
-        $repository->set($name, $value);
+        $_ENV[$name] = $_SERVER[$name] = $value;
+        putenv("{$name}={$value}");
     }
+
+    Env::enablePutenv();
 
     try {
         return (require config_path('services.php'))['resend']['key'];
     } finally {
-        foreach (array_keys($variables) as $name) {
-            $repository->clear($name);
+        foreach ($names as $name) {
+            $forget($name);
+            [$env, $server, $process] = $saved[$name];
+
+            if ($env !== null) {
+                $_ENV[$name] = $env;
+            }
+            if ($server !== null) {
+                $_SERVER[$name] = $server;
+            }
+            if ($process !== false) {
+                putenv("{$name}={$process}");
+            }
         }
+
+        Env::enablePutenv();
     }
 }
 
@@ -42,4 +75,12 @@ it('prefers RESEND_API_KEY when both are set', function () {
 
 it('has no key when neither variable is set, so the mailer cannot be built by accident', function () {
     expect(resendKeyFromEnvironment([]))->toBeNull();
+});
+
+it('ignores an empty RESEND_API_KEY and falls back to RESEND_KEY', function () {
+    expect(resendKeyFromEnvironment(['RESEND_API_KEY' => '', 'RESEND_KEY' => 're_from_old_name']))->toBe('re_from_old_name');
+});
+
+it('treats an empty RESEND_API_KEY on its own as no key', function () {
+    expect(resendKeyFromEnvironment(['RESEND_API_KEY' => '']))->toBeNull();
 });
