@@ -17,6 +17,7 @@
         "laravel/tinker": "^2.10.1",
         "mike42/escpos-php": "^4.0",
         "picqer/php-barcode-generator": "^3.2",
+        "resend/resend-php": "^1.20",
         "spatie/laravel-permission": "^8.3",
         "tightenco/ziggy": "^2.4"
     },
