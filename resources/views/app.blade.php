@@ -32,9 +32,18 @@
 
         <title inertia>{{ config('app.name', 'Stokity') }}</title>
 
-        @php $favicon = \App\Models\BusinessSetting::getSettings()->logo_url ?: '/stokity-icon.png'; @endphp
-        <link rel="icon" href="{{ $favicon }}" sizes="any">
-        <link rel="apple-touch-icon" href="{{ $favicon }}">
+        @php
+            $businessLogo = $page['props']['business']['logo_url'] ?? null;
+            $hasCustomLogo = $businessLogo && $businessLogo !== asset('stokity-icon.png');
+        @endphp
+        @if ($hasCustomLogo)
+            <link rel="icon" href="{{ $businessLogo }}" sizes="any">
+            <link rel="apple-touch-icon" href="{{ $businessLogo }}">
+        @else
+            <link rel="icon" href="/favicon.ico" sizes="48x48">
+            <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+            <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        @endif
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|playfair-display:400,600,700&display=swap" rel="stylesheet" />
