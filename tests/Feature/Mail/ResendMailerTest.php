@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Mail\Transport\ResendTransport;
-use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -30,8 +29,6 @@ function resendKeyFromEnvironment(array $variables): ?string
         putenv("{$name}={$value}");
     }
 
-    Env::enablePutenv();
-
     try {
         return (require config_path('services.php'))['resend']['key'];
     } finally {
@@ -49,8 +46,6 @@ function resendKeyFromEnvironment(array $variables): ?string
                 putenv("{$name}={$process}");
             }
         }
-
-        Env::enablePutenv();
     }
 }
 
