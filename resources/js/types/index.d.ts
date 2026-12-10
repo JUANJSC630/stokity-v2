@@ -105,6 +105,7 @@ export interface SharedData {
     };
     impersonating: { active: boolean; tenantName: string | null };
     hasWebStore: boolean; // Tenant has an active storefront API key — gates every web-store-only UI
+    features?: string[]; // Optional catalog modules on for this tenant (App\Enums\FeatureModule) — absent when none
     [key: string]: unknown;
 }
 

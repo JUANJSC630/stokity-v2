@@ -1,5 +1,6 @@
 import { DANGER_BUTTON, INPUT, PILL, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/admin/styles';
 import { initialsOf, LastActivity, latestTimestamp, StatusPill, TrialNote } from '@/components/admin/tenant-badges';
+import { TenantFeatureModules, type FeatureChange, type FeatureModuleItem, type FeatureProfileItem } from '@/components/admin/tenant-feature-modules';
 import { SwipeActions, SwipeActionsRow, type SwipeAction } from '@/components/ui/arc/swipe-actions';
 import { SlideConfirm } from '@/components/ui/bencho/slide-confirm';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -10,7 +11,7 @@ import { formatDate, formatDateTime, formatRelativeTime } from '@/lib/format';
 import { getRoleLabel } from '@/lib/roles';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Building2, ChevronLeft, ChevronRight, Copy, History, Key, LogIn, Pencil, Plus, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { Blocks, Building2, ChevronLeft, ChevronRight, Copy, History, Key, LogIn, Pencil, Plus, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 
@@ -64,6 +65,9 @@ interface Props {
     users: TenantUser[];
     branches: TenantBranch[];
     apiKeys: TenantApiKey[];
+    featureModules?: FeatureModuleItem[];
+    featureProfiles?: FeatureProfileItem[];
+    featureChanges?: FeatureChange[];
 }
 
 interface FlashProps {
@@ -103,7 +107,16 @@ function EmptyNote({ children }: { children: ReactNode }) {
 const MANAGEMENT_LINK =
     'flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
 
-export default function TenantShow({ tenant, metrics, users, branches, apiKeys }: Props) {
+export default function TenantShow({
+    tenant,
+    metrics,
+    users,
+    branches,
+    apiKeys,
+    featureModules = [],
+    featureProfiles = [],
+    featureChanges = [],
+}: Props) {
     const { props } = usePage<FlashProps>();
     const onBrand = useOnBrandColor();
     const [editing, setEditing] = useState(false);
@@ -520,6 +533,13 @@ export default function TenantShow({ tenant, metrics, users, branches, apiKeys }
                         </SwipeActions>
                     )}
                 </Section>
+
+                {/* Optional module catalog — hidden until a module is released */}
+                {featureModules.length > 0 && (
+                    <Section icon={Blocks} title="Módulos opcionales">
+                        <TenantFeatureModules tenantId={tenant.id} modules={featureModules} profiles={featureProfiles} changes={featureChanges} />
+                    </Section>
+                )}
             </div>
 
             {/* Edit */}

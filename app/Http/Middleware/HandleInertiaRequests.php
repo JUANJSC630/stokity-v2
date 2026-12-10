@@ -74,7 +74,24 @@ class HandleInertiaRequests extends Middleware
             ],
             'impersonating' => fn () => $this->impersonationInfo($request),
             'hasWebStore' => fn () => $this->tenants->get()?->hasWebStore() ?? false,
+            ...$this->sharedFeatures(),
         ];
+    }
+
+    /**
+     * Optional catalog modules switched on for the current tenant (see
+     * App\Enums\FeatureModule). Shared only when there is at least one, so
+     * a tenant that never enabled a module gets exactly the same props as
+     * before the catalog existed. Reads the tenant IdentifyTenant already
+     * loaded — no query.
+     *
+     * @return array{features?: list<string>}
+     */
+    private function sharedFeatures(): array
+    {
+        $features = $this->tenants->get()?->enabledFeatures() ?? [];
+
+        return $features === [] ? [] : ['features' => $features];
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FeatureModule;
 use App\Models\Concerns\BelongsToTenant;
 use App\Tenancy\TenantManager;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -90,10 +91,34 @@ class BusinessSetting extends Model
         return array_merge(self::MODULE_DEFAULTS, $this->module_config ?? []);
     }
 
-    /** Unknown module names are treated as enabled — fail open, never silently hide something real. */
+    /**
+     * Unknown module names are treated as enabled — fail open, never silently
+     * hide something real. The exception is the optional catalog
+     * (App\Enums\FeatureModule): those keys live on the tenant, are switched
+     * by the super admin only, and fail closed.
+     */
     public function isModuleEnabled(string $module): bool
     {
+        if (FeatureModule::owns($module)) {
+            return $this->owningTenant()?->hasFeature($module) ?? false;
+        }
+
         return $this->getModuleConfig()[$module] ?? true;
+    }
+
+    /**
+     * The tenant these settings belong to — the one already resolved for the
+     * request when it matches, so checking a feature costs no query.
+     */
+    private function owningTenant(): ?Tenant
+    {
+        $current = app(TenantManager::class)->get();
+
+        if ($current !== null && $current->id === $this->tenant_id) {
+            return $current;
+        }
+
+        return $this->tenant_id ? Tenant::find($this->tenant_id) : null;
     }
 
     /** Convenience for callers (routes, middleware) that only have a module name, not a loaded instance. */

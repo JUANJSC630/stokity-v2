@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ImpersonationLogController;
 use App\Http\Controllers\Admin\SuperAdminController;
 use App\Http\Controllers\Admin\TenantApiKeyController;
 use App\Http\Controllers\Admin\TenantController;
+use App\Http\Controllers\Admin\TenantFeatureController;
 use App\Http\Controllers\Admin\TenantRoleController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +40,10 @@ Route::middleware(['auth', 'super_admin'])->prefix('admin')->name('admin.')->gro
     Route::post('tenants/{tenant}/api-keys', [TenantApiKeyController::class, 'store'])->name('tenants.api-keys.store');
     Route::put('tenants/{tenant}/web-store', [TenantApiKeyController::class, 'toggleWebStore'])->name('tenants.web-store.toggle');
     Route::delete('tenants/{tenant}/api-keys/{apiKey}', [TenantApiKeyController::class, 'destroy'])->name('tenants.api-keys.destroy');
+
+    // Optional module catalog (App\Enums\FeatureModule) — super admin only.
+    Route::put('tenants/{tenant}/features', [TenantFeatureController::class, 'update'])->name('tenants.features.update');
+    Route::post('tenants/{tenant}/features/profile', [TenantFeatureController::class, 'applyProfile'])->name('tenants.features.profile');
 
     Route::get('impersonations', [ImpersonationLogController::class, 'index'])->name('impersonations.index');
 
