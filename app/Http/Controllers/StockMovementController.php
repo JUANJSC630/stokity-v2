@@ -12,7 +12,6 @@ use App\Services\Batches\BatchLedger;
 use App\Services\StockMovementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -189,7 +188,7 @@ class StockMovementController extends Controller
                 unitCost: $request->unit_cost !== null ? (float) $request->unit_cost : null,
                 movementDate: $request->movement_date,
                 batch: $request->type === 'ingreso' && filled($request->batch_number) && $this->capturesLots()
-                    ? BatchIntent::receipt($request->batch_number, $request->filled('expires_at') ? Carbon::parse($request->expires_at)->toDateString() : null)
+                    ? BatchIntent::receipt($request->batch_number, $request->expires_at)
                     : null,
             );
 

@@ -2,6 +2,8 @@
 
 namespace App\Services\Batches;
 
+use Illuminate\Support\Carbon;
+
 /**
  * What a caller of StockMovementService::record() knows about lots for one
  * movement. Without an intent the ledger applies its default rule (consume
@@ -14,10 +16,14 @@ final class BatchIntent
         public readonly ?string $expiresAt = null,
     ) {}
 
-    /** Incoming goods under a lot number and an optional expiry date (Y-m-d). */
+    /**
+     * Incoming goods under a lot number and an optional expiry date. The
+     * date is normalized to Y-m-d so the same day written differently always
+     * finds the same lot.
+     */
     public static function receipt(string $batchNumber, ?string $expiresAt): self
     {
-        return new self(trim($batchNumber), $expiresAt);
+        return new self(trim($batchNumber), filled($expiresAt) ? Carbon::parse($expiresAt)->toDateString() : null);
     }
 
     public function isReceipt(): bool
