@@ -1,3 +1,4 @@
+import { DrugInfoSummary, type SameIngredientProduct } from '@/components/products/drug-info-summary';
 import { StatusPill, TypePill, isLowStock } from '@/components/products/product-meta';
 import { Section } from '@/components/sales/form-fields';
 import { GrowBar } from '@/components/ui/bencho/grow-bar';
@@ -16,6 +17,8 @@ import QRCode from 'react-qr-code';
 
 interface ProductShowProps {
     product: Product;
+    /** Only sent while the optional "drug_info" module is on. */
+    sameIngredientProducts?: SameIngredientProduct[];
 }
 
 const formatPesos = (value: number): string => formatCurrency(value);
@@ -32,7 +35,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-export default function ProductShow({ product }: ProductShowProps) {
+export default function ProductShow({ product, sameIngredientProducts }: ProductShowProps) {
     const isService = product.type === 'servicio';
     const onBrand = useOnBrandColor();
     const printer = usePrinter();
@@ -230,6 +233,8 @@ export default function ProductShow({ product }: ProductShowProps) {
                         <Section title="Descripción">
                             <p className="px-5 pb-5 text-sm whitespace-pre-wrap">{product.description || 'Sin descripción'}</p>
                         </Section>
+
+                        {sameIngredientProducts && <DrugInfoSummary drugInfo={product.drug_info} sameIngredient={sameIngredientProducts} />}
                     </div>
 
                     <div className="flex flex-col gap-5">

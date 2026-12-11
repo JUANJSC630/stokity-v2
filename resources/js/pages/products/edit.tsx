@@ -1,5 +1,6 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
 import { ImageUpload } from '@/components/image-upload';
+import { DrugInfoFields, emptyDrugInfo } from '@/components/products/drug-info-fields';
 import { GalleryAltText } from '@/components/products/gallery-alt-text';
 import { MoneyField, NumberField, SwitchRow, TaxField } from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields } from '@/components/products/storefront-info-fields';
@@ -11,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
@@ -43,6 +45,8 @@ interface EditProductProps {
 export default function EditProduct({ product, categories = [], branches = [], suppliers = [], tags = [], userBranchId = null }: EditProductProps) {
     const { can } = usePermissions();
     const hasWebStore = useWebStore();
+    const { moduleEnabled } = useModules();
+    const hasDrugInfo = moduleEnabled('drug_info');
     const isService = product.type === 'servicio';
     const onBrand = useOnBrandColor();
 
@@ -123,6 +127,8 @@ export default function EditProduct({ product, categories = [], branches = [], s
         tag_ids: (product.tags ?? []).map((tag) => tag.id),
         sync_tags: true,
         ...emptyStorefrontInfo(product),
+        // Only sent while the module is on, so the request stays the same otherwise.
+        ...(hasDrugInfo ? emptyDrugInfo(product.drug_info) : {}),
         _method: 'PUT',
     });
 
@@ -397,6 +403,19 @@ export default function EditProduct({ product, categories = [], branches = [], s
                                     onChange={(value) => form.setData('min_stock', value)}
                                 />
                             </FormPanel>
+                        </div>
+                    )}
+
+                    {hasDrugInfo && (
+                        <div className="lg:col-start-1">
+                            <DrugInfoFields
+                                data={emptyDrugInfo(form.data)}
+                                errors={form.errors}
+                                onChange={(key, value) => {
+                                    form.setData(key, value);
+                                    form.clearErrors(key);
+                                }}
+                            />
                         </div>
                     )}
 

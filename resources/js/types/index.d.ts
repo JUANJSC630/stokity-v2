@@ -247,6 +247,17 @@ export interface Product {
     style?: string | null;
     seo_title?: string | null;
     seo_description?: string | null;
+    /** Only present while the optional "drug_info" module is on. */
+    drug_info?: ProductDrugInfo | null;
+}
+
+/** Medicine data of a product (optional "drug_info" module). */
+export interface ProductDrugInfo {
+    active_ingredients: string | null;
+    concentration: string | null;
+    dosage_form: string | null;
+    laboratory: string | null;
+    sanitary_registration: string | null;
 }
 
 export interface Sale {
