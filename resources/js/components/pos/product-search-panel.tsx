@@ -218,6 +218,11 @@ export function ProductSearchPanel({
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate text-[15px] font-medium">{product.name}</span>
                                     <span className="block truncate font-mono text-xs text-muted-foreground">{product.code}</span>
+                                    {product.drug_info?.active_ingredients && (
+                                        <span className="block truncate text-xs text-muted-foreground">
+                                            {[product.drug_info.active_ingredients, product.drug_info.concentration].filter(Boolean).join(' · ')}
+                                        </span>
+                                    )}
                                 </span>
                                 <span className="flex shrink-0 flex-col items-end gap-1">
                                     <span className="text-base font-bold tabular-nums">

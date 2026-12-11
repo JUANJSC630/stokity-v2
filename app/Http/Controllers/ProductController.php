@@ -11,6 +11,7 @@ use App\Models\ProductTag;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
 use App\Services\BlobStorageService;
+use App\Services\DrugInfoService;
 use App\Services\StockMovementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -25,6 +26,7 @@ class ProductController extends Controller
     public function __construct(
         private StockMovementService $stockMovements,
         private BlobStorageService $blob,
+        private DrugInfoService $drugInfo,
     ) {}
 
     /**
@@ -53,6 +55,7 @@ class ProductController extends Controller
                     $q->where('products.name', 'like', "%{$search}%")
                         ->orWhere('products.code', 'like', "%{$search}%")
                         ->orWhere('products.description', 'like', "%{$search}%");
+                    $this->drugInfo->orWhereIngredient($q, $search);
                 })
                 ->select('products.*');
         }
@@ -141,9 +144,14 @@ class ProductController extends Controller
 
         $tagIds = $validated['tag_ids'] ?? [];
         unset($validated['tag_ids'], $validated['sync_tags']);
+        $drugInfo = $this->drugInfo->pull($validated);
 
         $product = Product::create($validated);
         $product->tags()->sync($tagIds);
+
+        if ($drugInfo !== null) {
+            $this->drugInfo->save($product, $drugInfo);
+        }
 
         // Registrar en log - podría implementarse un sistema de auditoría aquí
         // Log::info('Product created', ['product_id' => $product->id, 'user_id' => Auth::id()]);
@@ -165,9 +173,14 @@ class ProductController extends Controller
         // Cargar relaciones
         $product->load(['category', 'branch']);
 
-        return Inertia::render('products/show', [
-            'product' => $product,
-        ]);
+        $props = ['product' => $product];
+
+        if ($this->drugInfo->enabled()) {
+            $product->load('drugInfo');
+            $props['sameIngredientProducts'] = $this->drugInfo->sameIngredient($product, $user);
+        }
+
+        return Inertia::render('products/show', $props);
     }
 
     /**
@@ -193,6 +206,10 @@ class ProductController extends Controller
 
         // Already linked suppliers with pivot data
         $product->load(['suppliers', 'tags:product_tags.id,product_tags.name', 'images']);
+
+        if ($this->drugInfo->enabled()) {
+            $product->load('drugInfo');
+        }
 
         return Inertia::render('products/edit', [
             'product' => $product,
@@ -237,9 +254,14 @@ class ProductController extends Controller
         $syncTags = array_key_exists('tag_ids', $validated) || ($validated['sync_tags'] ?? false);
         $tagIds = $validated['tag_ids'] ?? [];
         unset($validated['tag_ids'], $validated['sync_tags']);
+        $drugInfo = $this->drugInfo->pull($validated);
 
         // Actualizar el producto
         $product->update($validated);
+
+        if ($drugInfo !== null) {
+            $this->drugInfo->save($product, $drugInfo);
+        }
 
         if ($syncTags && collect($product->tags()->sync($tagIds))->flatten()->isNotEmpty()) {
             // Changing only the tags leaves the product row itself untouched,
@@ -507,6 +529,7 @@ class ProductController extends Controller
             $query->where(function ($sub) use ($q) {
                 $sub->where('name', 'like', "%{$q}%")
                     ->orWhere('code', 'like', "%{$q}%");
+                $this->drugInfo->orWhereIngredient($sub, $q);
             });
         }
 
@@ -528,6 +551,7 @@ class ProductController extends Controller
         //   3. Alphabetical
         $products = $query
             ->with(['category:id,name', 'branch:id,name'])
+            ->when($this->drugInfo->enabled(), fn ($q) => $q->with('drugInfo:id,product_id,active_ingredients,concentration'))
             ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [$q])
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$q.'%'])
             ->orderBy('name')

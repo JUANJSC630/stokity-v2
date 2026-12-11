@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -149,6 +150,17 @@ class Product extends Model
     public function tags(): BelongsToMany
     {
         return $this->belongsToMany(ProductTag::class)->withTimestamps()->orderBy('product_tags.name');
+    }
+
+    /**
+     * Medicine data — only read while the "drug_info" module is on
+     * (App\Services\DrugInfoService).
+     *
+     * @return HasOne<ProductDrugInfo, $this>
+     */
+    public function drugInfo(): HasOne
+    {
+        return $this->hasOne(ProductDrugInfo::class);
     }
 
     /**

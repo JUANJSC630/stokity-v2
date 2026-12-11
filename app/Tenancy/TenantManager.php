@@ -54,6 +54,16 @@ class TenantManager
         return $this->tenant !== null;
     }
 
+    /**
+     * Whether the current tenant has an optional catalog module/option on
+     * (see App\Enums\FeatureModule). False without a tenant. Reads the
+     * already-loaded Tenant — never queries.
+     */
+    public function hasFeature(string $key): bool
+    {
+        return $this->tenant?->hasFeature($key) ?? false;
+    }
+
     public function forget(): void
     {
         $this->tenant = null;
