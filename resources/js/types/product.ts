@@ -29,4 +29,6 @@ export interface Product {
     drug_info?: Pick<ProductDrugInfo, 'active_ingredients' | 'concentration'> | null;
     /** Only present while the optional "controlled_drugs" module is on. */
     control?: ProductControlFlags | null;
+    /** Only present while the optional "batches" module's expiry traffic light is on. */
+    expiry?: import('@/components/batches/expiry-meta').ProductExpiry | null;
 }

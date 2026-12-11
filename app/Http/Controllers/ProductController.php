@@ -11,6 +11,8 @@ use App\Models\ProductTag;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchLedger;
+use App\Services\Batches\ExpiryReport;
+use App\Services\Batches\ExpiryTrafficLight;
 use App\Services\BlobStorageService;
 use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
@@ -31,6 +33,8 @@ class ProductController extends Controller
         private DrugInfoService $drugInfo,
         private ControlledDrugService $controls,
         private BatchLedger $batches,
+        private ExpiryTrafficLight $expiry,
+        private ExpiryReport $expiryReport,
     ) {}
 
     /**
@@ -87,6 +91,10 @@ class ProductController extends Controller
 
         $this->controls->filter($query, $request->string('control')->toString());
 
+        if ($this->expiry->enabled() && in_array($request->input('expiry'), ExpiryTrafficLight::BANDS, true)) {
+            $query->whereIn('products.id', $this->expiryReport->productIdsInBand($request->input('expiry')));
+        }
+
         $products = $query->orderBy('created_at', 'desc')
             ->paginate(10)
             ->withQueryString();
@@ -95,6 +103,10 @@ class ProductController extends Controller
         // quien no tiene el permiso de campo products.view_purchase_price.
         if (! $user->can('products.view_purchase_price')) {
             $products->getCollection()->each->makeHidden(['purchase_price']);
+        }
+
+        if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
+            $this->attachExpiry($products->getCollection());
         }
 
         $categories = Category::where('status', true)->get();
@@ -109,7 +121,7 @@ class ProductController extends Controller
             'categories' => $categories,
             'branches' => $branches,
             'tags' => ProductTag::query()->orderBy('name')->get(['id', 'name']),
-            'filters' => $request->only(['search', 'status', 'category', 'branch', 'type', ...($this->controls->enabled() ? ['control'] : [])]),
+            'filters' => $request->only(['search', 'status', 'category', 'branch', 'type', ...($this->controls->enabled() ? ['control'] : []), ...($this->expiry->enabled() ? ['expiry'] : [])]),
         ]);
     }
 
@@ -591,6 +603,10 @@ class ProductController extends Controller
             ->limit(50)
             ->get(['id', 'name', 'code', 'sale_price', 'stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price']);
 
+        if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
+            $this->attachExpiry($products);
+        }
+
         return response()->json($products);
     }
 
@@ -627,6 +643,13 @@ class ProductController extends Controller
      */
     private function lotsOf(Product $product): array
     {
+        $traffic = [];
+        if ($this->expiry->enabled()) {
+            foreach ($this->expiryReport->rows(Auth::user(), ['product' => $product->id]) as $row) {
+                $traffic[$row['id']] = collect($row)->only(['band', 'days', 'unsold', 'return_deadline', 'action', 'weekly_pace'])->all();
+            }
+        }
+
         return [
             'items' => $this->batches->lotsInOrder($product, lock: false)
                 ->load('supplier:id,name')
@@ -638,8 +661,40 @@ class ProductController extends Controller
                     'quantity_remaining' => $lot->quantity_remaining,
                     'supplier' => $lot->supplier?->name,
                     'received_at' => $lot->received_at->toIso8601String(),
+                    ...($traffic[$lot->id] ?? []),
                 ])->values()->all(),
             'unassigned' => $this->batches->unassigned($product),
         ];
+    }
+
+    /**
+     * Adds the expiry traffic light to each product of a list (optional
+     * "batches" module, option "expiry_alerts"), in one query.
+     *
+     * @param  \Illuminate\Support\Collection<int, Product>  $products
+     */
+    private function attachExpiry(\Illuminate\Support\Collection $products): void
+    {
+        $badges = $this->expiryReport->badges(
+            $products->pluck('id')->all(),
+            fefo: app(\App\Tenancy\TenantManager::class)->hasFeature('batches.fefo'),
+            skipExpired: $this->batches->blocksExpired(),
+            stocks: $products->pluck('stock', 'id')->map(fn ($stock) => (int) $stock)->all(),
+        );
+        // With only "block_expired" on, the list still needs the sellable
+        // units (POS cap) but must not show the traffic light itself.
+        $showLight = $this->expiry->enabled();
+
+        $products->each(function (Product $product) use ($badges, $showLight) {
+            $badge = $badges[$product->id] ?? null;
+            if ($badge !== null && ! $showLight) {
+                $badge = [...$badge, 'band' => ExpiryTrafficLight::NONE, 'days' => null, 'next_batch' => null, 'next_band' => null, 'next_days' => null];
+            }
+
+            $product->setAttribute('expiry', $badge === null ? null : [
+                ...$badge,
+                'sellable_stock' => $this->batches->blocksExpired() ? max(0, $product->stock - $badge['expired_units']) : $product->stock,
+            ]);
+        });
     }
 }

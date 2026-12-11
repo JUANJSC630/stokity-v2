@@ -132,6 +132,7 @@ class DashboardController extends Controller
                 'revenue' => $previousMonthMetrics['total_revenue'],
                 'revenue_same_period' => $prevSamePeriodAgg->revenue,
             ],
+            ...$this->expiryCard($user),
         ]);
     }
 
@@ -207,6 +208,31 @@ class DashboardController extends Controller
             ->first();
 
         return ['count' => (int) ($row->count ?? 0), 'balance' => (float) ($row->balance ?? 0)];
+    }
+
+    /**
+     * The "Vencimientos" card (optional "batches" module, option
+     * "expiry_alerts"): the prop is only sent when the module is on and the
+     * user may see lots, so every other dashboard stays exactly the same.
+     *
+     * @return array{expiry?: array<string, mixed>}
+     */
+    private function expiryCard(User $user): array
+    {
+        if (! app(\App\Services\Batches\ExpiryTrafficLight::class)->enabled() || ! $user->can('batches.view')) {
+            // A dashboard left open polls `expiry` by name: answer null so the
+            // card disappears, but never add the key to a normal visit.
+            return in_array('expiry', explode(',', (string) request()->header('X-Inertia-Partial-Data')), true) ? ['expiry' => null] : [];
+        }
+
+        $report = app(\App\Services\Batches\ExpiryReport::class);
+        $rows = $report->rows($user);
+        $nextReturn = $rows->filter(fn (array $row) => $row['action']['type'] === 'return')->sortBy('return_deadline')->first();
+
+        return ['expiry' => [
+            'summary' => $report->summary($rows),
+            'next_return' => $nextReturn ? collect($nextReturn)->only(['product', 'batch_number', 'return_deadline'])->all() : null,
+        ]];
     }
 
     /**

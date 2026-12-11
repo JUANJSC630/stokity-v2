@@ -14,7 +14,17 @@ final class BatchIntent
     public function __construct(
         public readonly ?string $batchNumber = null,
         public readonly ?string $expiresAt = null,
+        public readonly bool $isSale = false,
     ) {}
+
+    /**
+     * Units leaving because they were sold (POS, pending sale completion,
+     * credits): the only movements the "block_expired" option stops.
+     */
+    public static function sale(): self
+    {
+        return new self(isSale: true);
+    }
 
     /**
      * Incoming goods under a lot number and an optional expiry date. The

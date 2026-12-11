@@ -417,7 +417,7 @@ describe('permissions', function () {
         $this->actingAs($world['admin'])->put("/admin/tenants/{$world['tenant']->id}/features", ['key' => 'batches', 'enabled' => true])->assertForbidden();
         $this->actingAs($owner)->put("/admin/tenants/{$world['tenant']->id}/features", ['key' => 'batches', 'enabled' => true])->assertSessionHasNoErrors();
         $this->actingAs($owner)->put("/admin/tenants/{$world['tenant']->id}/features", ['key' => 'batches.fefo', 'enabled' => true])->assertSessionHasNoErrors();
-        $this->actingAs($owner)->put("/admin/tenants/{$world['tenant']->id}/features", ['key' => 'batches.expiry_alerts', 'enabled' => true])->assertSessionHasErrors('key');
+        $this->actingAs($owner)->put("/admin/tenants/{$world['tenant']->id}/features", ['key' => 'batches.traceability', 'enabled' => true])->assertSessionHasErrors('key');
 
         expect($world['tenant']->fresh()->enabledFeatures())->toBe(['batches', 'batches.fefo']);
     });

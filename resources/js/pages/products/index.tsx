@@ -40,6 +40,7 @@ interface ProductsPageProps {
         branch?: string;
         type?: string;
         control?: string;
+        expiry?: string;
     };
 }
 
@@ -57,7 +58,7 @@ const TYPE_TABS = [
 const formatCount = (value: number): string => String(value);
 
 /** Filter grid width by how many selects are shown (literal classes for Tailwind). */
-const FILTER_COLUMNS: Record<number, string> = { 2: 'md:grid-cols-2', 3: 'md:grid-cols-3', 4: 'md:grid-cols-4' };
+const FILTER_COLUMNS: Record<number, string> = { 2: 'md:grid-cols-2', 3: 'md:grid-cols-3', 4: 'md:grid-cols-4', 5: 'md:grid-cols-5' };
 
 export default function Products({
     products,
@@ -74,6 +75,7 @@ export default function Products({
     const [branch, setBranch] = useState(filters?.branch || 'all');
     const [typeFilter, setTypeFilter] = useState(filters?.type || 'all');
     const [control, setControl] = useState(filters?.control || 'all');
+    const [expiry, setExpiry] = useState(filters?.expiry || 'all');
     const [isSearching, setIsSearching] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [printingLabels, setPrintingLabels] = useState(false);
@@ -99,6 +101,7 @@ export default function Products({
     const hasWebStore = useWebStore();
     const { moduleEnabled } = useModules();
     const hasControls = moduleEnabled('controlled_drugs');
+    const hasExpiry = moduleEnabled('batches.expiry_alerts');
     // branches.view: only Administrador holds it among the default roles —
     // matches the previous admin-only branch column/filter exactly.
     const isAdmin = can('branches.view');
@@ -138,6 +141,7 @@ export default function Products({
         branchParam = branch,
         typeParam = typeFilter,
         controlParam = control,
+        expiryParam = expiry,
     ) => {
         setIsSearching(true);
         const params = new URLSearchParams();
@@ -148,6 +152,7 @@ export default function Products({
         if (branchParam && branchParam !== 'all') params.append('branch', branchParam);
         if (typeParam && typeParam !== 'all') params.append('type', typeParam);
         if (controlParam && controlParam !== 'all') params.append('control', controlParam);
+        if (expiryParam && expiryParam !== 'all') params.append('expiry', expiryParam);
 
         router.visit(`/products?${params.toString()}`, {
             preserveState: true,
@@ -311,8 +316,8 @@ export default function Products({
                     <div
                         className={cn(
                             'grid grid-cols-2 gap-3',
-                            FILTER_COLUMNS[2 + (isAdmin && branches.length > 0 ? 1 : 0) + (hasControls ? 1 : 0)],
-                            hasControls ? 'lg:max-w-4xl' : 'lg:max-w-2xl',
+                            FILTER_COLUMNS[2 + (isAdmin && branches.length > 0 ? 1 : 0) + (hasControls ? 1 : 0) + (hasExpiry ? 1 : 0)],
+                            hasControls || hasExpiry ? 'lg:max-w-5xl' : 'lg:max-w-2xl',
                         )}
                     >
                         <div className="space-y-1.5">
@@ -356,6 +361,33 @@ export default function Products({
                             </Select>
                         </div>
 
+                        {hasExpiry && (
+                            <div className="space-y-1.5">
+                                <label htmlFor="expiry-filter" className="text-xs font-medium text-muted-foreground">
+                                    Vencimiento
+                                </label>
+                                <Select
+                                    value={expiry}
+                                    onValueChange={(value) => {
+                                        setExpiry(value);
+                                        if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+                                        applyFilters(search, status, category, branch, typeFilter, control, value);
+                                    }}
+                                >
+                                    <SelectTrigger id="expiry-filter" className={SELECT_TRIGGER}>
+                                        <SelectValue placeholder="Vencimiento" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">Todos</SelectItem>
+                                        <SelectItem value="expired">Vencidos</SelectItem>
+                                        <SelectItem value="red">Rojo</SelectItem>
+                                        <SelectItem value="yellow">Amarillo</SelectItem>
+                                        <SelectItem value="green">Verde</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
+
                         {hasControls && (
                             <div className="space-y-1.5">
                                 <label htmlFor="control-filter" className="text-xs font-medium text-muted-foreground">
@@ -365,6 +397,7 @@ export default function Products({
                                     value={control}
                                     onValueChange={(value) => {
                                         setControl(value);
+                                        if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
                                         applyFilters(search, status, category, branch, typeFilter, value);
                                     }}
                                 >

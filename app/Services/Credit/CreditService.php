@@ -5,6 +5,7 @@ namespace App\Services\Credit;
 use App\Models\CreditSale;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Batches\BatchLedger;
 use App\Services\Credit\Strategies\CreditStrategyInterface;
 use App\Services\Credit\Strategies\DeferredSaleStrategy;
 use App\Services\Credit\Strategies\ImmediateSaleStrategy;
@@ -167,17 +168,29 @@ class CreditService
      */
     private function validateStock(array $items, bool $checkReserved): void
     {
+        // One check per product: two lines of the same product must not each
+        // pass against the same available units.
+        $quantities = [];
         foreach ($items as $item) {
+            $quantities[$item['product_id']] = ($quantities[$item['product_id']] ?? 0) + $item['quantity'];
+        }
+
+        foreach ($quantities as $productId => $quantity) {
+            $item = ['product_id' => $productId, 'quantity' => $quantity];
             $product = Product::find($item['product_id']);
             if (! $product || $product->isService()) {
                 continue;
             }
 
-            $available = $checkReserved ? $product->availableStock() : $product->stock;
+            // Without the optional "batches" module (or its block_expired
+            // option) sellable() is the plain stock and runs no query.
+            $sellable = app(BatchLedger::class)->sellable($product);
+            $available = $checkReserved ? max(0, $sellable - ($product->reserved_stock ?? 0)) : $sellable;
 
             if ($available < $item['quantity']) {
                 throw new \RuntimeException(
                     "Stock insuficiente para {$product->name}. Disponible: {$available}"
+                    .($sellable < $product->stock ? ' (sin contar unidades vencidas)' : '')
                 );
             }
         }

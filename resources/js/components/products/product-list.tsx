@@ -1,3 +1,4 @@
+import { ExpiryChip } from '@/components/batches/expiry-meta';
 import { SwipeActions, SwipeActionsRow } from '@/components/ui/arc/swipe-actions';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -93,6 +94,9 @@ export function ProductCards({ products, selectable, selectedIds, onToggle, busy
                                         )}
                                         {!product.status && <StatusPill active={false} className="px-2 py-0.5" />}
                                         <ControlPills control={product.control} />
+                                        {product.expiry && product.expiry.band !== 'none' && (
+                                            <ExpiryChip band={product.expiry.band} days={product.expiry.days} />
+                                        )}
                                     </span>
                                 </span>
                             </Link>
@@ -174,6 +178,9 @@ export function ProductTable({ products, selectable, selectedIds, onToggle, busy
                                     </Link>
                                     <p className="font-mono text-xs text-muted-foreground">{product.code}</p>
                                     <ControlPills control={product.control} className="mt-1" />
+                                    {product.expiry && product.expiry.band !== 'none' && (
+                                        <ExpiryChip band={product.expiry.band} days={product.expiry.days} className="mt-1" />
+                                    )}
                                 </div>
                             </div>
                         </td>
