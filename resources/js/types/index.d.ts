@@ -251,6 +251,8 @@ export interface Product {
     drug_info?: ProductDrugInfo | null;
     /** Only present while the optional "controlled_drugs" module is on. */
     control?: ProductControlFlags | null;
+    /** Only present while the optional "batches" module's expiry traffic light is on. */
+    expiry?: import('@/components/batches/expiry-meta').ProductExpiry | null;
 }
 
 /** Prescription / controlled flags of a product (optional "controlled_drugs" module). */

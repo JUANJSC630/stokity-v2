@@ -1,5 +1,6 @@
+import { actionLabel, BAND, ExpiryChip, formatDay, type ExpiryAction, type ExpiryBand } from '@/components/batches/expiry-meta';
 import { Section } from '@/components/sales/form-fields';
-import { formatDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 export interface ProductLot {
     id: number;
@@ -9,6 +10,10 @@ export interface ProductLot {
     quantity_remaining: number;
     supplier: string | null;
     received_at: string;
+    /** Only present while the expiry traffic light ("expiry_alerts") is on. */
+    band?: ExpiryBand;
+    days?: number | null;
+    action?: ExpiryAction;
 }
 
 export interface ProductLots {
@@ -16,19 +21,61 @@ export interface ProductLots {
     unassigned: number;
 }
 
-/** A Y-m-d calendar date, read as noon in Bogotá so no browser time zone can move it to another day. */
-const formatDay = (day: string): string => formatDate(`${day}T12:00:00-05:00`);
-
 /** Today's calendar date in Bogotá (the business day), as Y-m-d. */
 export const bogotaToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
 
 const isExpired = (day: string | null, today: string): boolean => day !== null && day < today;
 
+/** Days the timeline spans, from today. */
+const TIMELINE_DAYS = 540;
+
+/** Each dated lot placed on an 18-month line, coloured by its band. */
+function LotTimeline({ lots }: { lots: ProductLot[] }) {
+    const dated = lots.filter((lot) => lot.band && lot.days !== null && lot.days !== undefined).sort((a, b) => (a.days ?? 0) - (b.days ?? 0));
+    if (dated.length === 0) return null;
+
+    const position = (days: number): number => Math.min(100, Math.max(0, (days / TIMELINE_DAYS) * 100));
+    // Labels near an edge align inwards so they are never cut; neighbours alternate rows so they never overlap.
+    const anchor = (percent: number): string => (percent < 8 ? 'translate-x-0' : percent > 92 ? '-translate-x-full' : '-translate-x-1/2');
+
+    return (
+        <div className="relative mx-5 mb-4 h-[4.5rem]" role="img" aria-label="Línea de tiempo de vencimiento de los lotes">
+            <div className="absolute inset-x-0 top-6 h-2 rounded-full bg-muted" />
+            <span className="absolute top-0 left-0 text-[11px] text-muted-foreground">hoy</span>
+            <span className="absolute top-0 right-0 text-[11px] text-muted-foreground">+ 18 meses</span>
+            {dated.map((lot, index) => (
+                <span
+                    key={lot.id}
+                    className={cn(
+                        'absolute text-[11px] font-bold whitespace-nowrap',
+                        index % 2 === 0 ? 'top-9' : 'top-[3.25rem]',
+                        anchor(position(lot.days ?? 0)),
+                        BAND[lot.band ?? 'none'].text,
+                    )}
+                    style={{ left: `${position(lot.days ?? 0)}%` }}
+                >
+                    ▲ {lot.batch_number}
+                </span>
+            ))}
+            {dated.map((lot) => (
+                <span
+                    key={`dot-${lot.id}`}
+                    className={cn('absolute top-5 size-4 -translate-x-1/2 rounded-full border-2 border-card', BAND[lot.band ?? 'none'].dot)}
+                    style={{ left: `${position(lot.days ?? 0)}%` }}
+                />
+            ))}
+        </div>
+    );
+}
+
 /**
  * The product's lots in the order they are sold from, and the units not under
- * any lot (optional "batches" module).
+ * any lot (optional "batches" module). With the expiry traffic light on, each
+ * lot shows its colour, what to do with it and where it sits on a timeline.
  */
 export function ProductLotsSection({ lots, today = bogotaToday() }: { lots: ProductLots; today?: string }) {
+    const withTraffic = lots.items.some((lot) => lot.band !== undefined);
+
     return (
         <Section title="Lotes">
             {lots.items.length === 0 ? (
@@ -36,38 +83,54 @@ export function ProductLotsSection({ lots, today = bogotaToday() }: { lots: Prod
                     Sin lotes registrados. Registra el lote y el vencimiento al hacer un <b>Ingreso</b> en Movimientos de Stock.
                 </p>
             ) : (
-                <div className="overflow-x-auto px-5 pb-2">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-left text-xs text-muted-foreground uppercase">
-                                <th className="py-2 pr-3 font-medium">Lote</th>
-                                <th className="py-2 pr-3 font-medium">Vence</th>
-                                <th className="py-2 pr-3 text-right font-medium">Quedan</th>
-                                <th className="py-2 font-medium">Proveedor</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/50">
-                            {lots.items.map((lot) => (
-                                <tr key={lot.id}>
-                                    <td className="py-2.5 pr-3 font-mono">{lot.batch_number}</td>
-                                    <td className="py-2.5 pr-3 whitespace-nowrap">
-                                        {lot.expires_at ? formatDay(lot.expires_at) : 'Sin fecha'}
-                                        {isExpired(lot.expires_at, today) && (
-                                            <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-950/50 dark:text-red-300">
-                                                Vencido
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">
-                                        {lot.quantity_remaining}
-                                        <span className="font-normal text-muted-foreground"> / {lot.quantity_received}</span>
-                                    </td>
-                                    <td className="py-2.5 text-muted-foreground">{lot.supplier ?? '—'}</td>
+                <>
+                    {withTraffic && <LotTimeline lots={lots.items} />}
+                    <div className="overflow-x-auto px-5 pb-2">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="text-left text-xs text-muted-foreground uppercase">
+                                    <th className="py-2 pr-3 font-medium">Lote</th>
+                                    <th className="py-2 pr-3 font-medium">Vence</th>
+                                    <th className="py-2 pr-3 text-right font-medium">Quedan</th>
+                                    <th className="py-2 pr-3 font-medium">Proveedor</th>
+                                    {withTraffic && <th className="py-2 font-medium">Qué hacer</th>}
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody className="divide-y divide-border/50">
+                                {lots.items.map((lot) => (
+                                    <tr key={lot.id}>
+                                        <td className="py-2.5 pr-3 font-mono">{lot.batch_number}</td>
+                                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                                            {lot.band ? (
+                                                <span className="flex flex-col items-start gap-1">
+                                                    <ExpiryChip band={lot.band} days={lot.days ?? null} />
+                                                    {lot.expires_at && (
+                                                        <span className="text-xs text-muted-foreground">{formatDay(lot.expires_at)}</span>
+                                                    )}
+                                                </span>
+                                            ) : (
+                                                <>
+                                                    {lot.expires_at ? formatDay(lot.expires_at) : 'Sin fecha'}
+                                                    {isExpired(lot.expires_at, today) && (
+                                                        <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-950/50 dark:text-red-300">
+                                                            Vencido
+                                                        </span>
+                                                    )}
+                                                </>
+                                            )}
+                                        </td>
+                                        <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">
+                                            {lot.quantity_remaining}
+                                            <span className="font-normal text-muted-foreground"> / {lot.quantity_received}</span>
+                                        </td>
+                                        <td className="py-2.5 pr-3 text-muted-foreground">{lot.supplier ?? '—'}</td>
+                                        {withTraffic && <td className="py-2.5 text-[13px]">{lot.action ? actionLabel(lot.action).title : '—'}</td>}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </>
             )}
             <p className="border-t border-border/50 px-5 py-3 text-sm text-muted-foreground">
                 Sin lote: <span className="font-semibold text-foreground tabular-nums">{lots.unassigned}</span> unidades

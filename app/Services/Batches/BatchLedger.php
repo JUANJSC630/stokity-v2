@@ -43,7 +43,9 @@ class BatchLedger
 
         $delta = $movement->new_stock - $movement->previous_stock;
 
-        if ($delta < 0) {
+        if ($delta < 0 && $intent?->isSale && $this->blocksExpired()) {
+            $this->consumeSellable($product, -$delta, $movement);
+        } elseif ($delta < 0) {
             $this->consume($product, -$delta, BatchMovement::TYPE_CONSUMPTION, $movement);
         } elseif ($delta > 0 && $intent?->isReceipt()) {
             $this->receive($product, $delta, $intent, $movement);
@@ -72,6 +74,66 @@ class BatchLedger
         $this->consume($product, $excess, BatchMovement::TYPE_RECONCILIATION, $movement, fefo: true);
 
         return $excess;
+    }
+
+    public function blocksExpired(): bool
+    {
+        return $this->tenants->hasFeature('batches.block_expired');
+    }
+
+    /**
+     * Units under lots whose expiry date has passed.
+     */
+    public function expiredUnits(Product $product): int
+    {
+        return (int) ProductBatch::query()
+            ->where('product_id', $product->id)
+            ->where('quantity_remaining', '>', 0)
+            ->whereNotNull('expires_at')
+            ->whereDate('expires_at', '<', today())
+            ->sum('quantity_remaining');
+    }
+
+    /**
+     * What a sale may take of the product's stock: everything except expired
+     * lots while "block_expired" is on (unknown expiry — "sin lote" — sells).
+     */
+    public function sellable(Product $product): int
+    {
+        if (! $this->enabled() || ! $this->blocksExpired() || $product->isService()) {
+            return $product->stock;
+        }
+
+        return max(0, $product->stock - $this->expiredUnits($product));
+    }
+
+    /**
+     * A sale with "block_expired" on: skips expired lots and fails — rolling
+     * back the caller's transaction — when the units still good, plus "sin
+     * lote", cannot cover it.
+     */
+    private function consumeSellable(Product $product, int $quantity, StockMovement $movement): void
+    {
+        $lots = $this->lotsInOrder($product);
+        $expired = $lots->filter(fn (ProductBatch $lot) => $lot->isExpired());
+        $sellable = $movement->previous_stock - (int) $expired->sum('quantity_remaining');
+
+        if ($quantity > $sellable) {
+            throw new \RuntimeException(
+                "{$product->name}: solo hay ".max(0, $sellable).' sin vencer. Las unidades de lotes vencidos no se pueden vender.'
+            );
+        }
+
+        foreach ($lots->reject(fn (ProductBatch $lot) => $lot->isExpired()) as $lot) {
+            if ($quantity <= 0) {
+                return;
+            }
+
+            $taken = min($quantity, $lot->quantity_remaining);
+            $lot->decrement('quantity_remaining', $taken);
+            $this->log($lot, -$taken, BatchMovement::TYPE_CONSUMPTION, $movement);
+            $quantity -= $taken;
+        }
     }
 
     /**

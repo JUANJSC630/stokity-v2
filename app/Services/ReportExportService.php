@@ -29,6 +29,23 @@ class ReportExportService
     }
 
     /**
+     * A CSV of a header row plus data rows, with the same formula
+     * neutralization as every other export.
+     *
+     * @param  list<string>  $header
+     * @param  iterable<list<string|int|float|null>>  $rows
+     */
+    public function streamRows(string $filename, array $header, iterable $rows): StreamedResponse
+    {
+        return $this->streamCsv($filename, function ($handle) use ($header, $rows) {
+            $this->writeRow($handle, $header);
+            foreach ($rows as $row) {
+                $this->writeRow($handle, $row);
+            }
+        });
+    }
+
+    /**
      * Write a single CSV row to a file handle.
      *
      * @param  resource  $handle

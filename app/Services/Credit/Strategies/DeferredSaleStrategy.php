@@ -7,6 +7,7 @@ use App\Models\CreditSale;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\Batches\BatchIntent;
 use App\Services\StockMovementService;
 
 /**
@@ -106,6 +107,7 @@ class DeferredSaleStrategy implements CreditStrategyInterface
                     userId: $user->id,
                     reference: $sale->code,
                     notes: "Crédito #{$credit->code} completado — Venta #{$sale->code}",
+                    batch: BatchIntent::sale(),
                 );
             }
         }

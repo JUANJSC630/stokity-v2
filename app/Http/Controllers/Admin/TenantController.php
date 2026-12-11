@@ -149,6 +149,7 @@ class TenantController extends Controller
                 'key' => $profile->value,
                 'label' => $profile->label(),
             ], array_filter(FeatureProfile::cases(), fn (FeatureProfile $profile) => $profile->releasedKeys() !== []))),
+            ...$this->expiryThresholds($tenant),
             'featureChanges' => TenantFeatureChange::query()
                 ->where('tenant_id', $tenant->id)
                 ->with('superAdmin:id,name')
@@ -164,6 +165,36 @@ class TenantController extends Controller
                     'created_at' => $change->created_at->toIso8601String(),
                 ]),
         ]);
+    }
+
+    /**
+     * The tenant's expiry traffic-light rules, only while it has the
+     * "batches" module on (the card would be noise otherwise).
+     *
+     * @return array{expiryThresholds?: array<string, mixed>}
+     */
+    private function expiryThresholds(Tenant $tenant): array
+    {
+        if (! $tenant->hasFeature('batches') || ! FeatureModule::Batches->isOptionReleased('expiry_alerts')) {
+            return [];
+        }
+
+        return ['expiryThresholds' => app(\App\Tenancy\TenantManager::class)->runAs($tenant, function () {
+            $rules = \App\Models\ExpiryThreshold::query()->get()->keyBy(fn ($rule) => (string) $rule->supplier_id);
+            $business = $rules->get('');
+
+            return [
+                'defaults' => ['red_days' => \App\Services\Batches\ExpiryTrafficLight::DEFAULT_RED_DAYS, 'yellow_days' => \App\Services\Batches\ExpiryTrafficLight::DEFAULT_YELLOW_DAYS],
+                'business' => $business ? ['red_days' => $business->red_days, 'yellow_days' => $business->yellow_days] : null,
+                'suppliers' => \App\Models\Supplier::query()->orderBy('name')->get(['id', 'name'])->map(fn ($supplier) => [
+                    'id' => $supplier->id,
+                    'name' => $supplier->name,
+                    'rule' => ($rule = $rules->get((string) $supplier->id))
+                        ? ['red_days' => $rule->red_days, 'yellow_days' => $rule->yellow_days, 'return_days' => $rule->return_days]
+                        : null,
+                ])->values()->all(),
+            ];
+        })];
     }
 
     public function create(): Response

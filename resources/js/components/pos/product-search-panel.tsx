@@ -1,3 +1,4 @@
+import { BAND, daysLabel } from '@/components/batches/expiry-meta';
 import { ControlPills } from '@/components/products/control-flags';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { formatCurrency } from '@/lib/format';
@@ -220,6 +221,14 @@ export function ProductSearchPanel({
                                     <span className="block truncate text-[15px] font-medium">{product.name}</span>
                                     <span className="block truncate font-mono text-xs text-muted-foreground">{product.code}</span>
                                     <ControlPills control={product.control} className="mt-0.5" />
+                                    {product.expiry?.next_batch && product.expiry.next_band && (
+                                        <span className="block truncate text-xs text-muted-foreground">
+                                            Sale del lote {product.expiry.next_batch} ·{' '}
+                                            <span className={`font-semibold ${BAND[product.expiry.next_band].text}`}>
+                                                {daysLabel(product.expiry.next_days).toLowerCase()}
+                                            </span>
+                                        </span>
+                                    )}
                                     {product.drug_info?.active_ingredients && (
                                         <span className="block truncate text-xs text-muted-foreground">
                                             {[product.drug_info.active_ingredients, product.drug_info.concentration].filter(Boolean).join(' · ')}
@@ -244,6 +253,11 @@ export function ProductSearchPanel({
                                             )}
                                         >
                                             Stock: {product.stock}
+                                        </span>
+                                    )}
+                                    {!isService && (product.expiry?.expired_units ?? 0) > 0 && (
+                                        <span className={`block text-[11px] font-semibold ${BAND.expired.text}`}>
+                                            {product.expiry?.expired_units} vencidas
                                         </span>
                                     )}
                                 </span>

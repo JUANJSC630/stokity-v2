@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ImpersonationLogController;
 use App\Http\Controllers\Admin\SuperAdminController;
 use App\Http\Controllers\Admin\TenantApiKeyController;
 use App\Http\Controllers\Admin\TenantController;
+use App\Http\Controllers\Admin\TenantExpiryThresholdController;
 use App\Http\Controllers\Admin\TenantFeatureController;
 use App\Http\Controllers\Admin\TenantRoleController;
 use Illuminate\Support\Facades\Route;
@@ -44,6 +45,9 @@ Route::middleware(['auth', 'super_admin'])->prefix('admin')->name('admin.')->gro
     // Optional module catalog (App\Enums\FeatureModule) — super admin only.
     Route::put('tenants/{tenant}/features', [TenantFeatureController::class, 'update'])->name('tenants.features.update');
     Route::post('tenants/{tenant}/features/profile', [TenantFeatureController::class, 'applyProfile'])->name('tenants.features.profile');
+    Route::put('tenants/{tenant}/expiry-thresholds', [TenantExpiryThresholdController::class, 'updateBusiness'])->name('tenants.expiry-thresholds.business');
+    Route::put('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'updateSupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier');
+    Route::delete('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'destroySupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier.destroy');
 
     Route::get('impersonations', [ImpersonationLogController::class, 'index'])->name('impersonations.index');
 

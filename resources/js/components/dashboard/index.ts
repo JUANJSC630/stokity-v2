@@ -1,5 +1,6 @@
 export { AttentionPanel } from './attention-panel';
 export { CashStatus, type CashSessionState } from './cash-status';
+export { ExpiryAlert, expiryNeedsAttention, type DashboardExpiry } from './expiry-alert';
 export { LowStockProducts } from './low-stock-products';
 export { MetricCard } from './metric-card';
 export { MonthPace, type PreviousMonth } from './month-pace';

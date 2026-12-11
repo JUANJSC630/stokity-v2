@@ -1,3 +1,4 @@
+import { BAND, daysLabel, sellableStock } from '@/components/batches/expiry-meta';
 import { ControlPills } from '@/components/products/control-flags';
 import { formatCurrency } from '@/lib/format';
 import type { Product } from '@/types/product';
@@ -33,6 +34,11 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                     <p className="text-[15px] leading-snug font-medium">{product.name}</p>
                     <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(product.sale_price)} c/u</p>
                     <ControlPills control={product.control} className="mt-1" />
+                    {product.expiry?.next_batch && (product.expiry.next_band === 'red' || product.expiry.next_band === 'expired') && (
+                        <p className={`mt-1 text-xs font-medium ${BAND[product.expiry.next_band].text}`}>
+                            Sale del lote {product.expiry.next_batch}, que {daysLabel(product.expiry.next_days).toLowerCase()}.
+                        </p>
+                    )}
                 </div>
                 <button
                     type="button"
@@ -52,7 +58,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                         type="number"
                         inputMode="numeric"
                         min={1}
-                        max={isService ? undefined : product.stock}
+                        max={isService ? undefined : sellableStock(product)}
                         value={item.quantity}
                         onChange={(event) => {
                             const value = parseInt(event.target.value, 10);
@@ -65,7 +71,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                     <button
                         type="button"
                         onClick={onIncrease}
-                        disabled={!isService && item.quantity >= product.stock}
+                        disabled={!isService && item.quantity >= sellableStock(product)}
                         aria-label={`Aumentar cantidad de ${product.name}`}
                         className={STEP}
                     >

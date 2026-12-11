@@ -44,3 +44,4 @@ require __DIR__.'/suppliers.php';
 require __DIR__.'/finances.php';
 require __DIR__.'/credits.php';
 require __DIR__.'/wholesale.php';
+require __DIR__.'/batches.php';

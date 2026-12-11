@@ -1,5 +1,6 @@
 import { DANGER_BUTTON, INPUT, PILL, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/admin/styles';
 import { initialsOf, LastActivity, latestTimestamp, StatusPill, TrialNote } from '@/components/admin/tenant-badges';
+import { TenantExpiryThresholds, type ExpiryThresholds } from '@/components/admin/tenant-expiry-thresholds';
 import { TenantFeatureModules, type FeatureChange, type FeatureModuleItem, type FeatureProfileItem } from '@/components/admin/tenant-feature-modules';
 import { SwipeActions, SwipeActionsRow, type SwipeAction } from '@/components/ui/arc/swipe-actions';
 import { SlideConfirm } from '@/components/ui/bencho/slide-confirm';
@@ -11,7 +12,22 @@ import { formatDate, formatDateTime, formatRelativeTime } from '@/lib/format';
 import { getRoleLabel } from '@/lib/roles';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Blocks, Building2, ChevronLeft, ChevronRight, Copy, History, Key, LogIn, Pencil, Plus, ShieldCheck, Trash2, Users } from 'lucide-react';
+import {
+    Blocks,
+    Building2,
+    CalendarClock,
+    ChevronLeft,
+    ChevronRight,
+    Copy,
+    History,
+    Key,
+    LogIn,
+    Pencil,
+    Plus,
+    ShieldCheck,
+    Trash2,
+    Users,
+} from 'lucide-react';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 
@@ -68,6 +84,8 @@ interface Props {
     featureModules?: FeatureModuleItem[];
     featureProfiles?: FeatureProfileItem[];
     featureChanges?: FeatureChange[];
+    /** Only sent while the tenant has the "batches" module on. */
+    expiryThresholds?: ExpiryThresholds;
 }
 
 interface FlashProps {
@@ -116,6 +134,7 @@ export default function TenantShow({
     featureModules = [],
     featureProfiles = [],
     featureChanges = [],
+    expiryThresholds,
 }: Props) {
     const { props } = usePage<FlashProps>();
     const onBrand = useOnBrandColor();
@@ -538,6 +557,12 @@ export default function TenantShow({
                 {featureModules.length > 0 && (
                     <Section icon={Blocks} title="Módulos opcionales">
                         <TenantFeatureModules tenantId={tenant.id} modules={featureModules} profiles={featureProfiles} changes={featureChanges} />
+                    </Section>
+                )}
+
+                {expiryThresholds && (
+                    <Section icon={CalendarClock} title="Semáforo de vencimientos">
+                        <TenantExpiryThresholds tenantId={tenant.id} thresholds={expiryThresholds} />
                     </Section>
                 )}
             </div>

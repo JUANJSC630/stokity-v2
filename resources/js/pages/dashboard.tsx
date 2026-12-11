@@ -1,6 +1,8 @@
 import {
     AttentionPanel,
     CashStatus,
+    ExpiryAlert,
+    expiryNeedsAttention,
     LowStockProducts,
     MonthPace,
     OverdueCreditsAlert,
@@ -10,6 +12,7 @@ import {
     SalesByBranch,
     TopProducts,
     type CashSessionState,
+    type DashboardExpiry,
     type OverdueCredits,
     type PaymentRow,
     type PreviousMonth,
@@ -37,6 +40,7 @@ const DASHBOARD_PROPS = [
     'cashSession',
     'overdueCredits',
     'previousMonth',
+    'expiry',
 ];
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -127,6 +131,8 @@ interface DashboardProps {
     cashSession?: CashSessionState | null;
     overdueCredits?: OverdueCredits | null;
     previousMonth?: PreviousMonth | null;
+    /** Only sent while the optional "batches" module's expiry traffic light is on. */
+    expiry?: DashboardExpiry | null;
     userName: string;
 }
 
@@ -143,6 +149,7 @@ export default function Dashboard({
     cashSession = null,
     overdueCredits = null,
     previousMonth = null,
+    expiry = null,
     userName,
 }: DashboardProps) {
     // Polling: refresh dashboard data every 2 minutes
@@ -176,7 +183,8 @@ export default function Dashboard({
     const attentionCount =
         (lowStockProducts.length > 0 ? 1 : 0) +
         (pendingSales.total > 0 || pendingSales.items.length > 0 ? 1 : 0) +
-        (overdueCredits && overdueCredits.count > 0 ? 1 : 0);
+        (overdueCredits && overdueCredits.count > 0 ? 1 : 0) +
+        (expiryNeedsAttention(expiry) ? 1 : 0);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -214,6 +222,7 @@ export default function Dashboard({
                                 <LowStockProducts products={lowStockProducts} />
                                 <PendingSalesAlert sales={pendingSales.items} total={pendingSales.total} />
                                 <OverdueCreditsAlert overdue={overdueCredits} href={route('credits.index', { tab: 'overdue' })} />
+                                <ExpiryAlert expiry={expiry} />
                             </AttentionPanel>
                         </StaggerItem>
                         <StaggerItem index={4} className="order-4">

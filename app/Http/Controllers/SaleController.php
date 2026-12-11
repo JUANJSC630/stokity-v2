@@ -12,6 +12,8 @@ use App\Models\Sale;
 use App\Models\SaleAuditLog;
 use App\Models\User;
 use App\Rules\TenantExists;
+use App\Services\Batches\BatchIntent;
+use App\Services\Batches\BatchLedger;
 use App\Services\SalePricingService;
 use App\Services\StockMovementService;
 use Illuminate\Http\Request;
@@ -24,6 +26,7 @@ class SaleController extends Controller
     public function __construct(
         private StockMovementService $stockMovements,
         private SalePricingService $pricing,
+        private BatchLedger $batches,
     ) {}
 
     /**
@@ -243,6 +246,7 @@ class SaleController extends Controller
                                 userId: Auth::id(),
                                 reference: $sale->code,
                                 notes: "Venta #{$sale->code}",
+                                batch: BatchIntent::sale(),
                             );
                         }
                     }
@@ -435,6 +439,7 @@ class SaleController extends Controller
                             userId: Auth::id(),
                             reference: $sale->code,
                             notes: "Venta #{$sale->code}",
+                            batch: BatchIntent::sale(),
                         );
                     }
                 }
@@ -942,11 +947,12 @@ class SaleController extends Controller
                 continue;
             }
 
-            if (! $product->isService() && $product->stock < $prod['quantity']) {
-                $available = $product->stock;
+            $available = $product->isService() ? null : $this->batches->sellable($product);
+            if ($available !== null && $available < $prod['quantity']) {
                 $key = is_int($index) ? "products.{$index}.quantity" : "stock_{$prod['id']}";
                 $errors[$key] = "{$product->name}: necesitas {$prod['quantity']}, "
-                    .($available > 0 ? "solo hay {$available} disponible" : 'sin stock');
+                    .($available > 0 ? "solo hay {$available} disponible" : 'sin stock')
+                    .($available < $product->stock ? ' (sin contar unidades vencidas)' : '');
             }
 
             $productTax = $product->tax ?? 0;

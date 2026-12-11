@@ -1,3 +1,4 @@
+import { sellableStock } from '@/components/batches/expiry-meta';
 import { useConfirm } from '@/components/confirm-dialog';
 import PaymentMethodSelect from '@/components/PaymentMethodSelect';
 import { CartLine } from '@/components/pos/cart-line';
@@ -300,7 +301,7 @@ export default function PosIndex({
                 if (idx !== -1) {
                     const updated = [...prev];
                     const isProduct = product.type !== 'servicio';
-                    const newQty = isProduct ? Math.min(updated[idx].quantity + qty, product.stock) : updated[idx].quantity + qty;
+                    const newQty = isProduct ? Math.min(updated[idx].quantity + qty, sellableStock(product)) : updated[idx].quantity + qty;
                     if (isProduct && newQty === updated[idx].quantity) {
                         playSound('warning');
                         toast.error('Stock máximo alcanzado');
@@ -326,7 +327,7 @@ export default function PosIndex({
         (product: Product, qty = 1) => {
             const isService = product.type === 'servicio';
 
-            if (!isService && product.stock <= 0) {
+            if (!isService && sellableStock(product) <= 0) {
                 playSound('error');
                 toast.error('Sin stock disponible');
                 return;
@@ -1093,13 +1094,13 @@ export default function PosIndex({
                                                         item.product.id,
                                                         item.product.type === 'servicio'
                                                             ? item.quantity + 1
-                                                            : Math.min(item.quantity + 1, item.product.stock),
+                                                            : Math.min(item.quantity + 1, sellableStock(item.product)),
                                                     )
                                                 }
                                                 onTypeQuantity={(val) =>
                                                     updateQty(
                                                         item.product.id,
-                                                        item.product.type === 'servicio' ? val : Math.min(val, item.product.stock),
+                                                        item.product.type === 'servicio' ? val : Math.min(val, sellableStock(item.product)),
                                                     )
                                                 }
                                                 onRemove={() => removeFromCart(item.product.id)}
