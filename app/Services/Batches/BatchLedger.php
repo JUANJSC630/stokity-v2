@@ -87,11 +87,12 @@ class BatchLedger
     /**
      * Lots with stock left, in the order they are sold from: expiry date
      * first with the "fefo" option (lots without a date last), otherwise
-     * the order they came in.
+     * the order they came in. Locked by default (stock changes); screens
+     * that only display them pass $lock = false.
      *
      * @return Collection<int, ProductBatch>
      */
-    public function lotsInOrder(Product $product, ?bool $fefo = null): Collection
+    public function lotsInOrder(Product $product, ?bool $fefo = null, bool $lock = true): Collection
     {
         $fefo ??= $this->tenants->hasFeature('batches.fefo');
 
@@ -101,7 +102,7 @@ class BatchLedger
             ->when($fefo, fn ($q) => $q->orderByRaw('expires_at is null')->orderBy('expires_at'))
             ->orderBy('received_at')
             ->orderBy('id')
-            ->lockForUpdate()
+            ->when($lock, fn ($q) => $q->lockForUpdate())
             ->get();
     }
 

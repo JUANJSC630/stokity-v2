@@ -628,7 +628,7 @@ class ProductController extends Controller
     private function lotsOf(Product $product): array
     {
         return [
-            'items' => $this->batches->lotsInOrder($product)
+            'items' => $this->batches->lotsInOrder($product, lock: false)
                 ->load('supplier:id,name')
                 ->map(fn (\App\Models\ProductBatch $lot) => [
                     'id' => $lot->id,
