@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Tenancy\TenantManager;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * The optional "drug_info" module: medicine data on a product (active
@@ -22,6 +24,9 @@ class DrugInfoService
     public const FIELDS = ['active_ingredients', 'concentration', 'dosage_form', 'laboratory', 'sanitary_registration'];
 
     private const SIMILAR_LIMIT = 10;
+
+    /** LIKE pre-filter rows examined before exact ingredient matching. */
+    private const SIMILAR_CANDIDATES = 200;
 
     public function __construct(private TenantManager $tenants) {}
 
@@ -88,18 +93,25 @@ class DrugInfoService
     {
         $fields = array_map(fn (?string $value) => filled($value) ? trim($value) : null, $fields);
 
-        $info = $product->drugInfo()->firstOrNew();
-        $info->fill($fields);
+        // The product row lock serializes two people saving the same product's
+        // data at once: the second one sees the row the first created instead
+        // of inserting a duplicate (product_id is unique).
+        DB::transaction(function () use ($product, $fields) {
+            Product::query()->whereKey($product->id)->lockForUpdate()->value('id');
 
-        if (collect(self::FIELDS)->every(fn (string $field) => blank($info->{$field}))) {
-            if ($info->exists) {
-                $info->delete();
+            $info = $product->drugInfo()->firstOrNew();
+            $info->fill($fields);
+
+            if (collect(self::FIELDS)->every(fn (string $field) => blank($info->{$field}))) {
+                if ($info->exists) {
+                    $info->delete();
+                }
+
+                return;
             }
 
-            return;
-        }
-
-        $info->save();
+            $info->save();
+        });
     }
 
     /**
@@ -130,21 +142,39 @@ class DrugInfoService
             return new Collection;
         }
 
+        $wanted = array_map(fn (string $ingredient) => $this->normalize($ingredient), $ingredients);
+
+        // LIKE narrows the candidates; the exact comparison below keeps
+        // "Vitamina B1" from matching a product that only has "Vitamina B12".
         return Product::query()
             ->where('status', true)
             ->whereKeyNot($product->id)
             ->when($user->isRestrictedToOwnBranch(), fn (Builder $q) => $q->where('branch_id', $user->branch_id))
             ->whereHas('drugInfo', function (Builder $info) use ($ingredients) {
                 $info->where(function (Builder $any) use ($ingredients) {
-                    foreach ($ingredients as $ingredient) {
+                    // The accent-free variant also catches "ACETAMINOFEN" on
+                    // collations whose LIKE is accent-sensitive.
+                    foreach (array_unique([...$ingredients, ...array_map(fn (string $i) => Str::ascii($i), $ingredients)]) as $ingredient) {
                         $any->orWhere('active_ingredients', 'like', "%{$ingredient}%");
                     }
                 });
             })
             ->with('drugInfo:id,product_id,active_ingredients,concentration')
             ->orderBy('name')
-            ->limit(self::SIMILAR_LIMIT)
-            ->get(['id', 'name', 'code', 'sale_price', 'stock', 'branch_id']);
+            ->limit(self::SIMILAR_CANDIDATES)
+            ->get(['id', 'name', 'code', 'sale_price', 'stock', 'branch_id'])
+            ->filter(fn (Product $other) => array_intersect(
+                $wanted,
+                array_map(fn (string $ingredient) => $this->normalize($ingredient), $this->ingredients($other->drugInfo?->active_ingredients)),
+            ) !== [])
+            ->take(self::SIMILAR_LIMIT)
+            ->values();
+    }
+
+    /** "  Acetaminofén " and "acetaminofen" are the same ingredient. */
+    private function normalize(string $ingredient): string
+    {
+        return Str::lower(Str::ascii(preg_replace('/\s+/u', ' ', trim($ingredient)) ?? $ingredient));
     }
 
     /**

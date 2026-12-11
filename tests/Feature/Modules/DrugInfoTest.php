@@ -253,6 +253,25 @@ describe('module on', function () {
                 ->where('sameIngredientProducts.1.name', 'Ibuprofeno MK'));
     });
 
+    it('matches whole ingredients, ignoring case and accents', function () {
+        $world = drugWorld('Droguería Vitaminas');
+        $b1 = drugProduct($world, 'Tiamina', 'Vitamina B1');
+        drugProduct($world, 'Cianocobalamina', 'Vitamina B12');
+        drugProduct($world, 'Complejo B', 'vitamina b1, Vitamina B6');
+        $dolex = drugProduct($world, 'Dolex', 'Acetaminofén');
+        drugProduct($world, 'Genérico', 'ACETAMINOFEN');
+
+        $this->actingAs($world['admin'])->get(route('products.show', $b1))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('sameIngredientProducts', 1)
+                ->where('sameIngredientProducts.0.name', 'Complejo B'));
+
+        $this->actingAs($world['admin'])->get(route('products.show', $dolex))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('sameIngredientProducts', 1)
+                ->where('sameIngredientProducts.0.name', 'Genérico'));
+    });
+
     it('only suggests products from the branch a restricted user can see', function () {
         $world = drugWorld('Droguería Sedes');
         $other = app(TenantManager::class)->runAs($world['tenant'], fn () => Branch::factory()->create());
