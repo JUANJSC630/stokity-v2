@@ -11,6 +11,7 @@ use App\Models\ProductTag;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
 use App\Services\BlobStorageService;
+use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
 use App\Services\StockMovementService;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +28,7 @@ class ProductController extends Controller
         private StockMovementService $stockMovements,
         private BlobStorageService $blob,
         private DrugInfoService $drugInfo,
+        private ControlledDrugService $controls,
     ) {}
 
     /**
@@ -37,6 +39,10 @@ class ProductController extends Controller
         $query = Product::query();
 
         $with = ['branch', 'category', 'tags:product_tags.id,product_tags.name'];
+
+        if ($this->controls->enabled()) {
+            $with[] = ControlledDrugService::RELATION;
+        }
 
         $query->with($with);
 
@@ -77,6 +83,8 @@ class ProductController extends Controller
             $query->where('products.type', $request->type);
         }
 
+        $this->controls->filter($query, $request->string('control')->toString());
+
         $products = $query->orderBy('created_at', 'desc')
             ->paginate(10)
             ->withQueryString();
@@ -99,7 +107,7 @@ class ProductController extends Controller
             'categories' => $categories,
             'branches' => $branches,
             'tags' => ProductTag::query()->orderBy('name')->get(['id', 'name']),
-            'filters' => $request->only(['search', 'status', 'category', 'branch', 'type']),
+            'filters' => $request->only(['search', 'status', 'category', 'branch', 'type', ...($this->controls->enabled() ? ['control'] : [])]),
         ]);
     }
 
@@ -145,12 +153,17 @@ class ProductController extends Controller
         $tagIds = $validated['tag_ids'] ?? [];
         unset($validated['tag_ids'], $validated['sync_tags']);
         $drugInfo = $this->drugInfo->pull($validated);
+        $controls = $this->controls->pull($validated);
 
         $product = Product::create($validated);
         $product->tags()->sync($tagIds);
 
         if ($drugInfo !== null) {
             $this->drugInfo->save($product, $drugInfo);
+        }
+
+        if ($controls !== null) {
+            $this->controls->save($product, $controls);
         }
 
         // Registrar en log - podría implementarse un sistema de auditoría aquí
@@ -178,6 +191,10 @@ class ProductController extends Controller
         if ($this->drugInfo->enabled()) {
             $product->load('drugInfo');
             $props['sameIngredientProducts'] = $this->drugInfo->sameIngredient($product, $user);
+        }
+
+        if ($this->controls->enabled()) {
+            $product->load('control');
         }
 
         return Inertia::render('products/show', $props);
@@ -209,6 +226,10 @@ class ProductController extends Controller
 
         if ($this->drugInfo->enabled()) {
             $product->load('drugInfo');
+        }
+
+        if ($this->controls->enabled()) {
+            $product->load('control');
         }
 
         return Inertia::render('products/edit', [
@@ -255,12 +276,17 @@ class ProductController extends Controller
         $tagIds = $validated['tag_ids'] ?? [];
         unset($validated['tag_ids'], $validated['sync_tags']);
         $drugInfo = $this->drugInfo->pull($validated);
+        $controls = $this->controls->pull($validated);
 
         // Actualizar el producto
         $product->update($validated);
 
         if ($drugInfo !== null) {
             $this->drugInfo->save($product, $drugInfo);
+        }
+
+        if ($controls !== null) {
+            $this->controls->save($product, $controls);
         }
 
         if ($syncTags && collect($product->tags()->sync($tagIds))->flatten()->isNotEmpty()) {
@@ -552,6 +578,7 @@ class ProductController extends Controller
         $products = $query
             ->with(['category:id,name', 'branch:id,name'])
             ->when($this->drugInfo->enabled(), fn ($q) => $q->with('drugInfo:id,product_id,active_ingredients,concentration'))
+            ->when($this->controls->enabled(), fn ($q) => $q->with(ControlledDrugService::RELATION))
             ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [$q])
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$q.'%'])
             ->orderBy('name')

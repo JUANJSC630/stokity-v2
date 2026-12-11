@@ -153,6 +153,17 @@ class Product extends Model
     }
 
     /**
+     * Prescription / controlled flags — only read while the
+     * "controlled_drugs" module is on (App\Services\ControlledDrugService).
+     *
+     * @return HasOne<ProductControl, $this>
+     */
+    public function control(): HasOne
+    {
+        return $this->hasOne(ProductControl::class);
+    }
+
+    /**
      * Medicine data — only read while the "drug_info" module is on
      * (App\Services\DrugInfoService).
      *

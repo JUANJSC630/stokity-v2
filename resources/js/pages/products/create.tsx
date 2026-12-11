@@ -1,5 +1,6 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
 import { ImageUpload } from '@/components/image-upload';
+import { ControlFlagsFields, emptyControlFlags, type ControlFlagsData } from '@/components/products/control-flags';
 import { DrugInfoFields, emptyDrugInfo, type DrugInfoData } from '@/components/products/drug-info-fields';
 import { MoneyField, NumberField, SwitchRow, TaxField, TypeSwitch } from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields, type StorefrontInfoData } from '@/components/products/storefront-info-fields';
@@ -41,6 +42,7 @@ export default function Create({ categories = [], branches = [], tags = [], user
     const hasWebStore = useWebStore();
     const { moduleEnabled } = useModules();
     const hasDrugInfo = moduleEnabled('drug_info');
+    const hasControls = moduleEnabled('controlled_drugs');
 
     // Rastrear si el usuario ingresó explícitamente el precio de venta
     const [salePriceTouched, setSalePriceTouched] = useState(false);
@@ -74,7 +76,8 @@ export default function Create({ categories = [], branches = [], tags = [], user
             image: File | null;
             tag_ids: number[];
         } & StorefrontInfoData &
-            Partial<DrugInfoData>
+            Partial<DrugInfoData> &
+            Partial<ControlFlagsData>
     >({
         name: '',
         code: '',
@@ -94,6 +97,7 @@ export default function Create({ categories = [], branches = [], tags = [], user
         ...emptyStorefrontInfo(),
         // Only sent while the module is on, so the request stays the same otherwise.
         ...(hasDrugInfo ? emptyDrugInfo() : {}),
+        ...(hasControls ? emptyControlFlags() : {}),
     });
 
     useScrollToError(form.errors);
@@ -391,6 +395,19 @@ export default function Create({ categories = [], branches = [], tags = [], user
                                     }}
                                 />
                             </FormPanel>
+                        </div>
+                    )}
+
+                    {hasControls && (
+                        <div className="lg:col-start-1">
+                            <ControlFlagsFields
+                                data={emptyControlFlags(form.data)}
+                                errors={form.errors}
+                                onChange={(key, value) => {
+                                    form.setData(key, value);
+                                    form.clearErrors(key);
+                                }}
+                            />
                         </div>
                     )}
 

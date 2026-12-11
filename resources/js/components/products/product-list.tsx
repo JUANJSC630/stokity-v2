@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { type Product } from '@/types';
 import { Link, router } from '@inertiajs/react';
 import { Eye, Pencil } from 'lucide-react';
+import { ControlPills } from './control-flags';
 import { ProductThumb, StatusPill, StockFigure, TypePill } from './product-meta';
 
 interface ProductListProps {
@@ -91,6 +92,7 @@ export function ProductCards({ products, selectable, selectedIds, onToggle, busy
                                             </span>
                                         )}
                                         {!product.status && <StatusPill active={false} className="px-2 py-0.5" />}
+                                        <ControlPills control={product.control} />
                                     </span>
                                 </span>
                             </Link>
@@ -171,6 +173,7 @@ export function ProductTable({ products, selectable, selectedIds, onToggle, busy
                                         {product.name}
                                     </Link>
                                     <p className="font-mono text-xs text-muted-foreground">{product.code}</p>
+                                    <ControlPills control={product.control} className="mt-1" />
                                 </div>
                             </div>
                         </td>

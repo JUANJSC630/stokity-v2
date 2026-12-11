@@ -249,6 +249,14 @@ export interface Product {
     seo_description?: string | null;
     /** Only present while the optional "drug_info" module is on. */
     drug_info?: ProductDrugInfo | null;
+    /** Only present while the optional "controlled_drugs" module is on. */
+    control?: ProductControlFlags | null;
+}
+
+/** Prescription / controlled flags of a product (optional "controlled_drugs" module). */
+export interface ProductControlFlags {
+    requires_prescription: boolean;
+    is_controlled: boolean;
 }
 
 /** Medicine data of a product (optional "drug_info" module). */
