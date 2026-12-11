@@ -6,6 +6,7 @@ import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import { usePolling } from '@/hooks/use-polling';
@@ -38,6 +39,7 @@ interface ProductsPageProps {
         category?: string;
         branch?: string;
         type?: string;
+        control?: string;
     };
 }
 
@@ -54,6 +56,9 @@ const TYPE_TABS = [
 
 const formatCount = (value: number): string => String(value);
 
+/** Filter grid width by how many selects are shown (literal classes for Tailwind). */
+const FILTER_COLUMNS: Record<number, string> = { 2: 'md:grid-cols-2', 3: 'md:grid-cols-3', 4: 'md:grid-cols-4' };
+
 export default function Products({
     products,
     categories = [],
@@ -68,6 +73,7 @@ export default function Products({
     const [category, setCategory] = useState(filters?.category || 'all');
     const [branch, setBranch] = useState(filters?.branch || 'all');
     const [typeFilter, setTypeFilter] = useState(filters?.type || 'all');
+    const [control, setControl] = useState(filters?.control || 'all');
     const [isSearching, setIsSearching] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [printingLabels, setPrintingLabels] = useState(false);
@@ -91,6 +97,8 @@ export default function Products({
 
     const { can } = usePermissions();
     const hasWebStore = useWebStore();
+    const { moduleEnabled } = useModules();
+    const hasControls = moduleEnabled('controlled_drugs');
     // branches.view: only Administrador holds it among the default roles —
     // matches the previous admin-only branch column/filter exactly.
     const isAdmin = can('branches.view');
@@ -123,7 +131,14 @@ export default function Products({
         applyFilters(search, status, category, branch, newType);
     };
 
-    const applyFilters = (searchParam = search, statusParam = status, categoryParam = category, branchParam = branch, typeParam = typeFilter) => {
+    const applyFilters = (
+        searchParam = search,
+        statusParam = status,
+        categoryParam = category,
+        branchParam = branch,
+        typeParam = typeFilter,
+        controlParam = control,
+    ) => {
         setIsSearching(true);
         const params = new URLSearchParams();
 
@@ -132,6 +147,7 @@ export default function Products({
         if (categoryParam && categoryParam !== 'all') params.append('category', categoryParam);
         if (branchParam && branchParam !== 'all') params.append('branch', branchParam);
         if (typeParam && typeParam !== 'all') params.append('type', typeParam);
+        if (controlParam && controlParam !== 'all') params.append('control', controlParam);
 
         router.visit(`/products?${params.toString()}`, {
             preserveState: true,
@@ -293,7 +309,11 @@ export default function Products({
                         ))}
                     </div>
                     <div
-                        className={cn('grid grid-cols-2 gap-3', isAdmin && branches.length > 0 ? 'md:grid-cols-3' : 'md:grid-cols-2', 'lg:max-w-2xl')}
+                        className={cn(
+                            'grid grid-cols-2 gap-3',
+                            FILTER_COLUMNS[2 + (isAdmin && branches.length > 0 ? 1 : 0) + (hasControls ? 1 : 0)],
+                            hasControls ? 'lg:max-w-4xl' : 'lg:max-w-2xl',
+                        )}
                     >
                         <div className="space-y-1.5">
                             <label htmlFor="status-filter" className="text-xs font-medium text-muted-foreground">
@@ -335,6 +355,30 @@ export default function Products({
                                 </SelectContent>
                             </Select>
                         </div>
+
+                        {hasControls && (
+                            <div className="space-y-1.5">
+                                <label htmlFor="control-filter" className="text-xs font-medium text-muted-foreground">
+                                    Fórmula / control
+                                </label>
+                                <Select
+                                    value={control}
+                                    onValueChange={(value) => {
+                                        setControl(value);
+                                        applyFilters(search, status, category, branch, typeFilter, value);
+                                    }}
+                                >
+                                    <SelectTrigger id="control-filter" className={SELECT_TRIGGER}>
+                                        <SelectValue placeholder="Fórmula / control" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">Todos</SelectItem>
+                                        <SelectItem value="prescription">Requieren fórmula médica</SelectItem>
+                                        <SelectItem value="controlled">Control especial</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
 
                         {isAdmin && branches.length > 0 && (
                             <div className="col-span-2 space-y-1.5 md:col-span-1">

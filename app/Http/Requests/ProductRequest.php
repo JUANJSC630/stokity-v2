@@ -6,6 +6,7 @@ use App\Enums\ProductManufacturing;
 use App\Models\ProductTag;
 use App\Rules\TenantExists;
 use App\Rules\UploadableImage;
+use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
 use App\Tenancy\TenantManager;
 use Illuminate\Foundation\Http\FormRequest;
@@ -95,6 +96,7 @@ class ProductRequest extends FormRequest
             'tag_ids' => ['sometimes', 'array', 'max:'.ProductTag::MAX_PER_PRODUCT],
             'tag_ids.*' => ['integer', 'distinct', TenantExists::in('product_tags')],
             ...app(DrugInfoService::class)->rules(),
+            ...app(ControlledDrugService::class)->rules(),
         ];
     }
 
@@ -130,6 +132,7 @@ class ProductRequest extends FormRequest
             'seo_title' => 'título SEO',
             'seo_description' => 'descripción SEO',
             ...app(DrugInfoService::class)->attributes(),
+            ...app(ControlledDrugService::class)->attributes(),
         ];
     }
 

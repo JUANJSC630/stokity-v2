@@ -1,5 +1,6 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
 import { ImageUpload } from '@/components/image-upload';
+import { ControlFlagsFields, emptyControlFlags } from '@/components/products/control-flags';
 import { DrugInfoFields, emptyDrugInfo } from '@/components/products/drug-info-fields';
 import { GalleryAltText } from '@/components/products/gallery-alt-text';
 import { MoneyField, NumberField, SwitchRow, TaxField } from '@/components/products/product-fields';
@@ -47,6 +48,7 @@ export default function EditProduct({ product, categories = [], branches = [], s
     const hasWebStore = useWebStore();
     const { moduleEnabled } = useModules();
     const hasDrugInfo = moduleEnabled('drug_info');
+    const hasControls = moduleEnabled('controlled_drugs');
     const isService = product.type === 'servicio';
     const onBrand = useOnBrandColor();
 
@@ -129,6 +131,7 @@ export default function EditProduct({ product, categories = [], branches = [], s
         ...emptyStorefrontInfo(product),
         // Only sent while the module is on, so the request stays the same otherwise.
         ...(hasDrugInfo ? emptyDrugInfo(product.drug_info) : {}),
+        ...(hasControls ? emptyControlFlags(product.control) : {}),
         _method: 'PUT',
     });
 
@@ -403,6 +406,19 @@ export default function EditProduct({ product, categories = [], branches = [], s
                                     onChange={(value) => form.setData('min_stock', value)}
                                 />
                             </FormPanel>
+                        </div>
+                    )}
+
+                    {hasControls && (
+                        <div className="lg:col-start-1">
+                            <ControlFlagsFields
+                                data={emptyControlFlags(form.data)}
+                                errors={form.errors}
+                                onChange={(key, value) => {
+                                    form.setData(key, value);
+                                    form.clearErrors(key);
+                                }}
+                            />
                         </div>
                     )}
 

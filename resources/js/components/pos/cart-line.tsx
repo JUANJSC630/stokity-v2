@@ -1,3 +1,4 @@
+import { ControlPills } from '@/components/products/control-flags';
 import { formatCurrency } from '@/lib/format';
 import type { Product } from '@/types/product';
 import { Minus, Plus, Trash2 } from 'lucide-react';
@@ -31,6 +32,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                 <div className="min-w-0">
                     <p className="text-[15px] leading-snug font-medium">{product.name}</p>
                     <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(product.sale_price)} c/u</p>
+                    <ControlPills control={product.control} className="mt-1" />
                 </div>
                 <button
                     type="button"

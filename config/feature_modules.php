@@ -13,6 +13,6 @@ return [
     |
     */
 
-    'released' => ['drug_info'],
+    'released' => ['drug_info', 'controlled_drugs'],
 
 ];

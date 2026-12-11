@@ -1,3 +1,4 @@
+import { ControlPills } from '@/components/products/control-flags';
 import { DrugInfoSummary, type SameIngredientProduct } from '@/components/products/drug-info-summary';
 import { StatusPill, TypePill, isLowStock } from '@/components/products/product-meta';
 import { Section } from '@/components/sales/form-fields';
@@ -132,6 +133,7 @@ export default function ProductShow({ product, sameIngredientProducts }: Product
                         <div className="flex flex-wrap items-center gap-2">
                             <TypePill type={product.type} />
                             <StatusPill active={product.status} />
+                            <ControlPills control={product.control} />
                         </div>
 
                         <div className="grid gap-4 sm:grid-cols-2">
