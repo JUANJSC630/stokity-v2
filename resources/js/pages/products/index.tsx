@@ -370,6 +370,7 @@ export default function Products({
                                     value={expiry}
                                     onValueChange={(value) => {
                                         setExpiry(value);
+                                        if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
                                         applyFilters(search, status, category, branch, typeFilter, control, value);
                                     }}
                                 >
@@ -396,6 +397,7 @@ export default function Products({
                                     value={control}
                                     onValueChange={(value) => {
                                         setControl(value);
+                                        if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
                                         applyFilters(search, status, category, branch, typeFilter, value);
                                     }}
                                 >

@@ -26,15 +26,35 @@ export const bogotaToday = (): string => new Intl.DateTimeFormat('en-CA', { time
 
 const isExpired = (day: string | null, today: string): boolean => day !== null && day < today;
 
+/** Most urgent first, to colour a marker shared by several lots. */
+const URGENCY: ExpiryBand[] = ['expired', 'red', 'yellow', 'green', 'none'];
+
 /** Days the timeline spans, from today. */
 const TIMELINE_DAYS = 540;
 
-/** Each dated lot placed on an 18-month line, coloured by its band. */
+/** Each dated lot placed on an 18-month line, coloured by its band. Lots at the same spot share one marker. */
 function LotTimeline({ lots }: { lots: ProductLot[] }) {
-    const dated = lots.filter((lot) => lot.band && lot.days !== null && lot.days !== undefined).sort((a, b) => (a.days ?? 0) - (b.days ?? 0));
-    if (dated.length === 0) return null;
-
     const position = (days: number): number => Math.min(100, Math.max(0, (days / TIMELINE_DAYS) * 100));
+
+    const groups = lots
+        .filter((lot) => lot.band && lot.days !== null && lot.days !== undefined)
+        .sort((a, b) => (a.days ?? 0) - (b.days ?? 0))
+        .reduce<{ at: number; band: ExpiryBand; names: string[]; ids: number[] }[]>((acc, lot) => {
+            const at = position(lot.days ?? 0);
+            const band = lot.band ?? 'none';
+            const last = acc[acc.length - 1];
+            // Within 1.5 % of the line the labels would collide: one marker, all names, most urgent colour.
+            if (last && at - last.at < 1.5) {
+                last.names.push(lot.batch_number);
+                last.ids.push(lot.id);
+                if (URGENCY.indexOf(band) < URGENCY.indexOf(last.band)) last.band = band;
+            } else {
+                acc.push({ at, band, names: [lot.batch_number], ids: [lot.id] });
+            }
+            return acc;
+        }, []);
+    if (groups.length === 0) return null;
+
     // Labels near an edge align inwards so they are never cut; neighbours alternate rows so they never overlap.
     const anchor = (percent: number): string => (percent < 8 ? 'translate-x-0' : percent > 92 ? '-translate-x-full' : '-translate-x-1/2');
 
@@ -43,25 +63,25 @@ function LotTimeline({ lots }: { lots: ProductLot[] }) {
             <div className="absolute inset-x-0 top-6 h-2 rounded-full bg-muted" />
             <span className="absolute top-0 left-0 text-[11px] text-muted-foreground">hoy</span>
             <span className="absolute top-0 right-0 text-[11px] text-muted-foreground">+ 18 meses</span>
-            {dated.map((lot, index) => (
+            {groups.map((group, index) => (
                 <span
-                    key={lot.id}
+                    key={`label-${group.ids.join('-')}`}
                     className={cn(
                         'absolute text-[11px] font-bold whitespace-nowrap',
                         index % 2 === 0 ? 'top-9' : 'top-[3.25rem]',
-                        anchor(position(lot.days ?? 0)),
-                        BAND[lot.band ?? 'none'].text,
+                        anchor(group.at),
+                        BAND[group.band].text,
                     )}
-                    style={{ left: `${position(lot.days ?? 0)}%` }}
+                    style={{ left: `${group.at}%` }}
                 >
-                    ▲ {lot.batch_number}
+                    ▲ {group.names.join(', ')}
                 </span>
             ))}
-            {dated.map((lot) => (
+            {groups.map((group) => (
                 <span
-                    key={`dot-${lot.id}`}
-                    className={cn('absolute top-5 size-4 -translate-x-1/2 rounded-full border-2 border-card', BAND[lot.band ?? 'none'].dot)}
-                    style={{ left: `${position(lot.days ?? 0)}%` }}
+                    key={`dot-${group.ids.join('-')}`}
+                    className={cn('absolute top-5 size-4 -translate-x-1/2 rounded-full border-2 border-card', BAND[group.band].dot)}
+                    style={{ left: `${group.at}%` }}
                 />
             ))}
         </div>

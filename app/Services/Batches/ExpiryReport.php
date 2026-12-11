@@ -32,8 +32,14 @@ class ExpiryReport
     {
         $today = today();
         $lots = $this->lots($user, $filters['supplier'] ?? null, $filters['search'] ?? null, $filters['product'] ?? null);
-        $pace = $this->dailyPace($lots->pluck('product_id')->unique()->all());
-        $unsold = $this->unsoldEstimate($lots, $pace, $today);
+        $productIds = $lots->pluck('product_id')->unique()->values()->all();
+        $pace = $this->dailyPace($productIds);
+        // Sell-through always looks at every lot of the product: a supplier or
+        // lot filter must not hide the lots that sell before the shown ones.
+        $allLots = ($filters['supplier'] ?? null) || filled($filters['search'] ?? null)
+            ? ProductBatch::query()->whereIn('product_id', $productIds)->where('quantity_remaining', '>', 0)->get(['id', 'product_id', 'expires_at', 'quantity_remaining'])
+            : $lots;
+        $unsold = $this->unsoldEstimate($allLots, $pace, $today);
 
         /** @var Collection<int, array<string, mixed>> $rows */
         $rows = $lots->map(function (ProductBatch $lot) use ($today, $pace, $unsold) {
@@ -86,6 +92,7 @@ class ExpiryReport
             ];
         }
 
+        $summary['total'] = $rows->count();
         $summary['returns_due'] = $rows->filter(fn (array $row) => $row['action']['type'] === 'return')->count();
         $summary['will_not_sell'] = $rows->filter(fn (array $row) => $row['band'] !== ExpiryTrafficLight::EXPIRED && $row['unsold'] > 0)->count();
 
@@ -124,9 +131,10 @@ class ExpiryReport
      * are expired. One query for all the given products.
      *
      * @param  list<int>  $productIds
+     * @param  array<int, int>  $stocks  product id => stock, to count expired units as reconciliation will leave them
      * @return array<int, array{band: string, days: int|null, next_batch: string|null, next_band: string|null, next_days: int|null, expired_units: int}>
      */
-    public function badges(array $productIds, bool $fefo, bool $skipExpired): array
+    public function badges(array $productIds, bool $fefo, bool $skipExpired, array $stocks = []): array
     {
         if ($productIds === []) {
             return [];
@@ -159,7 +167,9 @@ class ExpiryReport
                 'next_batch' => $next?->batch_number,
                 'next_band' => $nextLight['band'] ?? null,
                 'next_days' => $nextLight['days'] ?? null,
-                'expired_units' => (int) $productLots->filter(fn (ProductBatch $lot) => $lot->isExpired())->sum('quantity_remaining'),
+                'expired_units' => isset($stocks[$productId])
+                    ? BatchLedger::expiredAfterReconcile($productLots, $stocks[$productId])
+                    : (int) $productLots->filter(fn (ProductBatch $lot) => $lot->isExpired())->sum('quantity_remaining'),
             ];
         }
 
@@ -236,7 +246,10 @@ class ExpiryReport
         $unsold = [];
 
         foreach ($lots->groupBy('product_id') as $productId => $productLots) {
-            $ahead = 0;
+            // Units the earlier-expiring lots will actually sell. What a lot
+            // leaves unsold dies with it (expired lots are not sold), so it
+            // never takes demand away from the lots after it.
+            $sold = 0;
             $ordered = $productLots->sortBy(fn (ProductBatch $lot) => $lot->expires_at->timestamp ?? PHP_INT_MAX);
 
             foreach ($ordered as $lot) {
@@ -251,10 +264,10 @@ class ExpiryReport
                     continue;
                 }
 
-                $canSell = (int) floor(($pace[$productId] ?? 0) * $days);
-                $left = max(0, $ahead + $lot->quantity_remaining - $canSell);
-                $unsold[$lot->id] = min($lot->quantity_remaining, $left);
-                $ahead += $lot->quantity_remaining;
+                $demand = (int) floor(($pace[$productId] ?? 0) * $days);
+                $sells = min($lot->quantity_remaining, max(0, $demand - $sold));
+                $unsold[$lot->id] = $lot->quantity_remaining - $sells;
+                $sold += $sells;
             }
         }
 

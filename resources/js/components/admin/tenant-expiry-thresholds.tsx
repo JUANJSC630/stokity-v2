@@ -99,7 +99,20 @@ function SupplierRow({ tenantId, supplier, fallback }: { tenantId: number; suppl
                     Guardar
                 </button>
                 {supplier.rule && (
-                    <button type="button" className={OUTLINE_ACTION} onClick={() => router.delete(url, visitOptions)}>
+                    <button
+                        type="button"
+                        className={OUTLINE_ACTION}
+                        onClick={() =>
+                            router.delete(url, {
+                                ...visitOptions,
+                                onSuccess: () => {
+                                    setRed('');
+                                    setYellow('');
+                                    setReturns('');
+                                },
+                            })
+                        }
+                    >
                         Quitar
                     </button>
                 )}

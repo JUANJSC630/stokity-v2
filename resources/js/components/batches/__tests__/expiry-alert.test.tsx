@@ -36,9 +36,10 @@ describe('ExpiryAlert', () => {
         expect(empty).toBeEmptyDOMElement();
     });
 
-    it('asks for attention only for expired or red lots', () => {
+    it('asks for attention for expired or red lots, or a pending return', () => {
         expect(expiryNeedsAttention(expiry())).toBe(true);
-        expect(expiryNeedsAttention(expiry({ expired: band(0), red: band(0) }))).toBe(false);
+        expect(expiryNeedsAttention(expiry({ expired: band(0), red: band(0), returns_due: 0 }))).toBe(false);
+        expect(expiryNeedsAttention(expiry({ expired: band(0), red: band(0), returns_due: 1 }))).toBe(true);
         expect(expiryNeedsAttention(null)).toBe(false);
     });
 });

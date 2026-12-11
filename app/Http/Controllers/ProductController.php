@@ -105,7 +105,7 @@ class ProductController extends Controller
             $products->getCollection()->each->makeHidden(['purchase_price']);
         }
 
-        if ($this->expiry->enabled()) {
+        if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
             $this->attachExpiry($products->getCollection());
         }
 
@@ -603,7 +603,7 @@ class ProductController extends Controller
             ->limit(50)
             ->get(['id', 'name', 'code', 'sale_price', 'stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price']);
 
-        if ($this->expiry->enabled()) {
+        if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
             $this->attachExpiry($products);
         }
 
@@ -679,10 +679,18 @@ class ProductController extends Controller
             $products->pluck('id')->all(),
             fefo: app(\App\Tenancy\TenantManager::class)->hasFeature('batches.fefo'),
             skipExpired: $this->batches->blocksExpired(),
+            stocks: $products->pluck('stock', 'id')->map(fn ($stock) => (int) $stock)->all(),
         );
+        // With only "block_expired" on, the list still needs the sellable
+        // units (POS cap) but must not show the traffic light itself.
+        $showLight = $this->expiry->enabled();
 
-        $products->each(function (Product $product) use ($badges) {
+        $products->each(function (Product $product) use ($badges, $showLight) {
             $badge = $badges[$product->id] ?? null;
+            if ($badge !== null && ! $showLight) {
+                $badge = [...$badge, 'band' => ExpiryTrafficLight::NONE, 'days' => null, 'next_batch' => null, 'next_band' => null, 'next_days' => null];
+            }
+
             $product->setAttribute('expiry', $badge === null ? null : [
                 ...$badge,
                 'sellable_stock' => $this->batches->blocksExpired() ? max(0, $product->stock - $badge['expired_units']) : $product->stock,

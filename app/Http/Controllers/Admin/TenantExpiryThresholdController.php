@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Super-admin-only rules of a tenant's expiry traffic light (optional
@@ -21,10 +22,15 @@ class TenantExpiryThresholdController extends Controller
 
     public function updateBusiness(UpdateExpiryThresholdRequest $request, Tenant $tenant): RedirectResponse
     {
-        $this->tenants->runAs($tenant, fn () => ExpiryThreshold::query()->updateOrCreate(
-            ['supplier_id' => null],
-            $request->safe()->only(['red_days', 'yellow_days']),
-        ));
+        // The unique index does not stop two NULL supplier rows, so concurrent
+        // first saves are serialized on the tenant row instead.
+        DB::transaction(function () use ($request, $tenant) {
+            Tenant::query()->whereKey($tenant->id)->lockForUpdate()->value('id');
+            $this->tenants->runAs($tenant, fn () => ExpiryThreshold::query()->updateOrCreate(
+                ['supplier_id' => null],
+                $request->safe()->only(['red_days', 'yellow_days']),
+            ));
+        });
 
         return back()->with('success', "Semáforo de «{$tenant->name}» actualizado.");
     }
