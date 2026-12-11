@@ -424,6 +424,91 @@ describe('blocking expired lots', function () {
     });
 });
 
+describe('review follow-ups', function () {
+    it('refuses a credit before creating it when only expired units are left', function () {
+        $world = expiryWorld('Crédito Previo');
+        $product = expiryProduct($world, 'Amoxicilina', [['VENCIDO', -3, 4], ['BUENO', 30, 1]]);
+        $create = fn (string $type) => app(TenantManager::class)->runAs($world['tenant'], fn () => app(\App\Services\Credit\CreditService::class)->create(
+            ['type' => $type, 'client_id' => $world['client']->id, 'branch_id' => $world['branch']->id],
+            [['product_id' => $product->id, 'quantity' => 3, 'unit_price' => 2000, 'subtotal' => 6000]],
+            $world['admin'],
+        ));
+
+        expect(fn () => $create(\App\Models\CreditSale::TYPE_LAYAWAY))->toThrow(\RuntimeException::class, 'sin contar unidades vencidas');
+        expect(\App\Models\CreditSale::allTenants()->count())->toBe(0)
+            ->and(Product::allTenants()->find($product->id)->reserved_stock)->toBe(0);
+    });
+
+    it('counts sellable units after reconciling lots that drifted while the module was off', function () {
+        $world = expiryWorld('Desfase');
+        $product = expiryProduct($world, 'Amoxicilina', [['VENCIDO', -3, 8], ['BUENO', 30, 2]]);
+        Product::allTenants()->whereKey($product->id)->update(['stock' => 5]);
+
+        $this->actingAs($world['admin'])->getJson(route('api.products.search', ['q' => 'Amoxi']))
+            ->assertJsonPath('0.expiry.expired_units', 3)
+            ->assertJsonPath('0.expiry.sellable_stock', 2);
+        expirySell($world, $product, 2)->assertSessionHasNoErrors();
+        expect(lotsOfProduct($product))->toBe(['VENCIDO' => 3, 'BUENO' => 0]);
+    });
+
+    it('still caps the POS with only the block on, without showing the traffic light', function () {
+        $world = expiryWorld('Solo Bloqueo', ['batches' => true, 'batches.block_expired' => true]);
+        expiryProduct($world, 'Amoxicilina', [['VENCIDO', -3, 8], ['BUENO', 30, 2]]);
+
+        $this->actingAs($world['admin'])->getJson(route('api.products.search', ['q' => 'Amoxi']))
+            ->assertJsonPath('0.expiry.band', 'none')
+            ->assertJsonPath('0.expiry.next_batch', null)
+            ->assertJsonPath('0.expiry.sellable_stock', 2);
+        $this->actingAs($world['admin'])->get(route('batches.expiring'))->assertNotFound();
+    });
+
+    it('does not let expired leftovers take sales away from later lots, nor filters change the estimate', function () {
+        $world = expiryWorld('Ritmo Real');
+        $supplier = expirySupplier($world, 'Solo B');
+        $product = expiryProduct($world, 'Producto', [['A', 10, 100], ['B', 30, 10, $supplier]]);
+        soldUnits($world, $product, 90);
+
+        $all = pageRows($this->actingAs($world['admin'])->get(route('batches.expiring')));
+        $filtered = pageRows($this->actingAs($world['admin'])->get(route('batches.expiring', ['supplier' => $supplier->id])));
+
+        // 1 a day: A sells 10 of 100 before it expires; B gets the other 20 days and sells all 10.
+        expect($all['A']['unsold'])->toBe(90)
+            ->and($all['B']['unsold'])->toBe(0)
+            ->and($filtered['B']['unsold'])->toBe(0);
+    });
+
+    it('counts undated lots in the total', function () {
+        $world = expiryWorld('Sin Fecha');
+        expiryProduct($world, 'Producto', [['SIN', null, 3], ['CON', 10, 3]]);
+
+        $props = $this->actingAs($world['admin'])->get(route('batches.expiring'))->viewData('page')['props'];
+
+        expect($props['summary']['total'])->toBe(2)->and($props['rows'])->toHaveCount(2);
+    });
+
+    it('lets a supplier rule set yellow alone, inheriting red', function () {
+        $world = expiryWorld('Solo Amarillo');
+        $supplier = expirySupplier($world, 'Proveedor');
+        $owner = User::create(['name' => 'Owner', 'email' => 'owner-expiry4@platform.test', 'password' => bcrypt('x'), 'role' => User::ROLE_SUPER_ADMIN, 'status' => true, 'email_verified_at' => now()]);
+
+        $this->actingAs($owner)->put("/admin/tenants/{$world['tenant']->id}/expiry-thresholds/suppliers/{$supplier->id}", ['red_days' => null, 'yellow_days' => 180, 'return_days' => null])
+            ->assertSessionHasNoErrors();
+
+        expect(app(TenantManager::class)->runAs($world['tenant'], fn () => app(ExpiryTrafficLight::class)->thresholdsFor($supplier->id)))
+            ->toBe(['red' => 60, 'yellow' => 180, 'return_days' => null]);
+    });
+
+    it('clears a stale dashboard card when the option goes off while it is open', function () {
+        $world = expiryWorld('Tablero Abierto', ['batches' => true]);
+        $version = app(\App\Http\Middleware\HandleInertiaRequests::class)->version(request());
+
+        $this->actingAs($world['admin'])
+            ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (string) $version, 'X-Inertia-Partial-Component' => 'dashboard', 'X-Inertia-Partial-Data' => 'metrics,expiry'])
+            ->get(route('dashboard'))
+            ->assertJsonPath('props.expiry', null);
+    });
+});
+
 describe('super admin thresholds', function () {
     it('saves the business and supplier rules from the panel and shows them there', function () {
         $world = expiryWorld('Panel');

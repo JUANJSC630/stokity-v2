@@ -26,7 +26,9 @@ class UpdateExpiryThresholdRequest extends FormRequest
         return [
             // A supplier rule may leave red/yellow empty to use the business rule.
             'red_days' => [$forSupplier ? 'nullable' : 'required', 'integer', 'min:1', 'max:730'],
-            'yellow_days' => [$forSupplier ? 'nullable' : 'required', 'integer', 'min:1', 'max:1095', 'gte:red_days'],
+            // Only compared with red when red is given: a supplier rule may set
+            // yellow alone and inherit red from the business rule.
+            'yellow_days' => [$forSupplier ? 'nullable' : 'required', 'integer', 'min:1', 'max:1095', ...($this->filled('red_days') ? ['gte:red_days'] : [])],
             'return_days' => [$forSupplier ? 'nullable' : 'prohibited', 'integer', 'min:0', 'max:730'],
         ];
     }

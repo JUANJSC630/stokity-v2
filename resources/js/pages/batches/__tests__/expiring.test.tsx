@@ -82,4 +82,19 @@ describe('Vencimientos page', () => {
 
         expect(screen.getByText(/No hay lotes con estos filtros/)).toBeInTheDocument();
     });
+
+    it('does not promise sell-through for a lot without an expiry date', () => {
+        render(
+            <Expiring {...props} rows={[row({ band: 'none', days: null, expires_at: null, unsold: 0, action: { type: 'none', deadline: null } })]} />,
+        );
+
+        expect(screen.getByText('Sin fecha: no se puede estimar')).toBeInTheDocument();
+    });
+
+    it('keeps the supplier filter in the shelf list link and counts every lot in Todos', () => {
+        render(<Expiring {...props} summary={{ ...props.summary, total: 5 }} filters={{ band: null, supplier: 3, search: null }} />);
+
+        expect(screen.getByRole('link', { name: /Lista para revisar estantería/ })).toHaveAttribute('href', '/batches/expiring/shelf?supplier=3');
+        expect(screen.getByRole('button', { name: 'Todos 5' })).toBeInTheDocument();
+    });
 });

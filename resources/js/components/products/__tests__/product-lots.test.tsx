@@ -41,4 +41,23 @@ describe('ProductLotsSection', () => {
 
         expect(screen.getByText(/Sin lotes registrados/)).toBeInTheDocument();
     });
+
+    it('groups lots that expire on the same day under one timeline marker', () => {
+        render(
+            <ProductLotsSection
+                lots={{
+                    items: [
+                        lot({ id: 1, batch_number: 'A1', band: 'red', days: 30, action: { type: 'sell_first', deadline: null } }),
+                        lot({ id: 2, batch_number: 'A2', band: 'red', days: 30, action: { type: 'sell_first', deadline: null } }),
+                        lot({ id: 3, batch_number: 'B1', band: 'green', days: 300, action: { type: 'none', deadline: null } }),
+                    ],
+                    unassigned: 0,
+                }}
+                today="2026-12-11"
+            />,
+        );
+
+        expect(screen.getByText('▲ A1, A2')).toBeInTheDocument();
+        expect(screen.getByText('▲ B1')).toBeInTheDocument();
+    });
 });

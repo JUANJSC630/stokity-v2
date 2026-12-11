@@ -37,7 +37,7 @@ interface BandTotals {
     will_not_sell: number;
 }
 
-export type ExpirySummary = Record<Band, BandTotals> & { returns_due: number; will_not_sell: number };
+export type ExpirySummary = Record<Band, BandTotals> & { total?: number; returns_due: number; will_not_sell: number };
 
 interface Props {
     rows: ExpiryRow[];
@@ -65,6 +65,7 @@ const compact = (value: number): string => (value >= 1000 ? `$${Math.round(value
 function paceText(row: ExpiryRow): { pace: string; risk: string; tone: string } {
     const pace = row.weekly_pace > 0 ? `Vende ~${row.weekly_pace.toLocaleString('es-CO')} por semana` : 'Sin ventas en 90 días';
     if (row.band === 'expired') return { pace, risk: 'No se puede vender', tone: BAND.expired.text };
+    if (row.days === null) return { pace, risk: 'Sin fecha: no se puede estimar', tone: BAND.none.text };
     if (row.unsold > 0)
         return { pace, risk: `~${row.unsold} no alcanzarán a venderse`, tone: row.band === 'green' ? BAND.yellow.text : BAND[row.band].text };
     return { pace, risk: 'Se alcanza a vender', tone: BAND.green.text };
@@ -88,7 +89,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
         ),
     ).toString();
 
-    const totalLots = BANDS.reduce((sum, band) => sum + summary[band].lots, 0);
+    const totalLots = summary.total ?? BANDS.reduce((sum, band) => sum + summary[band].lots, 0);
     const atRisk = months.reduce((sum, month) => sum + month.value, 0);
     const maxMonth = Math.max(1, ...months.map((month) => month.value));
 
@@ -115,12 +116,13 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight">Vencimientos</h1>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Revisión al {formatDay(today)} · rojo ≤ {thresholds.red} días, amarillo {thresholds.red + 1}–{thresholds.yellow}
+                            Revisión al {formatDay(today)} · regla del negocio: rojo ≤ {thresholds.red} días, amarillo {thresholds.red + 1}–
+                            {thresholds.yellow} (un proveedor puede tener la suya)
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <Link
-                            href="/batches/expiring/shelf"
+                            href={`/batches/expiring/shelf${filters.supplier ? `?supplier=${filters.supplier}` : ''}`}
                             className="flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
                         >
                             <Printer className="size-4" aria-hidden="true" />

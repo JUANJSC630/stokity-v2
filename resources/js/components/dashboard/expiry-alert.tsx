@@ -12,9 +12,9 @@ export interface DashboardExpiry {
 
 const BANDS = ['expired', 'red', 'yellow', 'green'] as const;
 
-/** Whether the expiry card has anything that needs attention today. */
+/** Whether the expiry card has anything that needs attention today: expired or red lots, or a return to arrange. */
 export const expiryNeedsAttention = (expiry?: DashboardExpiry | null): boolean =>
-    !!expiry && (expiry.summary.expired.lots > 0 || expiry.summary.red.lots > 0);
+    !!expiry && (expiry.summary.expired.lots > 0 || expiry.summary.red.lots > 0 || expiry.summary.returns_due > 0);
 
 /**
  * The expiry traffic light on the dashboard (optional "batches" module):

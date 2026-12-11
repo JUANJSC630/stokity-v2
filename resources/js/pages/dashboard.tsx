@@ -25,7 +25,7 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 const DASHBOARD_PROPS = [
     'metrics',
@@ -40,7 +40,6 @@ const DASHBOARD_PROPS = [
     'cashSession',
     'overdueCredits',
     'previousMonth',
-    'expiry',
 ];
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -153,14 +152,17 @@ export default function Dashboard({
     userName,
 }: DashboardProps) {
     // Polling: refresh dashboard data every 2 minutes
-    usePolling(DASHBOARD_PROPS, 120_000);
+    // The expiry card is only polled where it was sent: other tenants never ask for it.
+    const hasExpiry = expiry !== null;
+    const polledProps = useMemo(() => (hasExpiry ? [...DASHBOARD_PROPS, 'expiry'] : DASHBOARD_PROPS), [hasExpiry]);
+    usePolling(polledProps, 120_000);
 
     const refresh = useCallback(
         () =>
             new Promise<void>((resolve) => {
-                router.reload({ only: DASHBOARD_PROPS, onFinish: () => resolve() });
+                router.reload({ only: polledProps, onFinish: () => resolve() });
             }),
-        [],
+        [polledProps],
     );
     const { can } = usePermissions();
     const canViewBranchSales = can('dashboard.branch_sales.view');

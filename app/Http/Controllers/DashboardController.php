@@ -220,7 +220,9 @@ class DashboardController extends Controller
     private function expiryCard(User $user): array
     {
         if (! app(\App\Services\Batches\ExpiryTrafficLight::class)->enabled() || ! $user->can('batches.view')) {
-            return [];
+            // A dashboard left open polls `expiry` by name: answer null so the
+            // card disappears, but never add the key to a normal visit.
+            return in_array('expiry', explode(',', (string) request()->header('X-Inertia-Partial-Data')), true) ? ['expiry' => null] : [];
         }
 
         $report = app(\App\Services\Batches\ExpiryReport::class);

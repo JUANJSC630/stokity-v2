@@ -104,7 +104,41 @@ class BatchLedger
             return $product->stock;
         }
 
-        return max(0, $product->stock - $this->expiredUnits($product));
+        $lots = ProductBatch::query()
+            ->where('product_id', $product->id)
+            ->where('quantity_remaining', '>', 0)
+            ->get(['id', 'expires_at', 'received_at', 'quantity_remaining']);
+
+        return max(0, $product->stock - self::expiredAfterReconcile($lots, $product->stock));
+    }
+
+    /**
+     * Expired units the lots will hold once reconciled with the stock: when
+     * lots add up to more than the stock (it went down while the module was
+     * off), reconcile() takes the excess from the lots that expire first —
+     * often the expired ones — so those units no longer count as expired.
+     *
+     * @param  \Illuminate\Support\Collection<int, ProductBatch>  $lots
+     */
+    public static function expiredAfterReconcile(\Illuminate\Support\Collection $lots, int $stock): int
+    {
+        $excess = max(0, (int) $lots->sum('quantity_remaining') - $stock);
+        $expired = 0;
+
+        $ordered = $lots->sortBy(fn (ProductBatch $lot) => [$lot->expires_at === null ? 1 : 0, $lot->expires_at->timestamp ?? 0, $lot->received_at->timestamp ?? 0, $lot->id]);
+
+        foreach ($ordered as $lot) {
+            $left = $lot->quantity_remaining;
+            $taken = min($excess, $left);
+            $left -= $taken;
+            $excess -= $taken;
+
+            if ($lot->isExpired()) {
+                $expired += $left;
+            }
+        }
+
+        return $expired;
     }
 
     /**
