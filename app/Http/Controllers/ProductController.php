@@ -10,6 +10,7 @@ use App\Models\ProductImage;
 use App\Models\ProductTag;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
+use App\Services\Batches\BatchLedger;
 use App\Services\BlobStorageService;
 use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
@@ -29,6 +30,7 @@ class ProductController extends Controller
         private BlobStorageService $blob,
         private DrugInfoService $drugInfo,
         private ControlledDrugService $controls,
+        private BatchLedger $batches,
     ) {}
 
     /**
@@ -195,6 +197,10 @@ class ProductController extends Controller
 
         if ($this->controls->enabled()) {
             $product->load('control');
+        }
+
+        if (! $product->isService() && $user->can('batches.view')) {
+            $props['lots'] = $this->lotsOf($product);
         }
 
         return Inertia::render('products/show', $props);
@@ -611,5 +617,29 @@ class ProductController extends Controller
         }
 
         return response()->json(['code' => $code]);
+    }
+
+    /**
+     * The product's lots with stock left, in the order they are sold from,
+     * plus the units not under any lot (optional "batches" module).
+     *
+     * @return array{items: list<array{id: int, batch_number: string, expires_at: string|null, quantity_received: int, quantity_remaining: int, supplier: string|null, received_at: string}>, unassigned: int}
+     */
+    private function lotsOf(Product $product): array
+    {
+        return [
+            'items' => $this->batches->lotsInOrder($product)
+                ->load('supplier:id,name')
+                ->map(fn (\App\Models\ProductBatch $lot) => [
+                    'id' => $lot->id,
+                    'batch_number' => $lot->batch_number,
+                    'expires_at' => $lot->expires_at?->toDateString(),
+                    'quantity_received' => $lot->quantity_received,
+                    'quantity_remaining' => $lot->quantity_remaining,
+                    'supplier' => $lot->supplier?->name,
+                    'received_at' => $lot->received_at->toIso8601String(),
+                ])->values()->all(),
+            'unassigned' => $this->batches->unassigned($product),
+        ];
     }
 }

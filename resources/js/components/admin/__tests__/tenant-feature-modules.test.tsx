@@ -68,4 +68,13 @@ describe('TenantFeatureModules', () => {
 
         expect(toast.error).toHaveBeenCalledWith('Primero activa el módulo para poder activar esta opción.');
     });
+
+    it('shows an option that is not built yet as coming soon and keeps it off', () => {
+        renderCard([{ ...batches(true), options: [{ key: 'batches.write_off', label: 'Baja por vencimiento', enabled: true, available: false }] }]);
+
+        const option = screen.getByRole('switch', { name: /Baja por vencimiento/ });
+        expect(option).toBeDisabled();
+        expect(option).not.toBeChecked();
+        expect(screen.getByText('(próximamente)')).toBeInTheDocument();
+    });
 });

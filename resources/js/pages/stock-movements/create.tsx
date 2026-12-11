@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import AppLayout from '@/layouts/app-layout';
 import { type Branch, type BreadcrumbItem, type Product, type Supplier } from '@/types';
@@ -31,6 +33,10 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 export default function StockMovementCreate({ suppliers = [], selectedProduct, selectedType = 'in', now }: Props) {
     const onBrand = useOnBrandColor();
+    const { moduleEnabled } = useModules();
+    const { can } = usePermissions();
+    // Optional "batches" module: lot number and expiry date of incoming goods.
+    const capturesLots = moduleEnabled('batches') && can('batches.manage');
     const [selectedProductData, setSelectedProductData] = useState<Product | null>(selectedProduct || null);
     const [movementType, setMovementType] = useState<MovementType>((selectedType as MovementType) || 'ingreso');
 
@@ -52,6 +58,8 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
         notes: '',
         from_product: selectedProduct ? '1' : '',
         movement_date: now,
+        // Only sent while the module is on, so the request stays the same otherwise.
+        ...(capturesLots ? { batch_number: '', expires_at: '' } : {}),
     });
 
     useScrollToError(errors);
@@ -190,6 +198,32 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                     </div>
                                     <p className="text-xs text-muted-foreground">Precio de compra por unidad</p>
                                 </LabeledField>
+                            )}
+
+                            {capturesLots && movementType === 'ingreso' && (
+                                <>
+                                    <LabeledField id="batch_number" label="Lote" error={errors.batch_number}>
+                                        <input
+                                            id="batch_number"
+                                            maxLength={64}
+                                            value={data.batch_number ?? ''}
+                                            onChange={(e) => setData('batch_number', e.target.value)}
+                                            placeholder="Ej: A45"
+                                            className={INPUT_CLASS}
+                                        />
+                                        <p className="text-xs text-muted-foreground">Déjalo vacío si la mercancía no trae lote.</p>
+                                    </LabeledField>
+                                    <LabeledField id="expires_at" label="Vence" error={errors.expires_at}>
+                                        <input
+                                            id="expires_at"
+                                            type="date"
+                                            value={data.expires_at ?? ''}
+                                            onChange={(e) => setData('expires_at', e.target.value)}
+                                            className={INPUT_CLASS}
+                                        />
+                                        <p className="text-xs text-muted-foreground">Fecha de vencimiento del lote, si la tiene.</p>
+                                    </LabeledField>
+                                </>
                             )}
                         </FormPanel>
 

@@ -47,7 +47,7 @@ class TenantRoleController extends Controller
     {
         return Inertia::render('admin/tenants/roles/create', [
             'tenant' => ['id' => $tenant->id, 'name' => $tenant->name],
-            'permissionsByModule' => PermissionCatalog::byModule(),
+            'permissionsByModule' => PermissionCatalog::byModuleFor($tenant),
         ]);
     }
 
@@ -55,7 +55,7 @@ class TenantRoleController extends Controller
     {
         $validated = $request->validated();
 
-        $tenants->runAs($tenant, function () use ($validated) {
+        $tenants->runAs($tenant, function () use ($validated, $tenant) {
             $role = Role::findOrCreate($validated['name'], 'web');
             $role->forceFill([
                 'description' => $validated['description'] ?? null,
@@ -64,7 +64,7 @@ class TenantRoleController extends Controller
                 'is_system' => false,
             ])->save();
 
-            $role->syncPermissions(PermissionCatalog::expandWithDependencies($validated['permissions']));
+            $role->syncPermissions(PermissionCatalog::forRole($validated['permissions'], [], $tenant));
         });
 
         return redirect()->route('admin.tenants.roles.index', $tenant)->with('success', 'Rol creado correctamente.');
@@ -86,7 +86,7 @@ class TenantRoleController extends Controller
                 'is_system' => $role->is_system,
                 'permissions' => $permissionNames,
             ],
-            'permissionsByModule' => PermissionCatalog::byModule(),
+            'permissionsByModule' => PermissionCatalog::byModuleFor($tenant),
         ]);
     }
 
@@ -95,7 +95,8 @@ class TenantRoleController extends Controller
         $this->authorizeSameTenant($role, $tenant);
 
         $validated = $request->validated();
-        $permissions = PermissionCatalog::expandWithDependencies($validated['permissions']);
+        $current = $tenants->runAs($tenant, fn () => $role->permissions->pluck('name')->all());
+        $permissions = PermissionCatalog::forRole($validated['permissions'], $current, $tenant);
 
         $blocked = $tenants->runAs(
             $tenant,

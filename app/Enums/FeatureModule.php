@@ -11,8 +11,9 @@ namespace App\Enums;
  *
  * Options are stored as "<module>.<option>" keys and only count while their
  * module is on. A module ships to the panel only once it is listed in
- * config('feature_modules.released'), so a half-built module can never be
- * switched on in production.
+ * config('feature_modules.released'), and each option once it is listed in
+ * config('feature_modules.released_options'), so a half-built module or
+ * option can never be switched on in production.
  */
 enum FeatureModule: string
 {
@@ -71,6 +72,11 @@ enum FeatureModule: string
         return in_array($this->value, config('feature_modules.released', []), true);
     }
 
+    public function isOptionReleased(string $option): bool
+    {
+        return in_array("{$this->value}.{$option}", config('feature_modules.released_options', []), true);
+    }
+
     /** @return list<self> */
     public static function released(): array
     {
@@ -90,7 +96,9 @@ enum FeatureModule: string
             $keys[] = $module->value;
 
             foreach (array_keys($module->options()) as $option) {
-                $keys[] = "{$module->value}.{$option}";
+                if ($module->isOptionReleased($option)) {
+                    $keys[] = "{$module->value}.{$option}";
+                }
             }
         }
 

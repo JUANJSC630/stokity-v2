@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Services\Batches;
+
+use App\Enums\FeatureModule;
+use App\Models\BatchMovement;
+use App\Models\Product;
+use App\Models\ProductBatch;
+use App\Models\StockMovement;
+use App\Tenancy\TenantManager;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * Keeps a product's lots in step with its stock while the optional "batches"
+ * module is on. products.stock stays the single source of truth: the lots
+ * only say how much of it is under each lot number, and whatever is not in
+ * a lot is "sin lote" (stock − Σ remaining, never stored).
+ *
+ * Called from StockMovementService::record() — the one place every stock
+ * change already goes through, inside the caller's transaction and with the
+ * product row locked — so no stock path can skip it. With the module off it
+ * returns before touching the database.
+ */
+class BatchLedger
+{
+    public function __construct(private TenantManager $tenants) {}
+
+    public function enabled(): bool
+    {
+        return $this->tenants->hasFeature(FeatureModule::Batches->value);
+    }
+
+    /**
+     * Applies one recorded stock movement to the product's lots.
+     */
+    public function apply(StockMovement $movement, Product $product, ?BatchIntent $intent = null): void
+    {
+        if (! $this->enabled() || $product->isService()) {
+            return;
+        }
+
+        $this->reconcile($product, $movement->previous_stock, $movement);
+
+        $delta = $movement->new_stock - $movement->previous_stock;
+
+        if ($delta < 0) {
+            $this->consume($product, -$delta, BatchMovement::TYPE_CONSUMPTION, $movement);
+        } elseif ($delta > 0 && $intent?->isReceipt()) {
+            $this->receive($product, $delta, $intent, $movement);
+        }
+        // Any other increase (a return, a cancelled sale, a manual adjustment
+        // up) stays "sin lote": nothing to write.
+    }
+
+    /**
+     * Restores the invariant Σ remaining ≤ stock after the stock went down
+     * while the module was off (decided: take the difference from the lots
+     * that expire first).
+     */
+    public function reconcile(Product $product, int $stock, ?StockMovement $movement = null): int
+    {
+        $remaining = (int) ProductBatch::query()->where('product_id', $product->id)->sum('quantity_remaining');
+        $excess = $remaining - $stock;
+
+        if ($excess <= 0) {
+            return 0;
+        }
+
+        $this->consume($product, $excess, BatchMovement::TYPE_RECONCILIATION, $movement, fefo: true);
+
+        return $excess;
+    }
+
+    /**
+     * Units of the product not under any lot.
+     */
+    public function unassigned(Product $product): int
+    {
+        $remaining = (int) ProductBatch::query()->where('product_id', $product->id)->sum('quantity_remaining');
+
+        return max(0, $product->stock - $remaining);
+    }
+
+    /**
+     * Lots with stock left, in the order they are sold from: expiry date
+     * first with the "fefo" option (lots without a date last), otherwise
+     * the order they came in.
+     *
+     * @return Collection<int, ProductBatch>
+     */
+    public function lotsInOrder(Product $product, ?bool $fefo = null): Collection
+    {
+        $fefo ??= $this->tenants->hasFeature('batches.fefo');
+
+        return ProductBatch::query()
+            ->where('product_id', $product->id)
+            ->where('quantity_remaining', '>', 0)
+            ->when($fefo, fn ($q) => $q->orderByRaw('expires_at is null')->orderBy('expires_at'))
+            ->orderBy('received_at')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+    }
+
+    /**
+     * Takes units from the lots in order; whatever the lots cannot cover
+     * comes from "sin lote".
+     */
+    private function consume(Product $product, int $quantity, string $type, ?StockMovement $movement, ?bool $fefo = null): void
+    {
+        foreach ($this->lotsInOrder($product, $fefo) as $lot) {
+            if ($quantity <= 0) {
+                return;
+            }
+
+            $taken = min($quantity, $lot->quantity_remaining);
+            $lot->decrement('quantity_remaining', $taken);
+            $this->log($lot, -$taken, $type, $movement);
+            $quantity -= $taken;
+        }
+    }
+
+    /**
+     * Adds incoming units to the lot with the same number and expiry date,
+     * or opens a new one.
+     */
+    private function receive(Product $product, int $quantity, BatchIntent $intent, StockMovement $movement): void
+    {
+        $lot = ProductBatch::query()
+            ->where('product_id', $product->id)
+            ->where('batch_number', $intent->batchNumber)
+            ->when(
+                $intent->expiresAt,
+                fn ($q) => $q->whereDate('expires_at', $intent->expiresAt),
+                fn ($q) => $q->whereNull('expires_at'),
+            )
+            ->lockForUpdate()
+            ->first();
+
+        if ($lot) {
+            $lot->increment('quantity_received', $quantity);
+            $lot->increment('quantity_remaining', $quantity);
+        } else {
+            $lot = ProductBatch::create([
+                'product_id' => $product->id,
+                'batch_number' => $intent->batchNumber,
+                'expires_at' => $intent->expiresAt,
+                'quantity_received' => $quantity,
+                'quantity_remaining' => $quantity,
+                'unit_cost' => $movement->unit_cost,
+                'supplier_id' => $movement->supplier_id,
+                'created_by' => $movement->user_id,
+                'received_at' => $movement->movement_date ?? now(),
+            ]);
+        }
+
+        $this->log($lot, $quantity, BatchMovement::TYPE_RECEIPT, $movement);
+    }
+
+    private function log(ProductBatch $lot, int $quantity, string $type, ?StockMovement $movement): void
+    {
+        BatchMovement::create([
+            'product_batch_id' => $lot->id,
+            'product_id' => $lot->product_id,
+            'stock_movement_id' => $movement?->id,
+            'user_id' => $movement?->user_id,
+            'type' => $type,
+            'quantity' => $quantity,
+        ]);
+    }
+}
