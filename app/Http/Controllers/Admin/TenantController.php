@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\FeatureModule;
+use App\Enums\FeatureProfile;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Tenant;
 use App\Models\TenantApiKey;
+use App\Models\TenantFeatureChange;
 use App\Models\TenantImpersonation;
 use App\Models\User;
 use App\Tenancy\TenantProvisioner;
@@ -128,6 +131,37 @@ class TenantController extends Controller
                 'revoked_at' => $k->revoked_at?->toIso8601String(),
                 'created_at' => $k->created_at?->toIso8601String(),
             ]),
+            'featureModules' => array_map(fn (FeatureModule $module) => [
+                'key' => $module->value,
+                'label' => $module->label(),
+                'description' => $module->description(),
+                'enabled' => $tenant->hasFeature($module->value),
+                'options' => array_map(fn (string $option, string $label) => [
+                    'key' => "{$module->value}.{$option}",
+                    'label' => $label,
+                    // Stored value, not hasFeature(): while the module is off
+                    // the panel still shows which options will come back on.
+                    'enabled' => ($tenant->features["{$module->value}.{$option}"] ?? false) === true,
+                ], array_keys($module->options()), $module->options()),
+            ], FeatureModule::released()),
+            'featureProfiles' => array_values(array_map(fn (FeatureProfile $profile) => [
+                'key' => $profile->value,
+                'label' => $profile->label(),
+            ], array_filter(FeatureProfile::cases(), fn (FeatureProfile $profile) => $profile->releasedKeys() !== []))),
+            'featureChanges' => TenantFeatureChange::query()
+                ->where('tenant_id', $tenant->id)
+                ->with('superAdmin:id,name')
+                ->latest('id')
+                ->limit(20)
+                ->get()
+                ->map(fn (TenantFeatureChange $change) => [
+                    'id' => $change->id,
+                    'feature' => $change->feature,
+                    'enabled' => $change->enabled,
+                    'profile' => $change->profile,
+                    'super_admin' => $change->superAdmin?->name,
+                    'created_at' => $change->created_at->toIso8601String(),
+                ]),
         ]);
     }
 

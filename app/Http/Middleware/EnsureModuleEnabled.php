@@ -12,6 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
  * /settings/modules — independent of and in addition to any `can:`
  * permission gate on the same group (Bloque 8's composition rule: a route
  * needs the module ON *and* the permission). Usage: `module:credits`.
+ * Also gates the super-admin-only optional catalog (`module:batches`), which
+ * fails closed — see BusinessSetting::isModuleEnabled().
  */
 class EnsureModuleEnabled
 {
