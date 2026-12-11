@@ -8,6 +8,8 @@ export interface FeatureOption {
     key: string;
     label: string;
     enabled: boolean;
+    /** False while the option is not built yet ("Próximamente"). */
+    available?: boolean;
 }
 
 export interface FeatureModuleItem {
@@ -96,22 +98,27 @@ export function TenantFeatureModules({ tenantId, modules, profiles, changes }: P
                         </div>
                         {module.options.length > 0 && (
                             <ul className="flex flex-col gap-2 border-t border-border/40 bg-muted/30 px-4 py-3 pl-8">
-                                {module.options.map((option) => (
-                                    <li key={option.key} className="flex items-center justify-between gap-3">
-                                        <label
-                                            htmlFor={`feature-${option.key}`}
-                                            className={`text-xs ${module.enabled ? 'text-foreground' : 'text-muted-foreground'}`}
-                                        >
-                                            {option.label}
-                                        </label>
-                                        <Switch
-                                            id={`feature-${option.key}`}
-                                            checked={option.enabled}
-                                            disabled={!module.enabled}
-                                            onCheckedChange={(enabled) => toggle(option.key, enabled)}
-                                        />
-                                    </li>
-                                ))}
+                                {module.options.map((option) => {
+                                    const available = option.available !== false;
+
+                                    return (
+                                        <li key={option.key} className="flex items-center justify-between gap-3">
+                                            <label
+                                                htmlFor={`feature-${option.key}`}
+                                                className={`text-xs ${module.enabled && available ? 'text-foreground' : 'text-muted-foreground'}`}
+                                            >
+                                                {option.label}
+                                                {!available && <span className="ml-1.5 text-[11px] italic">(próximamente)</span>}
+                                            </label>
+                                            <Switch
+                                                id={`feature-${option.key}`}
+                                                checked={available && option.enabled}
+                                                disabled={!module.enabled || !available}
+                                                onCheckedChange={(enabled) => toggle(option.key, enabled)}
+                                            />
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         )}
                     </li>

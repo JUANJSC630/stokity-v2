@@ -153,6 +153,17 @@ class Product extends Model
     }
 
     /**
+     * Lots — only maintained while the "batches" module is on
+     * (App\Services\Batches\BatchLedger).
+     *
+     * @return HasMany<ProductBatch, $this>
+     */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(ProductBatch::class);
+    }
+
+    /**
      * Prescription / controlled flags — only read while the
      * "controlled_drugs" module is on (App\Services\ControlledDrugService).
      *

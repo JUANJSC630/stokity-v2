@@ -142,6 +142,7 @@ class TenantController extends Controller
                     // Stored value, not hasFeature(): while the module is off
                     // the panel still shows which options will come back on.
                     'enabled' => ($tenant->features["{$module->value}.{$option}"] ?? false) === true,
+                    'available' => $module->isOptionReleased($option),
                 ], array_keys($module->options()), $module->options()),
             ], FeatureModule::released()),
             'featureProfiles' => array_values(array_map(fn (FeatureProfile $profile) => [

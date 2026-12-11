@@ -162,6 +162,17 @@ class User extends Authenticatable
      */
     public function hasPermissionTo($permission, ?string $guardName = null): bool
     {
+        // An optional catalog module the tenant has off denies its
+        // permissions, whatever the role holds (PermissionCatalog::hiddenFor()).
+        $name = match (true) {
+            $permission instanceof \Spatie\Permission\Contracts\Permission => $permission->name,
+            is_int($permission) => \Spatie\Permission\Models\Permission::find($permission)?->name,
+            default => $permission,
+        };
+        if (is_string($name) && $this->isHiddenByFeature($name)) {
+            return false;
+        }
+
         try {
             if ($this->spatieHasPermissionTo($permission, $guardName)) {
                 return true;
@@ -203,11 +214,21 @@ class User extends Authenticatable
      */
     public function allPermissionNames(): array
     {
-        if ($this->isSuperAdmin() || ($this->hasSpatieRoleCache ??= $this->roles()->exists())) {
-            return $this->getAllPermissions()->pluck('name')->values()->all();
-        }
+        $names = ($this->isSuperAdmin() || ($this->hasSpatieRoleCache ??= $this->roles()->exists()))
+            ? $this->getAllPermissions()->pluck('name')->values()->all()
+            : \App\Authorization\DefaultRoleProvisioner::defaultPermissionsForLegacyRole($this->role ?? '');
 
-        return \App\Authorization\DefaultRoleProvisioner::defaultPermissionsForLegacyRole($this->role ?? '');
+        $hidden = \App\Authorization\PermissionCatalog::hiddenFor(app(\App\Tenancy\TenantManager::class)->get());
+
+        return $hidden === [] ? $names : array_values(array_diff($names, $hidden));
+    }
+
+    /** Whether the permission belongs to an optional module the current tenant has off. */
+    private function isHiddenByFeature(string $permission): bool
+    {
+        $feature = \App\Authorization\PermissionCatalog::all()[$permission]['feature'] ?? null;
+
+        return $feature !== null && ! app(\App\Tenancy\TenantManager::class)->hasFeature($feature);
     }
 
     private ?bool $hasSpatieRoleCache = null;

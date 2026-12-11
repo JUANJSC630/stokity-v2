@@ -2,6 +2,8 @@
 
 namespace App\Authorization;
 
+use App\Models\Tenant;
+
 /**
  * Single source of truth for every permission in the system. The permission
  * seeder and the future role-management UI both read from here — no
@@ -13,6 +15,10 @@ namespace App\Authorization;
  * - type:     'action' (default, gates a route/policy) or 'field' (does NOT
  *             gate access — it gates whether a sensitive column is included
  *             in a response, e.g. purchase_price). Omit for 'action'.
+ * - feature:  the optional catalog module (App\Enums\FeatureModule) the
+ *             permission belongs to. While a tenant has that module off, the
+ *             permission is hidden from its role editors and its users, and
+ *             denied — see hiddenFor() and AppServiceProvider's Gate::before.
  * - requires: other permission names this one depends on operationally. The
  *             role editor won't let a role hold this permission without also
  *             holding its dependencies — see ROLES_PERMISSIONS_ARCHITECTURE.md
@@ -28,12 +34,15 @@ namespace App\Authorization;
  */
 class PermissionCatalog
 {
+    /** @var array<string, array{module: string, label: string, type?: string, requires?: list<string>, feature?: string}>|null */
+    private static ?array $all = null;
+
     /**
-     * @return array<string, array{module: string, label: string, type?: string, requires?: list<string>}>
+     * @return array<string, array{module: string, label: string, type?: string, requires?: list<string>, feature?: string}>
      */
     public static function all(): array
     {
-        return array_merge(
+        return self::$all ??= array_merge(
             self::dashboard(),
             self::pos(),
             self::products(),
@@ -44,6 +53,7 @@ class PermissionCatalog
             self::wholesale(),
             self::suppliers(),
             self::stockMovements(),
+            self::batches(),
             self::paymentMethods(),
             self::cashSessions(),
             self::finances(),
@@ -83,6 +93,70 @@ class PermissionCatalog
         }
 
         return $grouped;
+    }
+
+    /**
+     * Permissions of optional catalog modules the tenant has switched off
+     * (all of them without a tenant). They stay assigned to roles — so
+     * switching the module back on restores access exactly — but are hidden
+     * and denied meanwhile.
+     *
+     * @return list<string>
+     */
+    public static function hiddenFor(?Tenant $tenant): array
+    {
+        return array_keys(array_filter(
+            self::all(),
+            fn (array $meta) => isset($meta['feature']) && ! ($tenant?->hasFeature($meta['feature']) ?? false),
+        ));
+    }
+
+    /**
+     * byModule() without the permissions hiddenFor() the tenant, for its role
+     * editors. Modules left empty are dropped.
+     *
+     * @return array<string, array<string, array{module: string, label: string, type?: string, requires?: list<string>, feature?: string}>>
+     */
+    public static function byModuleFor(?Tenant $tenant): array
+    {
+        $hidden = array_flip(self::hiddenFor($tenant));
+
+        return array_filter(array_map(
+            fn (array $permissions) => array_diff_key($permissions, $hidden),
+            self::byModule(),
+        ));
+    }
+
+    /**
+     * The permission set a role editor saves: what was submitted (minus
+     * anything hidden, plus its dependencies) and every hidden permission the
+     * role already had — an editor that cannot see a permission must never
+     * silently strip it.
+     *
+     * @param  list<string>  $submitted
+     * @param  list<string>  $current
+     * @return list<string>
+     */
+    public static function forRole(array $submitted, array $current, ?Tenant $tenant): array
+    {
+        $hidden = self::hiddenFor($tenant);
+        $visible = self::expandWithDependencies(array_values(array_diff($submitted, $hidden)));
+        $retained = array_values(array_intersect($current, $hidden));
+
+        // A retained hidden permission only survives while every prerequisite
+        // it needs is still in the set: the editor may have removed one (e.g.
+        // stock_movements.create under batches.manage), and re-adding it
+        // behind the editor's back would undo that decision.
+        do {
+            $set = [...$visible, ...$retained];
+            $before = count($retained);
+            $retained = array_values(array_filter(
+                $retained,
+                fn (string $name) => array_diff(self::all()[$name]['requires'] ?? [], $set) === [],
+            ));
+        } while (count($retained) !== $before);
+
+        return array_values(array_unique([...$visible, ...$retained]));
     }
 
     /**
@@ -368,6 +442,20 @@ class PermissionCatalog
             'settings.printer.manage' => ['module' => 'settings', 'label' => 'Configurar impresora'],
             'settings.roles.manage' => ['module' => 'settings', 'label' => 'Gestionar roles y permisos'],
             'settings.modules.manage' => ['module' => 'settings', 'label' => 'Activar/desactivar módulos del negocio', 'requires' => ['settings.roles.manage']],
+        ];
+    }
+
+    /**
+     * Optional "batches" module (lots and expiry dates). Hidden and denied
+     * while the tenant has it off.
+     *
+     * @return array<string, array{module: string, label: string, requires?: list<string>, feature: string}>
+     */
+    private static function batches(): array
+    {
+        return [
+            'batches.view' => ['module' => 'batches', 'label' => 'Ver lotes y vencimientos', 'requires' => ['products.view'], 'feature' => 'batches'],
+            'batches.manage' => ['module' => 'batches', 'label' => 'Registrar y corregir lotes', 'requires' => ['batches.view', 'stock_movements.create'], 'feature' => 'batches'],
         ];
     }
 
