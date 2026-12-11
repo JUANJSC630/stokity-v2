@@ -164,7 +164,11 @@ class User extends Authenticatable
     {
         // An optional catalog module the tenant has off denies its
         // permissions, whatever the role holds (PermissionCatalog::hiddenFor()).
-        $name = $permission instanceof \Spatie\Permission\Contracts\Permission ? $permission->name : $permission;
+        $name = match (true) {
+            $permission instanceof \Spatie\Permission\Contracts\Permission => $permission->name,
+            is_int($permission) => \Spatie\Permission\Models\Permission::find($permission)?->name,
+            default => $permission,
+        };
         if (is_string($name) && $this->isHiddenByFeature($name)) {
             return false;
         }

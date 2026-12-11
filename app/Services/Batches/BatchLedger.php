@@ -59,7 +59,10 @@ class BatchLedger
      */
     public function reconcile(Product $product, int $stock, ?StockMovement $movement = null): int
     {
-        $remaining = (int) ProductBatch::query()->where('product_id', $product->id)->sum('quantity_remaining');
+        // Summed from locked rows, not a plain SUM: under MySQL's REPEATABLE
+        // READ a plain read can see an older snapshot than the locked product
+        // row, while a locking read always sees the latest committed lots.
+        $remaining = (int) ProductBatch::query()->where('product_id', $product->id)->lockForUpdate()->get(['id', 'quantity_remaining'])->sum('quantity_remaining');
         $excess = $remaining - $stock;
 
         if ($excess <= 0) {

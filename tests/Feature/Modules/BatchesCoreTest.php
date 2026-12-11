@@ -127,7 +127,7 @@ function stockOf(array $world): int
 function lotTableQueries(callable $request): int
 {
     $count = 0;
-    DB::listen(function ($query) use (&$count) {
+    DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use (&$count): void {
         if (str_contains($query->sql, 'product_batches') || str_contains($query->sql, 'batch_movements')) {
             $count++;
         }
@@ -161,6 +161,23 @@ describe('module off', function () {
 
         $this->actingAs($world['admin'])->get(route('dashboard'))
             ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.permissions', fn ($names) => ! collect($names)->contains('batches.view')));
+    });
+
+    it('denies a hidden permission asked for by its numeric id too', function () {
+        $world = lotWorld('Por ID', features: []);
+        $id = \Spatie\Permission\Models\Permission::where('name', 'batches.view')->value('id');
+
+        expect(app(TenantManager::class)->runAs($world['tenant'], fn () => $world['admin']->hasPermissionTo($id)))->toBeFalse();
+    });
+
+    it('drops a kept hidden permission once the editor removes what it requires', function () {
+        $world = lotWorld('Requisitos', features: []);
+
+        $saved = PermissionCatalog::forRole(['products.view'], ['products.view', 'stock_movements.create', 'stock_movements.view', 'batches.view', 'batches.manage'], $world['tenant']);
+
+        expect($saved)->toContain('batches.view')
+            ->not->toContain('batches.manage')
+            ->not->toContain('stock_movements.create');
     });
 
     it('keeps batch permissions out of the role editor and never strips them from a role', function () {
@@ -208,6 +225,15 @@ describe('receiving', function () {
                 ->where('lots.unassigned', 2));
     });
 
+    it('treats the same expiry date written differently as the same lot', function () {
+        $world = lotWorld('Formato de Fecha');
+
+        receive($world, 4, 'A1', '2027-01-01')->assertSessionHasNoErrors();
+        receive($world, 3, 'A1', 'January 1 2027')->assertSessionHasNoErrors();
+
+        expect(lotsLeft($world))->toBe(['A1' => 7]);
+    });
+
     it('rejects invalid lot data and saves nothing', function (array $fields, string $error) {
         $world = lotWorld('Datos Inválidos');
 
@@ -241,7 +267,7 @@ describe('selling and taking stock out', function () {
         sell($world, 7)->assertSessionHasNoErrors();
 
         expect(lotsLeft($world))->toBe(['VIEJO' => 0, 'NUEVO' => 3]);
-        expect(BatchMovement::allTenants()->where('type', 'consumption')->sum('quantity'))->toBe(-7);
+        expect((int) BatchMovement::allTenants()->where('type', 'consumption')->sum('quantity'))->toBe(-7);
     });
 
     it('takes from the lot that expires first with FEFO, dateless lots last', function () {
@@ -350,7 +376,7 @@ describe('switching off after use', function () {
         receive($world, 1)->assertSessionHasNoErrors();
 
         expect(lotsLeft($world))->toBe(['LEJANO' => 4, 'CERCANO' => 0])
-            ->and(BatchMovement::allTenants()->where('type', 'reconciliation')->sum('quantity'))->toBe(-6)
+            ->and((int) BatchMovement::allTenants()->where('type', 'reconciliation')->sum('quantity'))->toBe(-6)
             ->and(stockOf($world))->toBe(5);
     });
 

@@ -140,11 +140,23 @@ class PermissionCatalog
     public static function forRole(array $submitted, array $current, ?Tenant $tenant): array
     {
         $hidden = self::hiddenFor($tenant);
+        $visible = self::expandWithDependencies(array_values(array_diff($submitted, $hidden)));
+        $retained = array_values(array_intersect($current, $hidden));
 
-        return array_values(array_unique([
-            ...self::expandWithDependencies(array_values(array_diff($submitted, $hidden))),
-            ...array_intersect($current, $hidden),
-        ]));
+        // A retained hidden permission only survives while every prerequisite
+        // it needs is still in the set: the editor may have removed one (e.g.
+        // stock_movements.create under batches.manage), and re-adding it
+        // behind the editor's back would undo that decision.
+        do {
+            $set = [...$visible, ...$retained];
+            $before = count($retained);
+            $retained = array_values(array_filter(
+                $retained,
+                fn (string $name) => array_diff(self::all()[$name]['requires'] ?? [], $set) === [],
+            ));
+        } while (count($retained) !== $before);
+
+        return array_values(array_unique([...$visible, ...$retained]));
     }
 
     /**

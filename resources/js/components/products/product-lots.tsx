@@ -16,8 +16,11 @@ export interface ProductLots {
     unassigned: number;
 }
 
-/** A Y-m-d date (no time zone shift) for display. */
-const formatDay = (day: string): string => formatDate(`${day}T12:00:00`);
+/** A Y-m-d calendar date, read as noon in Bogotá so no browser time zone can move it to another day. */
+const formatDay = (day: string): string => formatDate(`${day}T12:00:00-05:00`);
+
+/** Today's calendar date in Bogotá (the business day), as Y-m-d. */
+export const bogotaToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
 
 const isExpired = (day: string | null, today: string): boolean => day !== null && day < today;
 
@@ -25,7 +28,7 @@ const isExpired = (day: string | null, today: string): boolean => day !== null &
  * The product's lots in the order they are sold from, and the units not under
  * any lot (optional "batches" module).
  */
-export function ProductLotsSection({ lots, today = new Date().toISOString().slice(0, 10) }: { lots: ProductLots; today?: string }) {
+export function ProductLotsSection({ lots, today = bogotaToday() }: { lots: ProductLots; today?: string }) {
     return (
         <Section title="Lotes">
             {lots.items.length === 0 ? (
