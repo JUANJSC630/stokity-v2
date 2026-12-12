@@ -16,6 +16,7 @@ use App\Services\Batches\ExpiryTrafficLight;
 use App\Services\BlobStorageService;
 use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
+use App\Services\PresentationService;
 use App\Services\StockMovementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -35,6 +36,7 @@ class ProductController extends Controller
         private BatchLedger $batches,
         private ExpiryTrafficLight $expiry,
         private ExpiryReport $expiryReport,
+        private PresentationService $presentations,
     ) {}
 
     /**
@@ -143,7 +145,19 @@ class ProductController extends Controller
             'branches' => $branches,
             'tags' => ProductTag::query()->orderBy('name')->get(['id', 'name']),
             'userBranchId' => $user->branch_id,
+            ...$this->presentationProps(),
         ]);
+    }
+
+    /**
+     * The unit price rounding for the box-price helper of the product form
+     * (optional "presentations" module); nothing while the module is off.
+     *
+     * @return array{unitPriceRounding?: int|null}
+     */
+    private function presentationProps(): array
+    {
+        return $this->presentations->enabled() ? ['unitPriceRounding' => $this->presentations->rounding()] : [];
     }
 
     /**
@@ -168,9 +182,14 @@ class ProductController extends Controller
         unset($validated['tag_ids'], $validated['sync_tags']);
         $drugInfo = $this->drugInfo->pull($validated);
         $controls = $this->controls->pull($validated);
+        $presentations = $this->presentations->pull($validated);
 
         $product = Product::create($validated);
         $product->tags()->sync($tagIds);
+
+        if ($presentations !== null && ! $product->isService()) {
+            $this->presentations->sync($product, $presentations);
+        }
 
         if ($drugInfo !== null) {
             $this->drugInfo->save($product, $drugInfo);
@@ -209,6 +228,10 @@ class ProductController extends Controller
 
         if ($this->controls->enabled()) {
             $product->load('control');
+        }
+
+        if ($this->presentations->enabled()) {
+            $product->load('presentations');
         }
 
         if (! $product->isService() && $user->can('batches.view')) {
@@ -250,6 +273,10 @@ class ProductController extends Controller
             $product->load('control');
         }
 
+        if ($this->presentations->enabled()) {
+            $product->load('presentations');
+        }
+
         return Inertia::render('products/edit', [
             'product' => $product,
             'tags' => ProductTag::query()->orderBy('name')->get(['id', 'name']),
@@ -257,6 +284,7 @@ class ProductController extends Controller
             'branches' => $branches,
             'suppliers' => $suppliers,
             'userBranchId' => $user->branch_id,
+            ...$this->presentationProps(),
         ]);
     }
 
@@ -295,9 +323,14 @@ class ProductController extends Controller
         unset($validated['tag_ids'], $validated['sync_tags']);
         $drugInfo = $this->drugInfo->pull($validated);
         $controls = $this->controls->pull($validated);
+        $presentations = $this->presentations->pull($validated);
 
         // Actualizar el producto
         $product->update($validated);
+
+        if ($presentations !== null && ! $product->isService()) {
+            $this->presentations->sync($product, $presentations);
+        }
 
         if ($drugInfo !== null) {
             $this->drugInfo->save($product, $drugInfo);
@@ -574,6 +607,7 @@ class ProductController extends Controller
                 $sub->where('name', 'like', "%{$q}%")
                     ->orWhere('code', 'like', "%{$q}%");
                 $this->drugInfo->orWhereIngredient($sub, $q);
+                $this->presentations->orWhereBarcode($sub, $q);
             });
         }
 
@@ -597,6 +631,9 @@ class ProductController extends Controller
             ->with(['category:id,name', 'branch:id,name'])
             ->when($this->drugInfo->enabled(), fn ($q) => $q->with('drugInfo:id,product_id,active_ingredients,concentration'))
             ->when($this->controls->enabled(), fn ($q) => $q->with(ControlledDrugService::RELATION))
+            ->when($this->presentations->enabled(), fn ($query) => $query->with(PresentationService::COLUMNS)
+                // A scanned box counts as an exact code match.
+                ->orderByRaw('CASE WHEN exists (select 1 from product_presentations where product_presentations.product_id = products.id and product_presentations.barcode = ?) THEN 0 ELSE 1 END', [$q]))
             ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [$q])
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$q.'%'])
             ->orderBy('name')
@@ -605,6 +642,14 @@ class ProductController extends Controller
 
         if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
             $this->attachExpiry($products);
+        }
+
+        if ($this->presentations->enabled()) {
+            foreach ($products as $product) {
+                // The POS adds a scanned box as its units.
+                $scanned = $this->presentations->scanned($product, $q);
+                $product->setAttribute('scanned_presentation', $scanned?->only(['id', 'name', 'units']));
+            }
         }
 
         return response()->json($products);

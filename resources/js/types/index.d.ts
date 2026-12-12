@@ -253,6 +253,16 @@ export interface Product {
     control?: ProductControlFlags | null;
     /** Only present while the optional "batches" module's expiry traffic light is on. */
     expiry?: import('@/components/batches/expiry-meta').ProductExpiry | null;
+    /** Only present while the optional "presentations" module is on. */
+    presentations?: ProductPresentation[];
+}
+
+/** A box or blister of a product and how many units it holds (optional "presentations" module). */
+export interface ProductPresentation {
+    id: number;
+    name: string;
+    units: number;
+    barcode: string | null;
 }
 
 /** Prescription / controlled flags of a product (optional "controlled_drugs" module). */

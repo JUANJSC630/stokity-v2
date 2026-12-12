@@ -8,6 +8,7 @@ use App\Rules\TenantExists;
 use App\Rules\UploadableImage;
 use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
+use App\Services\PresentationService;
 use App\Tenancy\TenantManager;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -63,6 +64,7 @@ class ProductRequest extends FormRequest
                 'max:50',
                 Rule::unique('products')->ignore($productId)
                     ->where(fn ($q) => $q->where('tenant_id', app(TenantManager::class)->id())),
+                ...array_filter([app(PresentationService::class)->codeRule($productId)]),
             ],
             'description' => 'nullable|string',
             'type' => 'sometimes|in:producto,servicio',
@@ -97,6 +99,7 @@ class ProductRequest extends FormRequest
             'tag_ids.*' => ['integer', 'distinct', TenantExists::in('product_tags')],
             ...app(DrugInfoService::class)->rules(),
             ...app(ControlledDrugService::class)->rules(),
+            ...app(PresentationService::class)->rules($productId),
         ];
     }
 
@@ -133,6 +136,7 @@ class ProductRequest extends FormRequest
             'seo_description' => 'descripción SEO',
             ...app(DrugInfoService::class)->attributes(),
             ...app(ControlledDrugService::class)->attributes(),
+            ...app(PresentationService::class)->attributes(),
         ];
     }
 
@@ -146,6 +150,7 @@ class ProductRequest extends FormRequest
         return [
             'code.max' => 'El código no puede tener más de 50 caracteres.',
             'tag_ids.max' => 'Un producto puede tener hasta '.ProductTag::MAX_PER_PRODUCT.' etiquetas.',
+            ...app(PresentationService::class)->messages(),
         ];
     }
 }

@@ -17,15 +17,18 @@ interface CartLineProps {
     /** The raw number typed in the quantity box. */
     onTypeQuantity: (value: number) => void;
     onRemove: () => void;
+    /** Optional "presentations" module: add a whole box. */
+    onAddUnits?: (units: number) => void;
 }
 
 const STEP =
     'flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted active:bg-muted disabled:opacity-40 md:size-9';
 
 /** One line of the cart: name and unit price, quantity controls, subtotal and a remove button (no swipe: a stray swipe must not drop a sale item). */
-export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemove }: CartLineProps) {
+export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemove, onAddUnits }: CartLineProps) {
     const { product } = item;
     const isService = product.type === 'servicio';
+    const presentations = !isService && onAddUnits ? (product.presentations ?? []) : [];
 
     return (
         <li className="flex flex-col gap-2 px-3 py-3">
@@ -80,6 +83,23 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                 </div>
                 <span className="text-lg font-bold tabular-nums">{formatCurrency(item.subtotal)}</span>
             </div>
+            {presentations.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {presentations.map((presentation) => (
+                        <button
+                            key={presentation.id}
+                            type="button"
+                            onClick={() => onAddUnits?.(presentation.units)}
+                            disabled={item.quantity + presentation.units > sellableStock(product)}
+                            aria-label={`Agregar ${presentation.name} (${presentation.units} unidades) de ${product.name}`}
+                            className="flex h-11 items-center gap-1 rounded-lg border border-border/60 bg-card px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40 md:h-8"
+                        >
+                            <Plus className="size-3.5" aria-hidden="true" />
+                            {presentation.name}
+                        </button>
+                    ))}
+                </div>
+            )}
         </li>
     );
 }

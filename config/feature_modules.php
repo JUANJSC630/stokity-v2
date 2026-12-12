@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'released' => ['drug_info', 'controlled_drugs', 'batches'],
+    'released' => ['drug_info', 'controlled_drugs', 'batches', 'presentations'],
 
     /*
     |--------------------------------------------------------------------------

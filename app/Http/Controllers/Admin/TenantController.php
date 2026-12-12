@@ -150,6 +150,7 @@ class TenantController extends Controller
                 'label' => $profile->label(),
             ], array_filter(FeatureProfile::cases(), fn (FeatureProfile $profile) => $profile->releasedKeys() !== []))),
             ...$this->expiryThresholds($tenant),
+            ...$this->unitPriceRounding($tenant),
             'featureChanges' => TenantFeatureChange::query()
                 ->where('tenant_id', $tenant->id)
                 ->with('superAdmin:id,name')
@@ -195,6 +196,24 @@ class TenantController extends Controller
                 ])->values()->all(),
             ];
         })];
+    }
+
+    /**
+     * The unit price rounding, only while the tenant has the "presentations"
+     * module on.
+     *
+     * @return array{unitPriceRounding?: array{value: int|null, options: list<int>}}
+     */
+    private function unitPriceRounding(Tenant $tenant): array
+    {
+        if (! $tenant->hasFeature(FeatureModule::Presentations->value)) {
+            return [];
+        }
+
+        return ['unitPriceRounding' => [
+            'value' => app(\App\Tenancy\TenantManager::class)->runAs($tenant, fn () => app(\App\Services\PresentationService::class)->rounding()),
+            'options' => \App\Services\PresentationService::ROUNDINGS,
+        ]];
     }
 
     public function create(): Response

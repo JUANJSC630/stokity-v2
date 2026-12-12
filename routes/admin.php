@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\TenantController;
 use App\Http\Controllers\Admin\TenantExpiryThresholdController;
 use App\Http\Controllers\Admin\TenantFeatureController;
 use App\Http\Controllers\Admin\TenantRoleController;
+use App\Http\Controllers\Admin\TenantUnitPriceRoundingController;
 use Illuminate\Support\Facades\Route;
 
 // Platform owner panel — manages every tenant. Restricted to super_admin.
@@ -48,6 +49,7 @@ Route::middleware(['auth', 'super_admin'])->prefix('admin')->name('admin.')->gro
     Route::put('tenants/{tenant}/expiry-thresholds', [TenantExpiryThresholdController::class, 'updateBusiness'])->name('tenants.expiry-thresholds.business');
     Route::put('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'updateSupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier');
     Route::delete('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'destroySupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier.destroy');
+    Route::put('tenants/{tenant}/unit-price-rounding', [TenantUnitPriceRoundingController::class, 'update'])->name('tenants.unit-price-rounding');
 
     Route::get('impersonations', [ImpersonationLogController::class, 'index'])->name('impersonations.index');
 
