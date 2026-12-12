@@ -447,7 +447,8 @@ class PermissionCatalog
 
     /**
      * Optional "batches" module (lots and expiry dates). Hidden and denied
-     * while the tenant has it off.
+     * while the tenant has it off — "batches.write_off" also while its
+     * option is off.
      *
      * @return array<string, array{module: string, label: string, requires?: list<string>, feature: string}>
      */
@@ -456,6 +457,7 @@ class PermissionCatalog
         return [
             'batches.view' => ['module' => 'batches', 'label' => 'Ver lotes y vencimientos', 'requires' => ['products.view'], 'feature' => 'batches'],
             'batches.manage' => ['module' => 'batches', 'label' => 'Registrar y corregir lotes', 'requires' => ['batches.view', 'stock_movements.create'], 'feature' => 'batches'],
+            'batches.write_off' => ['module' => 'batches', 'label' => 'Dar de baja lotes (vencidos o dañados)', 'requires' => ['batches.view'], 'feature' => 'batches.write_off'],
         ];
     }
 

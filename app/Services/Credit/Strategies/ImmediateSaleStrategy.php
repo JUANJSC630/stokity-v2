@@ -107,7 +107,7 @@ class ImmediateSaleStrategy implements CreditStrategyInterface
                     userId: $user->id,
                     reference: $sale->code,
                     notes: "Crédito #{$credit->code} — Venta #{$sale->code}",
-                    batch: BatchIntent::sale(),
+                    batch: BatchIntent::sale($sale->id),
                 );
             }
         }

@@ -26,6 +26,6 @@ return [
     |
     */
 
-    'released_options' => ['batches.fefo', 'batches.expiry_alerts', 'batches.block_expired'],
+    'released_options' => ['batches.fefo', 'batches.expiry_alerts', 'batches.block_expired', 'batches.traceability', 'batches.write_off'],
 
 ];

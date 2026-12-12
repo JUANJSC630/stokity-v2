@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -234,5 +234,25 @@ describe('Sales show', () => {
         renderShow();
 
         expect(toast.error).toHaveBeenCalledWith('Esta venta está vinculada a un crédito. Adminístrala desde el módulo de créditos.');
+    });
+
+    it('shows the lots each product left from only when they are sent', () => {
+        renderShow(
+            {},
+            {
+                lots: {
+                    11: [
+                        { batch_number: 'A12', expires_at: '2027-03-01', quantity: 1 },
+                        { batch_number: 'B07', expires_at: null, quantity: 1 },
+                    ],
+                },
+            },
+        );
+
+        expect(screen.getAllByText('Lote A12 × 1 · B07 × 1').length).toBeGreaterThan(0);
+        cleanup();
+
+        renderShow();
+        expect(screen.queryByText(/^Lote /)).not.toBeInTheDocument();
     });
 });

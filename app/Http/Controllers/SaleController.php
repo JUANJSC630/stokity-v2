@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BatchMovement;
 use App\Models\Branch;
 use App\Models\BusinessSetting;
 use App\Models\CashSession;
@@ -246,7 +247,7 @@ class SaleController extends Controller
                                 userId: Auth::id(),
                                 reference: $sale->code,
                                 notes: "Venta #{$sale->code}",
-                                batch: BatchIntent::sale(),
+                                batch: BatchIntent::sale($sale->id),
                             );
                         }
                     }
@@ -439,7 +440,7 @@ class SaleController extends Controller
                             userId: Auth::id(),
                             reference: $sale->code,
                             notes: "Venta #{$sale->code}",
-                            batch: BatchIntent::sale(),
+                            batch: BatchIntent::sale($sale->id),
                         );
                     }
                 }
@@ -593,7 +594,43 @@ class SaleController extends Controller
             'businessLogoUrl' => $business->logo_url,
             'ticketConfig' => $business->getTicketConfig(),
             'auditLogs' => $this->auditLogsFor($sale, $user),
+            ...$this->lotsSoldIn($sale, $user),
         ]);
+    }
+
+    /**
+     * Which lots each product of the sale left from, net of returns
+     * (optional "batches" module, option "traceability"). Nothing at all —
+     * not even the key — for a tenant without the option.
+     *
+     * @return array{lots?: array<int, list<array{batch_number: string, expires_at: string|null, quantity: int}>>}
+     */
+    private function lotsSoldIn(Sale $sale, User $user): array
+    {
+        if (! $this->batches->tracesSales() || ! $user->can('batches.view')) {
+            return [];
+        }
+
+        $lots = BatchMovement::query()
+            ->with('batch:id,batch_number,expires_at')
+            ->where('sale_id', $sale->id)
+            ->whereIn('type', [BatchMovement::TYPE_CONSUMPTION, BatchMovement::TYPE_RETURN])
+            ->orderBy('id')
+            ->get()
+            ->groupBy('product_id')
+            ->map(fn ($entries) => $entries->groupBy('product_batch_id')
+                ->map(fn ($lotEntries) => [
+                    'batch_number' => $lotEntries->first()->batch->batch_number ?? '—',
+                    'expires_at' => $lotEntries->first()->batch?->expires_at?->toDateString(),
+                    'quantity' => -(int) $lotEntries->sum('quantity'),
+                ])
+                ->filter(fn (array $lot) => $lot['quantity'] > 0)
+                ->values()
+                ->all())
+            ->filter()
+            ->all();
+
+        return ['lots' => $lots];
     }
 
     /**
@@ -910,6 +947,7 @@ class SaleController extends Controller
                         userId: Auth::id(),
                         reference: $sale->code,
                         notes: "Cancelación venta #{$sale->code}",
+                        batch: BatchIntent::saleReturn($sale->id),
                     );
                 }
             }

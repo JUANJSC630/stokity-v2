@@ -43,15 +43,19 @@ class BatchLedger
 
         $delta = $movement->new_stock - $movement->previous_stock;
 
-        if ($delta < 0 && $intent?->isSale && $this->blocksExpired()) {
-            $this->consumeSellable($product, -$delta, $movement);
+        if ($delta < 0 && $intent?->lotId !== null) {
+            $this->writeOff($product, -$delta, $intent, $movement);
+        } elseif ($delta < 0 && $intent?->isSale && $this->blocksExpired()) {
+            $this->consumeSellable($product, -$delta, $movement, $intent->saleId);
         } elseif ($delta < 0) {
-            $this->consume($product, -$delta, BatchMovement::TYPE_CONSUMPTION, $movement);
+            $this->consume($product, -$delta, BatchMovement::TYPE_CONSUMPTION, $movement, saleId: $intent?->saleId);
         } elseif ($delta > 0 && $intent?->isReceipt()) {
             $this->receive($product, $delta, $intent, $movement);
+        } elseif ($delta > 0 && $intent?->returnOfSaleId !== null && $this->tracesSales()) {
+            $this->returnToSaleLots($product, $delta, $intent->returnOfSaleId, $movement);
         }
-        // Any other increase (a return, a cancelled sale, a manual adjustment
-        // up) stays "sin lote": nothing to write.
+        // Any other increase (a return without "traceability", a manual
+        // adjustment up) stays "sin lote": nothing to write.
     }
 
     /**
@@ -79,6 +83,11 @@ class BatchLedger
     public function blocksExpired(): bool
     {
         return $this->tenants->hasFeature('batches.block_expired');
+    }
+
+    public function tracesSales(): bool
+    {
+        return $this->tenants->hasFeature('batches.traceability');
     }
 
     /**
@@ -146,7 +155,7 @@ class BatchLedger
      * back the caller's transaction — when the units still good, plus "sin
      * lote", cannot cover it.
      */
-    private function consumeSellable(Product $product, int $quantity, StockMovement $movement): void
+    private function consumeSellable(Product $product, int $quantity, StockMovement $movement, ?int $saleId): void
     {
         $lots = $this->lotsInOrder($product);
         $expired = $lots->filter(fn (ProductBatch $lot) => $lot->isExpired());
@@ -165,8 +174,65 @@ class BatchLedger
 
             $taken = min($quantity, $lot->quantity_remaining);
             $lot->decrement('quantity_remaining', $taken);
-            $this->log($lot, -$taken, BatchMovement::TYPE_CONSUMPTION, $movement);
+            $this->log($lot, -$taken, BatchMovement::TYPE_CONSUMPTION, $movement, $saleId);
             $quantity -= $taken;
+        }
+    }
+
+    /**
+     * Takes units out of the one lot the user picked (option "write_off").
+     * Fails — rolling back the caller's transaction — when the lot, once
+     * reconciled, holds fewer units than asked.
+     */
+    private function writeOff(Product $product, int $quantity, BatchIntent $intent, StockMovement $movement): void
+    {
+        $lot = ProductBatch::query()->where('product_id', $product->id)->whereKey($intent->lotId)->lockForUpdate()->first();
+
+        if (! $lot || $lot->quantity_remaining < $quantity) {
+            throw new \RuntimeException('El lote '.($lot->batch_number ?? '').' solo tiene '.($lot->quantity_remaining ?? 0).' unidades.');
+        }
+
+        $lot->decrement('quantity_remaining', $quantity);
+        $this->log($lot, -$quantity, BatchMovement::TYPE_WRITE_OFF, $movement, reason: $intent->reason, destination: $intent->destination);
+    }
+
+    /**
+     * Puts the units of a returned or cancelled sale back into the lots they
+     * were sold from, last lot first, never more than the sale still holds
+     * from each lot. What the sale's entries cannot cover stays "sin lote".
+     */
+    private function returnToSaleLots(Product $product, int $quantity, int $saleId, StockMovement $movement): void
+    {
+        $entries = BatchMovement::query()
+            ->where('sale_id', $saleId)
+            ->where('product_id', $product->id)
+            ->whereIn('type', [BatchMovement::TYPE_CONSUMPTION, BatchMovement::TYPE_RETURN])
+            ->orderByDesc('id')
+            ->get(['id', 'product_batch_id', 'type', 'quantity']);
+
+        // Consumption entries are negative and returns positive: what is
+        // still out of each lot is minus their sum. Keys keep the order of
+        // the most recent entry, so the last lot sold from comes back first.
+        $outstanding = $entries->groupBy('product_batch_id')
+            ->map(fn ($lotEntries) => -(int) $lotEntries->sum('quantity'))
+            ->filter(fn (int $units) => $units > 0);
+
+        if ($outstanding->isEmpty()) {
+            return;
+        }
+
+        $lots = ProductBatch::query()->whereIn('id', $outstanding->keys())->lockForUpdate()->get()->keyBy('id');
+
+        foreach ($outstanding as $lotId => $units) {
+            $lot = $lots->get($lotId);
+            if ($quantity <= 0 || ! $lot) {
+                continue;
+            }
+
+            $given = min($quantity, $units);
+            $lot->increment('quantity_remaining', $given);
+            $this->log($lot, $given, BatchMovement::TYPE_RETURN, $movement, $saleId);
+            $quantity -= $given;
         }
     }
 
@@ -206,7 +272,7 @@ class BatchLedger
      * Takes units from the lots in order; whatever the lots cannot cover
      * comes from "sin lote".
      */
-    private function consume(Product $product, int $quantity, string $type, ?StockMovement $movement, ?bool $fefo = null): void
+    private function consume(Product $product, int $quantity, string $type, ?StockMovement $movement, ?bool $fefo = null, ?int $saleId = null): void
     {
         foreach ($this->lotsInOrder($product, $fefo) as $lot) {
             if ($quantity <= 0) {
@@ -215,7 +281,7 @@ class BatchLedger
 
             $taken = min($quantity, $lot->quantity_remaining);
             $lot->decrement('quantity_remaining', $taken);
-            $this->log($lot, -$taken, $type, $movement);
+            $this->log($lot, -$taken, $type, $movement, $saleId);
             $quantity -= $taken;
         }
     }
@@ -257,15 +323,25 @@ class BatchLedger
         $this->log($lot, $quantity, BatchMovement::TYPE_RECEIPT, $movement);
     }
 
-    private function log(ProductBatch $lot, int $quantity, string $type, ?StockMovement $movement): void
-    {
+    private function log(
+        ProductBatch $lot,
+        int $quantity,
+        string $type,
+        ?StockMovement $movement,
+        ?int $saleId = null,
+        ?string $reason = null,
+        ?string $destination = null,
+    ): void {
         BatchMovement::create([
             'product_batch_id' => $lot->id,
             'product_id' => $lot->product_id,
             'stock_movement_id' => $movement?->id,
+            'sale_id' => $saleId,
             'user_id' => $movement?->user_id,
             'type' => $type,
             'quantity' => $quantity,
+            'reason' => $reason,
+            'destination' => $destination,
         ]);
     }
 }

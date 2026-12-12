@@ -61,6 +61,25 @@ interface Props {
     businessLogoUrl?: string | null;
     ticketConfig?: TicketConfig;
     auditLogs?: AuditLog[];
+    /** Lots each product left from, by product id — only with the "batches" option "traceability". */
+    lots?: Record<number, SoldLot[]>;
+}
+
+interface SoldLot {
+    batch_number: string;
+    expires_at: string | null;
+    quantity: number;
+}
+
+/** "Lote A12 × 2 · B07 × 1" under a product line (optional "batches" module). */
+function SoldLots({ lots }: { lots?: SoldLot[] }) {
+    if (!lots || lots.length === 0) return null;
+
+    return (
+        <span className="mt-0.5 block font-mono text-xs font-normal text-muted-foreground">
+            Lote {lots.map((lot) => `${lot.batch_number} × ${lot.quantity}`).join(' · ')}
+        </span>
+    );
 }
 
 const AUDIT_FIELD_LABELS: Record<string, string> = {
@@ -117,6 +136,7 @@ export default function Show({
     businessLogoUrl,
     ticketConfig,
     auditLogs = [],
+    lots,
 }: Props) {
     const [showReturnReceipt, setShowReturnReceipt] = useState<{ open: boolean; returnId?: number }>({ open: false });
     const printer = usePrinter();
@@ -419,7 +439,10 @@ export default function Show({
                                                             returned > 0 && 'opacity-60',
                                                         )}
                                                     >
-                                                        <td className="px-5 py-3 text-sm font-medium">{sp.product?.name ?? 'Producto eliminado'}</td>
+                                                        <td className="px-5 py-3 text-sm font-medium">
+                                                            {sp.product?.name ?? 'Producto eliminado'}
+                                                            <SoldLots lots={lots?.[sp.product_id]} />
+                                                        </td>
                                                         <td className="px-4 py-3 text-center text-sm tabular-nums">{sp.quantity}</td>
                                                         <td className="px-4 py-3 text-center text-sm">
                                                             {returned > 0 ? (
@@ -454,7 +477,10 @@ export default function Show({
                                     return (
                                         <li key={sp.id} className={cn('px-5 py-3.5', returned > 0 && 'opacity-60')}>
                                             <div className="flex items-start justify-between gap-3">
-                                                <p className="text-sm leading-snug font-medium">{sp.product?.name ?? 'Producto eliminado'}</p>
+                                                <p className="text-sm leading-snug font-medium">
+                                                    {sp.product?.name ?? 'Producto eliminado'}
+                                                    <SoldLots lots={lots?.[sp.product_id]} />
+                                                </p>
                                                 <span className="shrink-0 text-base font-bold tabular-nums">
                                                     {formatCurrency(sp.price * sp.quantity)}
                                                 </span>

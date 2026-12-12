@@ -107,7 +107,7 @@ class DeferredSaleStrategy implements CreditStrategyInterface
                     userId: $user->id,
                     reference: $sale->code,
                     notes: "Crédito #{$credit->code} completado — Venta #{$sale->code}",
-                    batch: BatchIntent::sale(),
+                    batch: BatchIntent::sale($sale->id),
                 );
             }
         }

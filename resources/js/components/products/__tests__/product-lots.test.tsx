@@ -1,6 +1,32 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductLotsSection } from '../product-lots';
+
+const shared = vi.hoisted(() => ({ props: { auth: { permissions: [] as string[] }, features: [] as string[] } }));
+
+vi.mock('@inertiajs/react', () => ({
+    usePage: () => shared,
+    useForm: () => ({
+        data: { quantity: '', reason: '', destination: '', notes: '' },
+        errors: {},
+        processing: false,
+        setData: vi.fn(),
+        post: vi.fn(),
+        reset: vi.fn(),
+        clearErrors: vi.fn(),
+        transform: vi.fn(),
+    }),
+    Link: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
+        <a href={href} {...rest}>
+            {children}
+        </a>
+    ),
+}));
+
+beforeEach(() => {
+    shared.props = { auth: { permissions: [] }, features: [] };
+});
 
 const lot = (overrides = {}) => ({
     id: 1,
@@ -59,5 +85,22 @@ describe('ProductLotsSection', () => {
 
         expect(screen.getByText('▲ A1, A2')).toHaveClass('text-zinc-800');
         expect(screen.getByText('▲ B1')).toBeInTheDocument();
+    });
+
+    it('offers no actions without the options and permissions', () => {
+        render(<ProductLotsSection lots={{ items: [lot()], unassigned: 0 }} today="2026-12-10" />);
+
+        expect(screen.queryByRole('button', { name: 'Dar de baja' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Ventas' })).not.toBeInTheDocument();
+    });
+
+    it('links each lot to its sales and opens the write-off for it when allowed', () => {
+        shared.props = { auth: { permissions: ['batches.write_off', 'sales.view'] }, features: ['batches', 'batches.traceability'] };
+        render(<ProductLotsSection lots={{ items: [lot({ batch_number: 'L 7/26' })], unassigned: 0 }} today="2026-12-10" />);
+
+        expect(screen.getByRole('link', { name: 'Ventas' })).toHaveAttribute('href', '/batches/trace?search=L%207%2F26');
+        fireEvent.click(screen.getByRole('button', { name: 'Dar de baja' }));
+        expect(screen.getByText('Dar de baja · lote L 7/26')).toBeInTheDocument();
+        expect(screen.getByText(/Quedan 12 unidades en este lote/)).toBeInTheDocument();
     });
 });

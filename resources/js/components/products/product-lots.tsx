@@ -1,6 +1,11 @@
 import { actionLabel, BAND, ExpiryChip, formatDay, type ExpiryAction, type ExpiryBand } from '@/components/batches/expiry-meta';
+import { WriteOffDialog, type WriteOffLot } from '@/components/batches/write-off-dialog';
 import { Section } from '@/components/sales/form-fields';
+import { useModules } from '@/hooks/use-modules';
+import { usePermissions } from '@/hooks/use-permissions';
 import { cn } from '@/lib/utils';
+import { Link } from '@inertiajs/react';
+import { useState } from 'react';
 
 export interface ProductLot {
     id: number;
@@ -91,10 +96,18 @@ function LotTimeline({ lots }: { lots: ProductLot[] }) {
 /**
  * The product's lots in the order they are sold from, and the units not under
  * any lot (optional "batches" module). With the expiry traffic light on, each
- * lot shows its colour, what to do with it and where it sits on a timeline.
+ * lot shows its colour, what to do with it and where it sits on a timeline;
+ * with "traceability" a link to the sales it went into, and with "write_off"
+ * a button to take units out of it.
  */
 export function ProductLotsSection({ lots, today = bogotaToday() }: { lots: ProductLots; today?: string }) {
     const withTraffic = lots.items.some((lot) => lot.band !== undefined);
+    const { can } = usePermissions();
+    const { moduleEnabled } = useModules();
+    const canWriteOff = can('batches.write_off');
+    const tracesSales = moduleEnabled('batches.traceability') && can('sales.view');
+    const withActions = canWriteOff || tracesSales;
+    const [writingOff, setWritingOff] = useState<WriteOffLot | null>(null);
 
     return (
         <Section title="Lotes">
@@ -113,7 +126,12 @@ export function ProductLotsSection({ lots, today = bogotaToday() }: { lots: Prod
                                     <th className="py-2 pr-3 font-medium">Vence</th>
                                     <th className="py-2 pr-3 text-right font-medium">Quedan</th>
                                     <th className="py-2 pr-3 font-medium">Proveedor</th>
-                                    {withTraffic && <th className="py-2 font-medium">Qué hacer</th>}
+                                    {withTraffic && <th className="py-2 pr-3 font-medium">Qué hacer</th>}
+                                    {withActions && (
+                                        <th className="py-2 font-medium">
+                                            <span className="sr-only">Acciones</span>
+                                        </th>
+                                    )}
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border/50">
@@ -144,7 +162,39 @@ export function ProductLotsSection({ lots, today = bogotaToday() }: { lots: Prod
                                             <span className="font-normal text-muted-foreground"> / {lot.quantity_received}</span>
                                         </td>
                                         <td className="py-2.5 pr-3 text-muted-foreground">{lot.supplier ?? '—'}</td>
-                                        {withTraffic && <td className="py-2.5 text-[13px]">{lot.action ? actionLabel(lot.action).title : '—'}</td>}
+                                        {withTraffic && (
+                                            <td className="py-2.5 pr-3 text-[13px]">{lot.action ? actionLabel(lot.action).title : '—'}</td>
+                                        )}
+                                        {withActions && (
+                                            <td className="py-2.5 text-right whitespace-nowrap">
+                                                <span className="inline-flex gap-2">
+                                                    {tracesSales && (
+                                                        <Link
+                                                            href={`/batches/trace?search=${encodeURIComponent(lot.batch_number)}`}
+                                                            className="inline-flex h-9 items-center rounded-lg border border-border/60 px-3 text-xs font-medium hover:bg-muted"
+                                                        >
+                                                            Ventas
+                                                        </Link>
+                                                    )}
+                                                    {canWriteOff && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setWritingOff({
+                                                                    id: lot.id,
+                                                                    batch_number: lot.batch_number,
+                                                                    remaining: lot.quantity_remaining,
+                                                                    expired: lot.band === 'expired' || isExpired(lot.expires_at, today),
+                                                                })
+                                                            }
+                                                            className="inline-flex h-9 items-center rounded-lg border border-red-200 px-3 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                                                        >
+                                                            Dar de baja
+                                                        </button>
+                                                    )}
+                                                </span>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>
@@ -155,6 +205,7 @@ export function ProductLotsSection({ lots, today = bogotaToday() }: { lots: Prod
             <p className="border-t border-border/50 px-5 py-3 text-sm text-muted-foreground">
                 Sin lote: <span className="font-semibold text-foreground tabular-nums">{lots.unassigned}</span> unidades
             </p>
+            {canWriteOff && <WriteOffDialog lot={writingOff} onClose={() => setWritingOff(null)} />}
         </Section>
     );
 }
