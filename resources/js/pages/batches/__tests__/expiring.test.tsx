@@ -4,8 +4,21 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Expiring, { type ExpiryRow } from '../expiring';
 
+const shared = vi.hoisted(() => ({ props: { auth: { permissions: [] as string[] }, features: [] as string[] } }));
+
 vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn() },
+    usePage: () => shared,
+    useForm: () => ({
+        data: {},
+        errors: {},
+        processing: false,
+        setData: vi.fn(),
+        post: vi.fn(),
+        reset: vi.fn(),
+        clearErrors: vi.fn(),
+        transform: vi.fn(),
+    }),
     Head: () => null,
     Link: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
         <a href={href} {...rest}>
@@ -50,7 +63,10 @@ const props = {
     today: '2026-12-11',
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+    vi.clearAllMocks();
+    shared.props = { auth: { permissions: [] }, features: [] };
+});
 
 describe('Vencimientos page', () => {
     it('shows each lot with its colour, pace and concrete action', () => {
@@ -96,5 +112,28 @@ describe('Vencimientos page', () => {
 
         expect(screen.getByRole('link', { name: /Lista para revisar estantería/ })).toHaveAttribute('href', '/batches/expiring/shelf?supplier=3');
         expect(screen.getByRole('button', { name: 'Todos 5' })).toBeInTheDocument();
+    });
+
+    it('offers no write-off nor trace link without the options and permissions', () => {
+        render(<Expiring {...props} rows={[row({ band: 'expired', days: -3, action: { type: 'withdraw', deadline: null } })]} />);
+
+        expect(screen.queryByRole('button', { name: 'Dar de baja' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Rastrear lote/ })).not.toBeInTheDocument();
+    });
+
+    it('offers the write-off on lots to withdraw or return, and the trace link, when allowed', () => {
+        shared.props = { auth: { permissions: ['batches.write_off', 'sales.view'] }, features: ['batches', 'batches.traceability'] };
+        render(
+            <Expiring
+                {...props}
+                rows={[
+                    row({ id: 1, band: 'expired', days: -3, action: { type: 'withdraw', deadline: null } }),
+                    row({ id: 2, batch_number: 'OK1', band: 'green', days: 400, action: { type: 'none', deadline: null } }),
+                ]}
+            />,
+        );
+
+        expect(screen.getAllByRole('button', { name: 'Dar de baja' })).toHaveLength(1);
+        expect(screen.getByRole('link', { name: /Rastrear lote/ })).toHaveAttribute('href', '/batches/trace');
     });
 });

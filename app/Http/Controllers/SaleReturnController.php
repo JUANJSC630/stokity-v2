@@ -7,6 +7,7 @@ use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Rules\TenantExists;
+use App\Services\Batches\BatchIntent;
 use App\Services\StockMovementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -123,6 +124,7 @@ class SaleReturnController extends Controller
                             userId: Auth::id(),
                             reference: $sale->code,
                             notes: "Devolución venta #{$sale->code}",
+                            batch: BatchIntent::saleReturn($sale->id),
                         );
                     }
                 }

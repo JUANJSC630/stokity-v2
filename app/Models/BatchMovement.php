@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $user_id
  * @property string $type One of the TYPE_* constants.
  * @property int $quantity Positive adds to the lot, negative takes from it.
+ * @property string|null $reason One of the REASONS keys (write-offs only).
+ * @property string|null $destination One of the DESTINATIONS keys (write-offs only).
  * @property string|null $notes
  * @property \Illuminate\Support\Carbon $created_at
  */
@@ -34,6 +36,24 @@ class BatchMovement extends Model
 
     public const TYPE_RECONCILIATION = 'reconciliation';
 
+    /** Units of a sale coming back to the lot they left from (return or cancellation). */
+    public const TYPE_RETURN = 'return';
+
+    public const TYPE_WRITE_OFF = 'write_off';
+
+    /** @var array<string, string> why a lot is written off */
+    public const REASONS = [
+        'expired' => 'Vencido',
+        'damaged' => 'Dañado',
+        'other' => 'Otro',
+    ];
+
+    /** @var array<string, string> where written-off units go, and the stock movement type they are recorded as */
+    public const DESTINATIONS = [
+        'supplier_return' => 'Devolución al proveedor',
+        'write_off' => 'Desecho',
+    ];
+
     protected $fillable = [
         'product_batch_id',
         'product_id',
@@ -42,6 +62,8 @@ class BatchMovement extends Model
         'user_id',
         'type',
         'quantity',
+        'reason',
+        'destination',
         'notes',
     ];
 
@@ -54,6 +76,12 @@ class BatchMovement extends Model
     public function batch(): BelongsTo
     {
         return $this->belongsTo(ProductBatch::class, 'product_batch_id');
+    }
+
+    /** @return BelongsTo<Sale, $this> */
+    public function sale(): BelongsTo
+    {
+        return $this->belongsTo(Sale::class)->withTrashed();
     }
 
     /** @return BelongsTo<StockMovement, $this> */

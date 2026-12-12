@@ -1,13 +1,16 @@
 import { actionLabel, BAND, daysLabel, formatDay, type ExpiryAction, type ExpiryBand } from '@/components/batches/expiry-meta';
+import { WriteOffDialog, type WriteOffLot } from '@/components/batches/write-off-dialog';
 import { SearchField } from '@/components/common/search-field';
 import { SELECT_TRIGGER } from '@/components/sales/form-fields';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useModules } from '@/hooks/use-modules';
+import { usePermissions } from '@/hooks/use-permissions';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { Download, Printer } from 'lucide-react';
+import { Download, Printer, Search } from 'lucide-react';
 import { useState } from 'react';
 
 type Band = Exclude<ExpiryBand, 'none'>;
@@ -73,6 +76,11 @@ function paceText(row: ExpiryRow): { pace: string; risk: string; tone: string } 
 
 export default function Expiring({ rows, truncated, summary, months, thresholds, suppliers, filters, today }: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
+    const [writingOff, setWritingOff] = useState<WriteOffLot | null>(null);
+    const { can } = usePermissions();
+    const { moduleEnabled } = useModules();
+    const canWriteOff = can('batches.write_off');
+    const tracesSales = moduleEnabled('batches.traceability') && can('sales.view');
 
     const visit = (next: Partial<Props['filters']>) => {
         const query = { ...filters, search: search || null, ...next };
@@ -121,6 +129,15 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        {tracesSales && (
+                            <Link
+                                href="/batches/trace"
+                                className="flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
+                            >
+                                <Search className="size-4" aria-hidden="true" />
+                                Rastrear lote
+                            </Link>
+                        )}
                         <Link
                             href={`/batches/expiring/shelf${filters.supplier ? `?supplier=${filters.supplier}` : ''}`}
                             className="flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
@@ -328,6 +345,22 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                                                 <td className="px-5 py-3">
                                                     <span className="block text-[13px] font-semibold">{action.title}</span>
                                                     {action.hint && <span className="block text-xs text-muted-foreground">{action.hint}</span>}
+                                                    {canWriteOff && ['withdraw', 'return', 'return_late'].includes(row.action.type) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setWritingOff({
+                                                                    id: row.id,
+                                                                    batch_number: row.batch_number,
+                                                                    remaining: row.remaining,
+                                                                    expired: row.band === 'expired',
+                                                                })
+                                                            }
+                                                            className="mt-1.5 inline-flex h-9 items-center rounded-lg border border-red-200 px-3 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                                                        >
+                                                            Dar de baja
+                                                        </button>
+                                                    )}
                                                 </td>
                                             </tr>
                                         );
@@ -358,6 +391,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                     </p>
                 </div>
             </div>
+            {canWriteOff && <WriteOffDialog lot={writingOff} onClose={() => setWritingOff(null)} />}
         </AppLayout>
     );
 }
