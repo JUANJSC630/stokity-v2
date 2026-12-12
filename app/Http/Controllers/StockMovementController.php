@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\Product;
+use App\Models\ProductPresentation;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
+use App\Services\PresentationService;
 use App\Services\StockMovementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +24,7 @@ class StockMovementController extends Controller
     public function __construct(
         private StockMovementService $stockMovements,
         private BatchLedger $batches,
+        private PresentationService $presentations,
     ) {}
 
     /**
@@ -97,7 +100,9 @@ class StockMovementController extends Controller
         // Si se proporciona un producto específico
         $selectedProduct = null;
         if ($request->filled('product_id')) {
-            $selectedProduct = Product::with(['category', 'branch'])->find($request->product_id);
+            $selectedProduct = Product::with(['category', 'branch'])
+                ->when($this->presentations->enabled(), fn ($q) => $q->with(PresentationService::COLUMNS))
+                ->find($request->product_id);
         }
 
         $branches = ! $user->isRestrictedToOwnBranch()
@@ -136,6 +141,7 @@ class StockMovementController extends Controller
             'movement_date' => 'required|date',
         ]);
         $request->validate($this->lotRules($request), [], ['batch_number' => 'lote', 'expires_at' => 'fecha de vencimiento']);
+        $this->convertPresentation($request);
 
         $user = Auth::user();
         $product = Product::findOrFail($request->product_id);
@@ -330,6 +336,35 @@ class StockMovementController extends Controller
             // A lot may have no expiry date (e.g. hardware); a date without a lot number is ignored.
             'expires_at' => ['nullable', 'date', 'after_or_equal:2000-01-01'],
         ];
+    }
+
+    /**
+     * Goods received in a presentation (optional "presentations" module):
+     * turns "3 × Caja x30 at 45.000" into 90 units at 1.500 each before the
+     * usual logic, which only knows units. Nothing happens while the module
+     * is off or for any other movement type.
+     */
+    private function convertPresentation(Request $request): void
+    {
+        if (! $this->presentations->enabled() || $request->input('type') !== 'ingreso' || ! $request->filled('presentation_id')) {
+            return;
+        }
+
+        $request->validate([
+            'presentation_id' => [
+                'integer',
+                TenantExists::in('product_presentations')->where('product_id', (int) $request->input('product_id')),
+            ],
+        ], ['presentation_id.exists' => 'Esa presentación no es de este producto.'], ['presentation_id' => 'presentación']);
+
+        $presentation = ProductPresentation::findOrFail((int) $request->input('presentation_id'));
+        $count = (int) $request->input('quantity');
+
+        $request->merge([
+            'quantity' => $count * $presentation->units,
+            'unit_cost' => $request->filled('unit_cost') ? round((float) $request->input('unit_cost') / $presentation->units, 2) : null,
+            'notes' => trim("{$count} × {$presentation->name}. ".(string) $request->input('notes')),
+        ]);
     }
 
     private function capturesLots(): bool

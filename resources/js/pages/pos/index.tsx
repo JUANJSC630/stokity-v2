@@ -311,8 +311,11 @@ export default function PosIndex({
                     playSound('success');
                     return updated;
                 }
+                // A scanned box may hold more units than there are in stock.
+                const startQty = product.type !== 'servicio' ? Math.min(qty, sellableStock(product)) : qty;
+                if (startQty < qty) toast.error(`Solo hay ${startQty} disponibles`);
                 playSound('success');
-                return [{ product: { ...product, sale_price: price }, quantity: qty, subtotal: qty * price }, ...prev];
+                return [{ product: { ...product, sale_price: price }, quantity: startQty, subtotal: startQty * price }, ...prev];
             });
             setQuery('');
             setResults([]);
@@ -324,7 +327,8 @@ export default function PosIndex({
     );
 
     const addToCart = useCallback(
-        (product: Product, qty = 1) => {
+        // A product found by a box's barcode (optional "presentations" module) adds the box's units.
+        (product: Product, qty = product.scanned_presentation?.units ?? 1) => {
             const isService = product.type === 'servicio';
 
             if (!isService && sellableStock(product) <= 0) {
@@ -1104,6 +1108,9 @@ export default function PosIndex({
                                                     )
                                                 }
                                                 onRemove={() => removeFromCart(item.product.id)}
+                                                onAddUnits={(units) =>
+                                                    updateQty(item.product.id, Math.min(item.quantity + units, sellableStock(item.product)))
+                                                }
                                             />
                                         ))}
                                     </ul>

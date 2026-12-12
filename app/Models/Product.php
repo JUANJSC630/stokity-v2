@@ -164,6 +164,17 @@ class Product extends Model
     }
 
     /**
+     * Boxes and blisters — only read while the "presentations" module is on
+     * (App\Services\PresentationService).
+     *
+     * @return HasMany<ProductPresentation, $this>
+     */
+    public function presentations(): HasMany
+    {
+        return $this->hasMany(ProductPresentation::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
      * Prescription / controlled flags — only read while the
      * "controlled_drugs" module is on (App\Services\ControlledDrugService).
      *

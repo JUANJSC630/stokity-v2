@@ -68,6 +68,8 @@ class BusinessSetting extends Model
     protected $casts = [
         'ticket_config' => 'array',
         'module_config' => 'array',
+        // Not fillable: only the super admin sets it (optional "presentations" module).
+        'unit_price_rounding' => 'integer',
     ];
 
     /**

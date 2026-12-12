@@ -237,6 +237,24 @@ export default function ProductShow({ product, sameIngredientProducts, lots }: P
 
                         {lots && <ProductLotsSection lots={lots} />}
 
+                        {product.presentations && product.presentations.length > 0 && (
+                            <Section title="Presentaciones">
+                                <ul className="divide-y divide-border/50 px-5 pb-3">
+                                    {product.presentations.map((presentation) => (
+                                        <li key={presentation.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                                            <span className="font-medium">{presentation.name}</span>
+                                            <span className="flex items-center gap-3 text-muted-foreground">
+                                                {presentation.barcode && <span className="font-mono text-xs">{presentation.barcode}</span>}
+                                                <span className="tabular-nums">
+                                                    {presentation.units} unidades · {formatCurrency(presentation.units * Number(product.sale_price))}
+                                                </span>
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </Section>
+                        )}
+
                         <Section title="Descripción">
                             <p className="px-5 pb-5 text-sm whitespace-pre-wrap">{product.description || 'Sin descripción'}</p>
                         </Section>

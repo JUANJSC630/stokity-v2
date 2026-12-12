@@ -2,6 +2,7 @@ import { DANGER_BUTTON, INPUT, PILL, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/
 import { initialsOf, LastActivity, latestTimestamp, StatusPill, TrialNote } from '@/components/admin/tenant-badges';
 import { TenantExpiryThresholds, type ExpiryThresholds } from '@/components/admin/tenant-expiry-thresholds';
 import { TenantFeatureModules, type FeatureChange, type FeatureModuleItem, type FeatureProfileItem } from '@/components/admin/tenant-feature-modules';
+import { TenantUnitPriceRounding, type UnitPriceRounding } from '@/components/admin/tenant-unit-price-rounding';
 import { SwipeActions, SwipeActionsRow, type SwipeAction } from '@/components/ui/arc/swipe-actions';
 import { SlideConfirm } from '@/components/ui/bencho/slide-confirm';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,6 +16,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Blocks,
     Building2,
+    Calculator,
     CalendarClock,
     ChevronLeft,
     ChevronRight,
@@ -86,6 +88,8 @@ interface Props {
     featureChanges?: FeatureChange[];
     /** Only sent while the tenant has the "batches" module on. */
     expiryThresholds?: ExpiryThresholds;
+    /** Only sent while the tenant has the "presentations" module on. */
+    unitPriceRounding?: UnitPriceRounding;
 }
 
 interface FlashProps {
@@ -135,6 +139,7 @@ export default function TenantShow({
     featureProfiles = [],
     featureChanges = [],
     expiryThresholds,
+    unitPriceRounding,
 }: Props) {
     const { props } = usePage<FlashProps>();
     const onBrand = useOnBrandColor();
@@ -563,6 +568,12 @@ export default function TenantShow({
                 {expiryThresholds && (
                     <Section icon={CalendarClock} title="Semáforo de vencimientos">
                         <TenantExpiryThresholds tenantId={tenant.id} thresholds={expiryThresholds} />
+                    </Section>
+                )}
+
+                {unitPriceRounding && (
+                    <Section icon={Calculator} title="Precio por unidad (presentaciones)">
+                        <TenantUnitPriceRounding tenantId={tenant.id} rounding={unitPriceRounding} />
                     </Section>
                 )}
             </div>

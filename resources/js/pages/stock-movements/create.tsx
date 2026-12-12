@@ -11,6 +11,7 @@ import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import AppLayout from '@/layouts/app-layout';
+import { formatCurrency } from '@/lib/format';
 import { type Branch, type BreadcrumbItem, type Product, type Supplier } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
 import { ArrowLeft, Loader2, Package, Save } from 'lucide-react';
@@ -37,6 +38,8 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
     const { can } = usePermissions();
     // Optional "batches" module: lot number and expiry date of incoming goods.
     const capturesLots = moduleEnabled('batches') && can('batches.manage');
+    // Optional "presentations" module: receive goods in boxes, converted to units on the server.
+    const hasPresentations = moduleEnabled('presentations');
     const [selectedProductData, setSelectedProductData] = useState<Product | null>(selectedProduct || null);
     const [movementType, setMovementType] = useState<MovementType>((selectedType as MovementType) || 'ingreso');
 
@@ -60,6 +63,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
         movement_date: now,
         // Only sent while the module is on, so the request stays the same otherwise.
         ...(capturesLots ? { batch_number: '', expires_at: '' } : {}),
+        ...(hasPresentations ? { presentation_id: '' } : {}),
     });
 
     useScrollToError(errors);
@@ -67,24 +71,31 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
     const selectProduct = (product: Product) => {
         setSelectedProductData(product);
         setData('product_id', product.id.toString());
+        if (hasPresentations) setData('presentation_id', '');
     };
 
     const clearProduct = () => {
         setSelectedProductData(null);
         setData('product_id', '');
+        if (hasPresentations) setData('presentation_id', '');
     };
 
     const showSupplier = ['ingreso', 'supplier_return'].includes(movementType);
     const showUnitCost = movementType === 'ingreso';
+    const presentationChoices = hasPresentations && movementType === 'ingreso' ? (selectedProductData?.presentations ?? []) : [];
+    const receivedIn = presentationChoices.find((presentation) => String(presentation.id) === data.presentation_id) ?? null;
+    // What the stock will actually change by: boxes × units per box.
+    const unitsQuantity = receivedIn && data.quantity !== '' ? String(Number(data.quantity) * receivedIn.units) : data.quantity;
 
-    const quantityLabel =
-        movementType === 'ingreso'
-            ? 'Cantidad a ingresar'
-            : ['out', 'write_off', 'supplier_return'].includes(movementType)
-              ? 'Cantidad a retirar'
-              : movementType === 'adjustment'
-                ? 'Nuevo stock total'
-                : 'Cantidad';
+    const quantityLabel = receivedIn
+        ? `Cantidad de «${receivedIn.name}»`
+        : movementType === 'ingreso'
+          ? 'Cantidad a ingresar'
+          : ['out', 'write_off', 'supplier_return'].includes(movementType)
+            ? 'Cantidad a retirar'
+            : movementType === 'adjustment'
+              ? 'Nuevo stock total'
+              : 'Cantidad';
 
     const quantityHelp = selectedProductData ? `Stock actual: ${(selectedProductData.stock ?? 0).toLocaleString()}` : '';
     const hasQuantity = data.quantity !== '' && !Number.isNaN(Number(data.quantity));
@@ -173,6 +184,32 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                 </LabeledField>
                             )}
 
+                            {presentationChoices.length > 0 && (
+                                <LabeledField id="presentation_id" label="Recibir en" error={errors.presentation_id}>
+                                    <Select
+                                        value={data.presentation_id || 'units'}
+                                        onValueChange={(value) => setData('presentation_id', value === 'units' ? '' : value)}
+                                    >
+                                        <SelectTrigger id="presentation_id" className={SELECT_TRIGGER}>
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="units">Unidades</SelectItem>
+                                            {presentationChoices.map((presentation) => (
+                                                <SelectItem key={presentation.id} value={String(presentation.id)}>
+                                                    {presentation.name} ({presentation.units} unidades)
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {receivedIn && data.quantity !== '' && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Entran {Number(unitsQuantity).toLocaleString('es-CO')} unidades al stock.
+                                        </p>
+                                    )}
+                                </LabeledField>
+                            )}
+
                             <QuantityField
                                 id="quantity"
                                 label={quantityLabel}
@@ -184,7 +221,11 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                             />
 
                             {showUnitCost && (
-                                <LabeledField id="unit_cost" label="Costo Unitario" error={errors.unit_cost}>
+                                <LabeledField
+                                    id="unit_cost"
+                                    label={receivedIn ? `Costo de «${receivedIn.name}»` : 'Costo Unitario'}
+                                    error={errors.unit_cost}
+                                >
                                     <div className="relative">
                                         <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground">$</span>
                                         <CurrencyInput
@@ -196,7 +237,11 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                             placeholder="0"
                                         />
                                     </div>
-                                    <p className="text-xs text-muted-foreground">Precio de compra por unidad</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {receivedIn && Number(data.unit_cost) > 0
+                                            ? `Se guarda como ${formatCurrency(Math.round((Number(data.unit_cost) / receivedIn.units) * 100) / 100)} por unidad`
+                                            : 'Precio de compra por unidad'}
+                                    </p>
                                 </LabeledField>
                             )}
 
@@ -284,11 +329,11 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                         <div className="flex items-center justify-between gap-3">
                             <MovementTypePill type={movementType} />
                             {hasQuantity && (
-                                <span className="text-lg font-bold tabular-nums">{signedQuantity(movementType, Number(data.quantity))}</span>
+                                <span className="text-lg font-bold tabular-nums">{signedQuantity(movementType, Number(unitsQuantity))}</span>
                             )}
                         </div>
                         {selectedProductData && (
-                            <StockPreview type={movementType} current={selectedProductData.stock ?? 0} quantity={data.quantity} />
+                            <StockPreview type={movementType} current={selectedProductData.stock ?? 0} quantity={unitsQuantity} />
                         )}
                     </aside>
 

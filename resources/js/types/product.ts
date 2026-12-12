@@ -1,4 +1,4 @@
-import { Branch, Category, ProductControlFlags, ProductDrugInfo } from './index.d';
+import { Branch, Category, ProductControlFlags, ProductDrugInfo, ProductPresentation } from './index.d';
 
 export interface Product {
     id: number;
@@ -31,4 +31,8 @@ export interface Product {
     control?: ProductControlFlags | null;
     /** Only present while the optional "batches" module's expiry traffic light is on. */
     expiry?: import('@/components/batches/expiry-meta').ProductExpiry | null;
+    /** Only present while the optional "presentations" module is on. */
+    presentations?: ProductPresentation[];
+    /** Search result found by a presentation's barcode (a scanned box): add its units. */
+    scanned_presentation?: Pick<ProductPresentation, 'id' | 'name' | 'units'> | null;
 }
