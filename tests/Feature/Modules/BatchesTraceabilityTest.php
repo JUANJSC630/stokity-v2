@@ -291,9 +291,8 @@ describe('traceability', function () {
 
         $this->actingAs($world['admin'])->delete(route('sales.destroy', $sale->id))->assertRedirect();
 
-        // The cancellation adds the full 3 back to stock (existing behaviour);
-        // the lot only gets what the sale still held from it.
-        expect(traceLots($world))->toBe(['A1' => 4])->and(traceStock($world))->toBe(5);
+        // Stock and lot only get back what the sale still held.
+        expect(traceLots($world))->toBe(['A1' => 4])->and(traceStock($world))->toBe(4);
     });
 
     it('records the sale on lots taken by a credit', function () {
