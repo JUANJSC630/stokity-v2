@@ -283,7 +283,8 @@ describe('receiving in presentations', function () {
         receiveBoxes($world, $product, ['quantity' => 2, 'presentation_id' => $box->id, 'batch_number' => 'L1', 'expires_at' => now()->addYear()->toDateString()])
             ->assertSessionHasNoErrors();
 
-        expect(ProductBatch::allTenants()->where('product_id', $product->id)->value('quantity_remaining'))->toBe(60);
+        expect(ProductBatch::allTenants()->where('product_id', $product->id)->value('quantity_remaining'))->toBe(60)
+            ->and(StockMovement::allTenants()->latest('id')->value('notes'))->toBe('2 × Caja x30');
     });
 
     it('rejects a presentation of another product and changes nothing', function () {

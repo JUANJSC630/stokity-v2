@@ -363,7 +363,7 @@ class StockMovementController extends Controller
         $request->merge([
             'quantity' => $count * $presentation->units,
             'unit_cost' => $request->filled('unit_cost') ? round((float) $request->input('unit_cost') / $presentation->units, 2) : null,
-            'notes' => trim("{$count} × {$presentation->name}. ".(string) $request->input('notes')),
+            'notes' => implode('. ', array_filter(["{$count} × {$presentation->name}", trim((string) $request->input('notes'))])),
         ]);
     }
 
