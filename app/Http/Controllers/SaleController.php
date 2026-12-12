@@ -11,6 +11,7 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleAuditLog;
+use App\Models\SaleReturnProduct;
 use App\Models\User;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
@@ -930,17 +931,32 @@ class SaleController extends Controller
         }
 
         DB::transaction(function () use ($sale, $user, $request) {
+            // Same lock as SaleReturnController, so no return slips in between.
+            $sale = Sale::with('saleProducts')->lockForUpdate()->findOrFail($sale->id);
+
+            // Units already returned are back in stock: only what the customer
+            // still holds comes back now.
+            $returnedLeft = SaleReturnProduct::query()
+                ->whereIn('sale_return_id', $sale->saleReturns()->pluck('id'))
+                ->get(['product_id', 'quantity'])
+                ->groupBy('product_id')
+                ->map(fn ($rows) => (int) $rows->sum('quantity'));
+
             foreach ($sale->saleProducts as $saleProduct) {
+                $alreadyReturned = min($saleProduct->quantity, $returnedLeft->get($saleProduct->product_id, 0));
+                $returnedLeft->put($saleProduct->product_id, $returnedLeft->get($saleProduct->product_id, 0) - $alreadyReturned);
+                $quantity = $saleProduct->quantity - $alreadyReturned;
+
                 $product = Product::lockForUpdate()->find($saleProduct->product_id);
-                if ($product && ! $product->isService()) {
+                if ($quantity > 0 && $product && ! $product->isService()) {
                     $previousStock = $product->stock;
-                    $product->stock += $saleProduct->quantity;
+                    $product->stock += $quantity;
                     $product->save();
 
                     $this->stockMovements->record(
                         product: $product,
                         type: 'ingreso',
-                        quantity: $saleProduct->quantity,
+                        quantity: $quantity,
                         previousStock: $previousStock,
                         newStock: $product->stock,
                         branchId: $sale->branch_id,
