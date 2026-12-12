@@ -321,22 +321,11 @@ class Product extends Model
      */
     public function getImageUrlAttribute(): string
     {
-        if ($this->image) {
-            // Vercel Blob URL (new uploads)
-            if (str_starts_with($this->image, 'http')) {
-                return $this->image;
-            }
-
-            // Legacy local file
-            if ($this->image !== 'default-product.png') {
-                $path = 'uploads/products/'.$this->image;
-                if (file_exists(public_path($path))) {
-                    return asset($path);
-                }
-            }
+        if ($this->image && str_starts_with($this->image, 'http')) {
+            return $this->image;
         }
 
-        // Use default product image from business settings (blob or local legacy)
+        // Use default product image from business settings (blob or bundled placeholder)
         $settings = \App\Models\BusinessSetting::getSettings();
         if ($settings->default_product_image_url) {
             return $settings->default_product_image_url;

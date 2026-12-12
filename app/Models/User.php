@@ -313,18 +313,7 @@ class User extends Authenticatable
             return null;
         }
 
-        // Vercel Blob URL (new uploads)
-        if (str_starts_with($this->photo, 'http')) {
-            return $this->photo;
-        }
-
-        // Legacy local file
-        $path = 'uploads/users/'.$this->photo;
-        if (file_exists(public_path($path))) {
-            return asset($path).'?v='.filemtime(public_path($path));
-        }
-
-        return null;
+        return str_starts_with($this->photo, 'http') ? $this->photo : null;
     }
 
     /**
