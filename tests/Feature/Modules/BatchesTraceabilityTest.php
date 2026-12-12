@@ -345,12 +345,33 @@ describe('traceability', function () {
             ->assertInertia(fn (AssertableInertia $page) => $page->where('lots.0.sales.0.client', null)->where('lots.0.sales.0.phone', null));
     });
 
-    it('treats the search as text, not a pattern', function () {
+    it('treats the search as text, not a pattern, even with wildcards inside a lot number', function () {
         $world = traceWorld('Comodín');
         traceReceive($world, 2, 'A1', '2027-06-01');
+        traceReceive($world, 2, 'B%1', '2027-06-01');
+        traceReceive($world, 2, 'B!1', '2027-06-01');
+        traceReceive($world, 2, 'B_2', '2027-06-01');
+        traceReceive($world, 2, 'BX2', '2027-06-01');
 
-        $this->actingAs($world['admin'])->get('/batches/trace?search=%25')
-            ->assertInertia(fn (AssertableInertia $page) => $page->has('lots', 0));
+        $found = fn (string $search) => collect($this->actingAs($world['admin'])->get('/batches/trace?search='.rawurlencode($search))
+            ->viewData('page')['props']['lots'])->pluck('batch_number')->all();
+
+        expect($found('%'))->toBe([])
+            ->and($found('B%'))->toBe(['B%1'])
+            ->and($found('B!'))->toBe(['B!1'])
+            ->and($found('B_'))->toBe(['B_2']);
+    });
+
+    it('still finds the lots of a product deleted after selling out', function () {
+        $world = traceWorld('Producto Borrado');
+        traceReceive($world, 2, 'A1', '2027-06-01');
+        traceSell($world, 2);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => Product::findOrFail($world['product']->id)->delete());
+
+        $this->actingAs($world['admin'])->get('/batches/trace?search=A1')
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('lots', 1)
+                ->where('lots.0.product', 'Ibuprofeno 400')
+                ->has('lots.0.sales', 1));
     });
 
     it('needs sales.view on top of batches.view, and hides phones without clients.view', function () {

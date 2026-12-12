@@ -13,6 +13,7 @@ interface TracedSale {
     date: string | null;
     status: string;
     deleted: boolean;
+    client_id: number | null;
     client: string | null;
     phone: string | null;
     sold: number;
@@ -72,7 +73,7 @@ function SaleCode({ sale }: { sale: TracedSale }) {
 function LotCard({ lot }: { lot: TracedLot }) {
     const sold = lot.sales.reduce((sum, sale) => sum + sale.sold, 0);
     const returned = lot.sales.reduce((sum, sale) => sum + sale.returned, 0);
-    const clients = new Set(lot.sales.map((sale) => sale.client).filter(Boolean)).size;
+    const clients = new Set(lot.sales.map((sale) => sale.client_id).filter((id) => id !== null)).size;
 
     return (
         <section className="break-inside-avoid overflow-hidden rounded-2xl border border-border/60 bg-card">
@@ -128,7 +129,7 @@ function LotCard({ lot }: { lot: TracedLot }) {
                                     <tr key={sale.id}>
                                         <td className="py-2.5 pr-3">
                                             <SaleCode sale={sale} />
-                                            {sale.status !== 'completed' && (
+                                            {(sale.deleted || sale.status !== 'completed') && (
                                                 <span className="ml-2 text-xs text-muted-foreground">
                                                     {sale.deleted ? 'Anulada' : (STATUS[sale.status] ?? sale.status)}
                                                 </span>

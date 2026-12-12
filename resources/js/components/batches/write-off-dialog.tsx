@@ -12,6 +12,8 @@ export interface WriteOffLot {
     expired: boolean;
 }
 
+const EMPTY = { quantity: '', reason: '', destination: '', notes: '' };
+
 const REASONS = [
     { value: 'expired', label: 'Vencido' },
     { value: 'damaged', label: 'Dañado' },
@@ -70,17 +72,13 @@ function Choice({
  * go down together on the server.
  */
 export function WriteOffDialog({ lot, onClose }: { lot: WriteOffLot | null; onClose: () => void }) {
-    const form = useForm({
-        quantity: '',
-        reason: '',
-        destination: '',
-        notes: '',
-    });
+    const form = useForm({ ...EMPTY });
 
     const open = lot !== null;
 
     const close = () => {
-        form.reset();
+        // Explicit values: after a successful submit Inertia makes the sent data the form's defaults.
+        form.setData({ ...EMPTY });
         form.clearErrors();
         onClose();
     };
@@ -97,7 +95,7 @@ export function WriteOffDialog({ lot, onClose }: { lot: WriteOffLot | null; onCl
     };
 
     return (
-        <Dialog open={open} onOpenChange={(next) => !next && close()}>
+        <Dialog open={open} onOpenChange={(next) => !next && !form.processing && close()}>
             <DialogContent className="max-w-md">
                 <form onSubmit={submit} className="flex flex-col gap-4">
                     <DialogHeader>

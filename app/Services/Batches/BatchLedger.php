@@ -208,6 +208,9 @@ class BatchLedger
             ->where('product_id', $product->id)
             ->whereIn('type', [BatchMovement::TYPE_CONSUMPTION, BatchMovement::TYPE_RETURN])
             ->orderByDesc('id')
+            // A locking read sees the latest committed returns, not the
+            // caller's older REPEATABLE READ snapshot (same reason as reconcile()).
+            ->lockForUpdate()
             ->get(['id', 'product_batch_id', 'type', 'quantity']);
 
         // Consumption entries are negative and returns positive: what is

@@ -42,6 +42,10 @@ class BatchWriteOffController extends Controller
         DB::transaction(function () use ($batch, $product, $user, $quantity, $reason, $destination, $notes) {
             $locked = Product::lockForUpdate()->findOrFail($product->id);
 
+            // The product may have changed between the first read and the lock.
+            abort_if($locked->isService(), 404);
+            abort_if($user->isRestrictedToOwnBranch() && $locked->branch_id !== $user->branch_id, 403, 'No tienes acceso a este producto.');
+
             // The lots must agree with the stock before reading what this one holds.
             $this->ledger->reconcile($locked, $locked->stock);
             $lot = ProductBatch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();

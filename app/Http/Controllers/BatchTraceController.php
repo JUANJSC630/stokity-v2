@@ -32,9 +32,11 @@ class BatchTraceController extends Controller
         $restricted = $user->isRestrictedToOwnBranch();
 
         $lots = $search === '' ? new EloquentCollection : ProductBatch::query()
-            ->with(['product:id,name', 'supplier:id,name'])
-            ->where('batch_number', 'like', addcslashes($search, '%_\\').'%')
-            ->whereHas('product', fn ($q) => $q->when($restricted, fn ($q) => $q->where('branch_id', $user->branch_id)))
+            // A product deleted after selling out keeps its lots: a recall must still find them.
+            ->with(['product' => fn ($q) => $q->withTrashed()->select('id', 'name'), 'supplier:id,name'])
+            // "!" as an explicit escape character: SQLite has no default one, MySQL's is "\\".
+            ->whereRaw("batch_number like ? escape '!'", [str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%'])
+            ->whereHas('product', fn ($q) => $q->withTrashed()->when($restricted, fn ($q) => $q->where('branch_id', $user->branch_id)))
             ->orderBy('batch_number')
             ->orderBy('expires_at')
             ->limit(self::MAX_LOTS + 1)
@@ -90,6 +92,7 @@ class BatchTraceController extends Controller
                             'date' => $sale->date->format('Y-m-d'),
                             'status' => $sale->status,
                             'deleted' => $sale->deleted_at !== null,
+                            'client_id' => $client?->id,
                             'client' => $client?->name,
                             'phone' => $showsPhone ? $client?->phone : null,
                             'sold' => (int) $entry->getAttribute('sold'),

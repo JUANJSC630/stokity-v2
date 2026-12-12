@@ -21,6 +21,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     form.data = { quantity: '', reason: '', destination: '', notes: '' };
     form.errors = {};
+    form.processing = false;
 });
 
 describe('WriteOffDialog', () => {
@@ -61,5 +62,26 @@ describe('WriteOffDialog', () => {
 
         expect(screen.getByText('El lote A45 tiene 12 unidades.')).toBeInTheDocument();
         expect(screen.getByText('Elige a dónde van las unidades.')).toBeInTheDocument();
+    });
+
+    it('clears the fields to empty values on close, not to the last submitted ones', () => {
+        const onClose = vi.fn();
+        render(<WriteOffDialog lot={lot} onClose={onClose} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+        expect(form.setData).toHaveBeenCalledWith({ quantity: '', reason: '', destination: '', notes: '' });
+        expect(onClose).toHaveBeenCalled();
+    });
+
+    it('cannot be dismissed with Escape while the write-off is being saved', () => {
+        form.processing = true;
+        const onClose = vi.fn();
+        render(<WriteOffDialog lot={lot} onClose={onClose} />);
+
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+        expect(onClose).not.toHaveBeenCalled();
+        form.processing = false;
     });
 });

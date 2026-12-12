@@ -24,6 +24,7 @@ const sale = (overrides = {}) => ({
     date: '2026-12-05',
     status: 'completed',
     deleted: false,
+    client_id: 3,
     client: 'María Gómez',
     phone: '3001234567',
     sold: 3,
@@ -40,7 +41,7 @@ const lot = (overrides = {}) => ({
     expires_at: '2027-06-01',
     received: 10,
     remaining: 6,
-    sales: [sale(), sale({ id: 41, code: 'V-0041', client: null, phone: null, sold: 2, returned: 0 })],
+    sales: [sale(), sale({ id: 41, code: 'V-0041', client_id: null, client: null, phone: null, sold: 2, returned: 0 })],
     ...overrides,
 });
 
@@ -60,6 +61,18 @@ describe('Rastrear lote', () => {
         expect(screen.getByText('2 ventas · 1 cliente identificado · 1 devuelta')).toBeInTheDocument();
         // Sold net of returns: 3 + 2 − 1.
         expect(screen.getByText('Vendidas', { selector: 'dt' }).nextSibling).toHaveTextContent('4');
+    });
+
+    it('counts two clients with the same name as two', () => {
+        render(<Trace search="L" truncated={false} lots={[lot({ sales: [sale(), sale({ id: 42, code: 'V-0042', client_id: 8, returned: 0 })] })]} />);
+
+        expect(screen.getByText(/2 clientes identificados/)).toBeInTheDocument();
+    });
+
+    it('labels a deleted sale as cancelled even when its status stayed completed', () => {
+        render(<Trace search="L" truncated={false} lots={[lot({ sales: [sale({ deleted: true, status: 'completed' })] })]} />);
+
+        expect(screen.getByText('Anulada')).toBeInTheDocument();
     });
 
     it('links a cancelled sale only for who may see deleted sales', () => {
