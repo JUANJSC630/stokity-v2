@@ -213,6 +213,7 @@ export default function Dashboard({
                             revenueToday={metrics.total_revenue_today}
                             revenueGrowth={growth.revenue_growth}
                             creditPaymentsToday={metrics.credit_payments_today ?? 0}
+                            creditPaymentsHref={can('credits.view') ? route('credits.payments.index') : undefined}
                             salesToday={metrics.total_sales_today}
                             averageSale={metrics.average_sale_today}
                             dailySales={dailySales ?? []}

@@ -8,6 +8,7 @@ Route::middleware(['auth', 'verified', 'module:credits', BranchFilterMiddleware:
     Route::get('credits', [CreditSaleController::class, 'index'])->name('credits.index');
     Route::get('credits/create', [CreditSaleController::class, 'create'])->name('credits.create');
     Route::post('credits', [CreditSaleController::class, 'store'])->name('credits.store');
+    Route::get('credits/payments', [CreditSaleController::class, 'payments'])->name('credits.payments.index');
     Route::get('credits/receivables', [CreditSaleController::class, 'receivables'])->name('credits.receivables');
     Route::get('credits/overdue-count', [CreditSaleController::class, 'overdueCount'])->name('credits.overdue-count');
     Route::get('credits/{credit}', [CreditSaleController::class, 'show'])->name('credits.show');

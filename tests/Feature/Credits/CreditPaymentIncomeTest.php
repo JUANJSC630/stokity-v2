@@ -12,6 +12,7 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleProduct;
+use App\Models\User;
 use Carbon\Carbon;
 
 /**
@@ -414,5 +415,61 @@ describe('reports', function () {
 
         expect($summary['credit_payments'])->toBe(0.0)
             ->and($summary['total_amount'])->toBe(100000.0);
+    });
+});
+
+describe('abonos listing', function () {
+    it('lists the abonos of today with the credit, the client, the method and who took them', function () {
+        $credit = incomeCredit();
+        incomeAbono($credit, 40000);
+        incomeAbono($credit, 10000, 'nequi');
+        CreditPayment::create([
+            'credit_sale_id' => $credit->id, 'amount' => 5000, 'payment_method' => 'cash',
+            'registered_by' => $this->seller->id, 'payment_date' => now()->subDay(),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('credits.payments.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('credits/payments')
+                ->where('summary.total', 50000)
+                ->where('summary.count', 2)
+                ->has('payments.data', 2)
+                ->where('payments.data.0.credit.code', $credit->code)
+                ->where('payments.data.0.credit.client', $this->client->name)
+                ->where('payments.data.0.registered_by', $this->seller->name)
+            );
+    });
+
+    it('filters by date range and by payment method', function () {
+        $credit = incomeCredit();
+        incomeAbono($credit, 40000);
+        incomeAbono($credit, 10000, 'nequi');
+
+        $this->actingAs($this->admin)
+            ->get(route('credits.payments.index', ['payment_method' => 'nequi']))
+            ->assertInertia(fn ($page) => $page->where('summary.total', 10000)->has('payments.data', 1));
+
+        $this->actingAs($this->admin)
+            ->get(route('credits.payments.index', ['date_from' => '2026-10-01', 'date_to' => '2026-10-14']))
+            ->assertInertia(fn ($page) => $page->where('summary.total', 0)->has('payments.data', 0));
+    });
+
+    it('keeps a branch-restricted user to the abonos of their branch', function () {
+        $credit = incomeCredit();
+        incomeAbono($credit, 40000);
+
+        $elsewhere = vendedorUser(Branch::factory()->create());
+
+        $this->actingAs($elsewhere)
+            ->get(route('credits.payments.index'))
+            ->assertInertia(fn ($page) => $page->where('summary.count', 0));
+    });
+
+    it('is closed to a user without permission to see credits', function () {
+        $this->actingAs(User::factory()->create(['role' => 'sin-rol', 'branch_id' => $this->branch->id, 'status' => true]))
+            ->get(route('credits.payments.index'))
+            ->assertForbidden();
     });
 });

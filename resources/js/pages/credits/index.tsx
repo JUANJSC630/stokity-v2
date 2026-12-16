@@ -219,6 +219,12 @@ export default function CreditsIndex({ credits, filters, overdueCount }: Props) 
                             <Plus className="size-4" aria-hidden="true" />
                             Nuevo crédito
                         </Link>
+                        <Link
+                            href="/credits/payments"
+                            className="flex h-11 items-center justify-center rounded-xl border border-border/60 px-4 text-sm font-medium hover:bg-muted lg:h-10"
+                        >
+                            Ver abonos
+                        </Link>
                     </div>
                 </div>
 

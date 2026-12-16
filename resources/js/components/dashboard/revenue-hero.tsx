@@ -3,6 +3,7 @@ import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { SparkLine } from '@/components/ui/bencho/spark-line';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { Link } from '@inertiajs/react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { RefreshCw } from 'lucide-react';
@@ -21,6 +22,8 @@ interface RevenueHeroProps {
     revenueGrowth: number;
     /** Part of today's revenue that came from credit abonos (sales are not credit sales). */
     creditPaymentsToday?: number;
+    /** Where today's abonos are listed; the line is plain text without it. */
+    creditPaymentsHref?: string;
     salesToday: number;
     averageSale: number;
     dailySales: DailySale[];
@@ -42,6 +45,7 @@ export function RevenueHero({
     revenueToday,
     revenueGrowth,
     creditPaymentsToday = 0,
+    creditPaymentsHref,
     salesToday,
     averageSale,
     dailySales,
@@ -92,6 +96,17 @@ export function RevenueHero({
                             {!scrubbed && creditPaymentsToday > 0 && (
                                 <p className="mt-2 text-xs text-muted-foreground">
                                     Incluye {formatCurrency(creditPaymentsToday)} en abonos de crédito
+                                    {creditPaymentsHref && (
+                                        <>
+                                            {' · '}
+                                            <Link
+                                                href={creditPaymentsHref}
+                                                className="font-medium text-foreground underline-offset-2 hover:underline"
+                                            >
+                                                Ver detalle
+                                            </Link>
+                                        </>
+                                    )}
                                 </p>
                             )}
                         </div>

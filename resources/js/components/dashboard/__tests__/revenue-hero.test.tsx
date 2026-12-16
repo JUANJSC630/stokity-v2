@@ -52,6 +52,12 @@ describe('RevenueHero', () => {
 
         expect(within(hero()).getByText('Incluye $ 360.000 en abonos de crédito')).toBeInTheDocument();
 
+        expect(within(hero()).queryByRole('link', { name: 'Ver detalle' })).not.toBeInTheDocument();
+
+        rerender(<RevenueHero {...props} creditPaymentsToday={360000} creditPaymentsHref="/credits/payments" onRefresh={vi.fn()} />);
+
+        expect(within(hero()).getByRole('link', { name: 'Ver detalle' })).toHaveAttribute('href', '/credits/payments');
+
         rerender(<RevenueHero {...props} creditPaymentsToday={0} onRefresh={vi.fn()} />);
 
         expect(within(hero()).queryByText(/abonos de crédito/)).not.toBeInTheDocument();

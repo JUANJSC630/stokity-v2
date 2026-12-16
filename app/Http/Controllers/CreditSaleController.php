@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BusinessSetting;
 use App\Models\CashSession;
 use App\Models\Client;
+use App\Models\CreditPayment;
 use App\Models\CreditSale;
 use App\Models\PaymentMethod;
 use App\Models\Product;
@@ -79,6 +80,60 @@ class CreditSaleController extends Controller
             'credits' => $credits,
             'filters' => $request->only(['tab', 'search', 'type']),
             'overdueCount' => $overdueCount,
+        ]);
+    }
+
+    /**
+     * GET /credits/payments — Every abono registered in a date range (today by default), with who took it,
+     * so the income an abono adds to the day can be traced back to its credit.
+     */
+    public function payments(Request $request)
+    {
+        $user = Auth::user();
+        abort_unless($user->can('credits.view'), 403);
+
+        $filters = $request->validate([
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date',
+            'payment_method' => 'nullable|string',
+        ]);
+
+        $from = $filters['date_from'] ?? now()->toDateString();
+        $to = $filters['date_to'] ?? $from;
+
+        $query = CreditPayment::query()
+            ->whereDate('payment_date', '>=', $from)
+            ->whereDate('payment_date', '<=', $to)
+            ->when($filters['payment_method'] ?? null, fn ($q, $method) => $q->where('payment_method', $method))
+            ->when($user->isRestrictedToOwnBranch() && $user->branch_id, fn ($q) => $q->whereHas('creditSale', fn ($credit) => $credit->where('branch_id', $user->branch_id)));
+
+        $total = (float) $query->clone()->sum('amount');
+        $count = $query->clone()->count();
+
+        $payments = $query->with(['creditSale:id,code,client_id,type', 'creditSale.client:id,name', 'registeredBy:id,name'])
+            ->orderByDesc('payment_date')
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (CreditPayment $payment) => [
+                'id' => $payment->id,
+                'payment_date' => $payment->payment_date->toIso8601String(),
+                'amount' => (float) $payment->amount,
+                'payment_method' => $payment->payment_method,
+                'notes' => $payment->notes,
+                'credit' => $payment->creditSale ? [
+                    'id' => $payment->creditSale->id,
+                    'code' => $payment->creditSale->code,
+                    'client' => data_get($payment->creditSale, 'client.name'),
+                ] : null,
+                'registered_by' => data_get($payment, 'registeredBy.name'),
+            ]);
+
+        return Inertia::render('credits/payments', [
+            'payments' => $payments,
+            'summary' => ['total' => $total, 'count' => $count],
+            'filters' => ['date_from' => $from, 'date_to' => $to, 'payment_method' => $filters['payment_method'] ?? null],
+            'paymentMethods' => PaymentMethod::query()->pluck('name', 'code'),
         ]);
     }
 
