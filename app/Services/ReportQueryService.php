@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\SaleReturn;
+use App\Services\Credit\CreditPaymentIncome;
 use App\Tenancy\TenantManager;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -78,6 +79,7 @@ class ReportQueryService
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
             $this->applyDbFilters($query, $filters);
+            $this->leaveCreditSalesOut($query, $filters);
 
             $summary = $query->select([
                 DB::raw('COUNT(*) as total_sales'),
@@ -91,28 +93,36 @@ class ReportQueryService
             $previousPeriod = $this->getPreviousPeriod($filters);
             $previousQuery = DB::table('sales')->whereNull('sales.deleted_at');
             $this->applyDbFilters($previousQuery, $previousPeriod);
+            $this->leaveCreditSalesOut($previousQuery, $previousPeriod);
 
             $previousSummary = $previousQuery->select([
                 DB::raw('COUNT(*) as total_sales'),
                 DB::raw('SUM(total) as total_amount'),
             ])->first();
 
+            // Abonos are income on the day they are paid; they join the totals, not the sales count or ticket.
+            $abonos = $this->creditIncomeTotal($filters);
+            $previousAbonos = $this->creditIncomeTotal($previousPeriod);
+            $totalAmount = (float) ($summary->total_amount ?? 0) + $abonos;
+            $previousAmount = (float) ($previousSummary->total_amount ?? 0) + $previousAbonos;
+
             return [
                 'current' => [
                     'total_sales' => (int) ($summary->total_sales ?? 0),
-                    'total_amount' => (float) ($summary->total_amount ?? 0),
-                    'net_amount' => (float) ($summary->net_amount ?? 0),
+                    'total_amount' => $totalAmount,
+                    'net_amount' => (float) ($summary->net_amount ?? 0) + $abonos,
                     'tax_amount' => (float) ($summary->tax_amount ?? 0),
                     'average_sale' => (float) ($summary->average_sale ?? 0),
-                    'total_paid' => (float) ($summary->total_paid ?? 0),
+                    'total_paid' => (float) ($summary->total_paid ?? 0) + $abonos,
+                    'credit_payments' => $abonos,
                 ],
                 'previous' => [
                     'total_sales' => (int) ($previousSummary->total_sales ?? 0),
-                    'total_amount' => (float) ($previousSummary->total_amount ?? 0),
+                    'total_amount' => $previousAmount,
                 ],
                 'growth' => [
                     'sales_count' => $this->calculateGrowth($summary->total_sales ?? 0, $previousSummary->total_sales ?? 0),
-                    'total_amount' => $this->calculateGrowth($summary->total_amount ?? 0, $previousSummary->total_amount ?? 0),
+                    'total_amount' => $this->calculateGrowth($totalAmount, $previousAmount),
                 ],
             ];
         });
@@ -174,8 +184,9 @@ class ReportQueryService
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
             $this->applyDbFilters($query, $filters);
+            $this->leaveCreditSalesOut($query, $filters);
 
-            return $query->join('branches', 'sales.branch_id', '=', 'branches.id')
+            $branches = $query->join('branches', 'sales.branch_id', '=', 'branches.id')
                 ->when($this->tenantId(), fn ($q, $tid) => $q->where('branches.tenant_id', $tid))
                 ->select([
                     'branches.id',
@@ -186,8 +197,25 @@ class ReportQueryService
                     DB::raw('AVG(sales.total) as average_sale'),
                 ])
                 ->groupBy('branches.id', 'branches.name', 'branches.business_name')
-                ->orderBy('total_amount', 'desc')
-                ->get();
+                ->get()
+                ->keyBy('id');
+
+            if ($this->countsCreditIncome($filters)) {
+                // Abonos are income of the branch that granted the credit, even when it sold nothing else.
+                $abonosByBranch = app(CreditPaymentIncome::class)->byBranch(...$this->creditIncomeRange($filters))
+                    ->when($filters['branch_id'] ?? null, fn ($byBranch, $only) => $byBranch->only([(int) $only]));
+
+                foreach ($abonosByBranch as $branchId => $abonos) {
+                    $row = $branches->get($branchId) ?? $this->emptyBranchRow($branchId);
+
+                    if ($row) {
+                        $row->total_amount = (float) $row->total_amount + $abonos;
+                        $branches->put($branchId, $row);
+                    }
+                }
+            }
+
+            return $branches->sortByDesc('total_amount')->values();
         });
     }
 
@@ -829,17 +857,95 @@ class ReportQueryService
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
             $this->applyDbFilters($query, $filters);
+            $this->leaveCreditSalesOut($query, $filters);
 
-            return $query->select([
+            $methods = $query->select([
                 'sales.payment_method',
                 DB::raw('COUNT(*) as transaction_count'),
                 DB::raw('SUM(sales.total) as total_amount'),
                 DB::raw('AVG(sales.total) as average_amount'),
             ])
                 ->groupBy('sales.payment_method')
-                ->orderBy('total_amount', 'desc')
-                ->get();
+                ->get()
+                ->keyBy('payment_method');
+
+            if ($this->countsCreditIncome($filters)) {
+                foreach (app(CreditPaymentIncome::class)->byMethod(...$this->creditIncomeRange($filters, $filters['branch_id'] ?? null)) as $abonos) {
+                    $row = $methods->get($abonos->payment_method) ?? (object) [
+                        'payment_method' => $abonos->payment_method,
+                        'transaction_count' => 0,
+                        'total_amount' => 0.0,
+                        'average_amount' => 0.0,
+                    ];
+                    $row->transaction_count = (int) $row->transaction_count + $abonos->count;
+                    $row->total_amount = (float) $row->total_amount + $abonos->total;
+                    $row->average_amount = $row->transaction_count > 0 ? $row->total_amount / $row->transaction_count : 0.0;
+                    $methods->put($abonos->payment_method, $row);
+                }
+            }
+
+            return $methods->sortByDesc('total_amount')->values();
         });
+    }
+
+    /**
+     * Abonos count as income only in the default view of completed sales; with a status, seller or
+     * category filter the report stays a view of sales, which an abono cannot be attributed to.
+     */
+    private function countsCreditIncome(array $filters): bool
+    {
+        return ($filters['status'] ?? 'completed') === 'completed'
+            && empty($filters['seller_id'])
+            && empty($filters['category_id']);
+    }
+
+    /**
+     * Where income is reported, the sale of a credit brings none: its abonos do.
+     */
+    private function leaveCreditSalesOut(\Illuminate\Database\Query\Builder $query, array $filters): void
+    {
+        if ($this->countsCreditIncome($filters)) {
+            $query->whereNull('sales.credit_sale_id');
+        }
+    }
+
+    private function creditIncomeTotal(array $filters): float
+    {
+        if (! $this->countsCreditIncome($filters)) {
+            return 0.0;
+        }
+
+        return app(CreditPaymentIncome::class)->total(...$this->creditIncomeRange($filters, $filters['branch_id'] ?? null));
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2?: int|null}
+     */
+    private function creditIncomeRange(array $filters, mixed $branchId = null): array
+    {
+        $range = [
+            $filters['date_from'] ? $filters['date_from'].' 00:00:00' : '1000-01-01 00:00:00',
+            $filters['date_to'] ? $filters['date_to'].' 23:59:59' : '9999-12-31 23:59:59',
+        ];
+
+        return $branchId ? [...$range, (int) $branchId] : $range;
+    }
+
+    private function emptyBranchRow(int $branchId): ?object
+    {
+        $branch = DB::table('branches')
+            ->where('id', $branchId)
+            ->when($this->tenantId(), fn ($q, $tid) => $q->where('tenant_id', $tid))
+            ->first(['id', 'name', 'business_name']);
+
+        return $branch ? (object) [
+            'id' => $branch->id,
+            'name' => $branch->name,
+            'business_name' => $branch->business_name,
+            'total_sales' => 0,
+            'total_amount' => 0.0,
+            'average_sale' => null,
+        ] : null;
     }
 
     /**

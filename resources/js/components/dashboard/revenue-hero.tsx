@@ -19,6 +19,8 @@ export interface DailySale {
 interface RevenueHeroProps {
     revenueToday: number;
     revenueGrowth: number;
+    /** Part of today's revenue that came from credit abonos (sales are not credit sales). */
+    creditPaymentsToday?: number;
     salesToday: number;
     averageSale: number;
     dailySales: DailySale[];
@@ -39,6 +41,7 @@ const formatCount = (value: number) => value.toLocaleString('es-CO');
 export function RevenueHero({
     revenueToday,
     revenueGrowth,
+    creditPaymentsToday = 0,
     salesToday,
     averageSale,
     dailySales,
@@ -86,6 +89,11 @@ export function RevenueHero({
                                     </>
                                 )}
                             </div>
+                            {!scrubbed && creditPaymentsToday > 0 && (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    Incluye {formatCurrency(creditPaymentsToday)} en abonos de crédito
+                                </p>
+                            )}
                         </div>
                         <button
                             type="button"

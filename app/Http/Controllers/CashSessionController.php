@@ -9,6 +9,7 @@ use App\Models\PaymentMethod;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
+use App\Services\Credit\CreditPaymentIncome;
 use App\Support\PaymentMethodGroup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -148,7 +149,7 @@ class CashSessionController extends Controller
 
         $session->load(['branch:id,name', 'openedBy:id,name', 'closedBy:id,name']);
 
-        $movements = $session->movements()->with('user:id,name')->orderBy('created_at')->get();
+        $movements = $this->drawerMovements($session);
 
         // Build sales detail by payment method
         $paymentMethodNames = PaymentMethod::pluck('name', 'code');
@@ -180,22 +181,23 @@ class CashSessionController extends Controller
         }
 
         $session->load(['branch:id,name', 'openedBy:id,name']);
-        $movements = $session->movements()->with('user:id,name')->orderBy('created_at')->get();
+        $movements = $this->drawerMovements($session);
         $paymentMethodNames = PaymentMethod::pluck('name', 'code');
         $salesSummary = $this->buildSalesDetail($session->id, $paymentMethodNames->toArray());
         $totalSales = collect($salesSummary)->sum('total');
 
         // Expected cash (for non-blind display) — includes refunds
         $totalCash = collect($salesSummary)->where('group', 'cash')->sum('total');
+        $creditIncome = app(CreditPaymentIncome::class);
         $totalCashIn = $movements->where('type', 'cash_in')->sum('amount');
         $totalCashOut = $movements->where('type', 'cash_out')->sum('amount');
         $totalRefunds = $this->calculateCashRefunds($session->id);
         $expectedCash = (float) $session->opening_amount + $totalCash + $totalCashIn - $totalCashOut - $totalRefunds;
 
-        // Credit payments in this session (abonos de crédito)
-        $creditPaymentsTotal = (float) $movements
-            ->where('reference_type', 'credit_payment')
-            ->sum('amount');
+        // Credit payments taken in this session (abonos de crédito), whatever their method
+        $creditPayments = $creditIncome->forSession($session);
+        $creditPaymentsTotal = (float) $creditPayments->clone()->sum('cp.amount');
+        $creditPaymentsCount = $creditPayments->clone()->count();
 
         $isBlind = ! $user->can('cash_sessions.view_expected');
 
@@ -207,7 +209,7 @@ class CashSessionController extends Controller
             'expectedCash' => $isBlind ? null : $expectedCash,
             'isBlind' => $isBlind,
             'creditPaymentsTotal' => $isBlind ? null : $creditPaymentsTotal,
-            'creditPaymentsCount' => $movements->where('reference_type', 'credit_payment')->count(),
+            'creditPaymentsCount' => $creditPaymentsCount,
         ]);
     }
 
@@ -242,6 +244,7 @@ class CashSessionController extends Controller
             // Aggregate sales by payment method group
             $salesByMethod = Sale::where('session_id', $session->id)
                 ->where('status', 'completed')
+                ->whereNull('credit_sale_id')
                 ->selectRaw('payment_method, SUM(total) as total, COUNT(*) as count')
                 ->groupBy('payment_method')
                 ->get()
@@ -267,7 +270,8 @@ class CashSessionController extends Controller
 
             // Cash movements
             $movements = CashMovement::where('session_id', $session->id)->get();
-            $totalCashIn = (float) $movements->where('type', 'cash_in')->sum('amount');
+            $nonCashIds = app(CreditPaymentIncome::class)->nonCashMovementIds($session->id);
+            $totalCashIn = (float) $movements->where('type', 'cash_in')->whereNotIn('id', $nonCashIds)->sum('amount');
             $totalCashOut = (float) $movements->where('type', 'cash_out')->sum('amount');
 
             // Cash refunds: calculate actual refunded amount from return product quantities × sale prices
@@ -346,6 +350,22 @@ class CashSessionController extends Controller
     }
 
     /**
+     * The movements of a session that touched the drawer. Abonos paid by any
+     * other method than cash no longer create a movement, and the ones older
+     * versions did create are left out so the lists and the expected cash agree.
+     *
+     * @return \Illuminate\Support\Collection<int, \Illuminate\Database\Eloquent\Model>
+     */
+    private function drawerMovements(CashSession $session): \Illuminate\Support\Collection
+    {
+        $nonCashIds = app(CreditPaymentIncome::class)->nonCashMovementIds($session->id);
+
+        return $session->movements()->with('user:id,name')->orderBy('created_at')->get()
+            ->reject(fn (\Illuminate\Database\Eloquent\Model $movement) => in_array($movement->getKey(), $nonCashIds, true))
+            ->values();
+    }
+
+    /**
      * Calculate actual cash refunded for a session based on returned quantities × effective price (discount-adjusted).
      *
      * Example: Sale of $100,000 with 50% discount (2 products). Return of 1 product.
@@ -408,6 +428,7 @@ class CashSessionController extends Controller
     {
         $rows = Sale::where('session_id', $sessionId)
             ->where('status', 'completed')
+            ->whereNull('credit_sale_id')
             ->selectRaw('payment_method, SUM(total) as total, COUNT(*) as count')
             ->groupBy('payment_method')
             ->get();

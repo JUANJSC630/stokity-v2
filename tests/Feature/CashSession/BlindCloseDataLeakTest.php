@@ -4,6 +4,9 @@ use App\Models\Branch;
 use App\Models\BusinessSetting;
 use App\Models\CashMovement;
 use App\Models\CashSession;
+use App\Models\Client;
+use App\Models\CreditPayment;
+use App\Models\CreditSale;
 use App\Models\PaymentMethod;
 use App\Models\Sale;
 use Inertia\Testing\AssertableInertia;
@@ -36,7 +39,27 @@ beforeEach(function () {
         'total' => 50000,
     ]);
 
-    CashMovement::factory()->create(['session_id' => $this->session->id, 'user_id' => $this->vendedor->id, 'type' => 'cash_in', 'amount' => 20000, 'concept' => 'Abono crédito #1', 'reference_type' => 'credit_payment']);
+    $credit = CreditSale::create([
+        'client_id' => Client::factory()->create()->id,
+        'branch_id' => $this->branch->id,
+        'seller_id' => $this->vendedor->id,
+        'code' => 'CR-01-00001',
+        'type' => 'due_date',
+        'total_amount' => 100000,
+        'amount_paid' => 20000,
+        'balance' => 80000,
+        'status' => 'active',
+    ]);
+    $abonoMovement = CashMovement::factory()->create(['session_id' => $this->session->id, 'user_id' => $this->vendedor->id, 'type' => 'cash_in', 'amount' => 20000, 'concept' => 'Abono crédito #1', 'reference_type' => 'credit_payment']);
+    $abono = CreditPayment::create([
+        'credit_sale_id' => $credit->id,
+        'amount' => 20000,
+        'payment_method' => 'cash',
+        'registered_by' => $this->vendedor->id,
+        'cash_movement_id' => $abonoMovement->id,
+        'payment_date' => now(),
+    ]);
+    $abonoMovement->update(['reference_id' => $abono->id]);
     CashMovement::factory()->create(['session_id' => $this->session->id, 'user_id' => $this->vendedor->id, 'type' => 'cash_out', 'amount' => 7000, 'concept' => 'Domicilio']);
 });
 

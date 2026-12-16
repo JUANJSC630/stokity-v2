@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseTemplate;
+use App\Services\Credit\CreditPaymentIncome;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -31,18 +32,25 @@ class FinanceController extends Controller
             default => $user->branch_id,       // default: own branch
         };
 
-        // ── Revenue: ventas completadas del período ──────────────────────────
-        // Note: revenue only includes status='completed'. Fully-returned sales become 'cancelled'
+        // ── Revenue: ventas completadas del período + abonos de crédito ──────
+        // Note: sales revenue only includes status='completed'. Fully-returned sales become 'cancelled'
         // and are excluded from revenue but their returns still appear in returnsTotal (no status filter).
         // max(0,...) prevents negative netRevenue, but the individual line items may not visually balance.
+        // A credit sale brings no revenue by itself: its money arrives through its abonos, counted on the
+        // day each one is registered (CreditPaymentIncome), so sales linked to a credit are left out here.
+        $from = $dateFrom->startOfDay()->toDateTimeString();
+        $to = $dateTo->copy()->endOfDay()->toDateTimeString();
+        $creditIncome = app(CreditPaymentIncome::class);
+
         $salesQuery = DB::table('sales')
             ->where('status', 'completed')
+            ->whereNull('credit_sale_id')
             ->whereNull('deleted_at')
-            ->whereBetween('date', [$dateFrom->startOfDay()->toDateTimeString(), $dateTo->copy()->endOfDay()->toDateTimeString()])
+            ->whereBetween('date', [$from, $to])
             ->when($tenantId, fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
 
-        $revenue = (float) $salesQuery->sum('total');
+        $revenue = (float) $salesQuery->sum('total') + $creditIncome->total($from, $to, $branchId);
 
         // Devoluciones del período (calculado desde sale_return_products × precio de venta)
         $returnsTotal = (float) DB::table('sale_return_products as srp')
@@ -61,16 +69,19 @@ class FinanceController extends Controller
         $netRevenue = max(0, $revenue - $returnsTotal);
 
         // ── COGS: costo de lo vendido ────────────────────────────────────────
-        // COALESCE: usa snapshot si existe, sino precio de costo actual del producto
+        // COALESCE: usa snapshot si existe, sino precio de costo actual del producto.
+        // El costo de las ventas a crédito entra por la parte que cada abono paga (CreditPaymentIncome::cost).
         $cogs = (float) DB::table('sale_products as sp')
             ->join('sales as s', 'sp.sale_id', '=', 's.id')
             ->join('products as p', 'sp.product_id', '=', 'p.id')
             ->where('s.status', 'completed')
+            ->whereNull('s.credit_sale_id')
             ->whereNull('s.deleted_at')
             ->whereBetween('s.date', [$dateFrom->startOfDay()->toDateTimeString(), $dateTo->copy()->endOfDay()->toDateTimeString()])
             ->when($tenantId, fn ($q, $tid) => $q->where('s.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('s.branch_id', $branchId))
-            ->sum(DB::raw('sp.quantity * COALESCE(sp.purchase_price_snapshot, p.purchase_price)'));
+            ->sum(DB::raw('sp.quantity * COALESCE(sp.purchase_price_snapshot, p.purchase_price)'))
+            + $creditIncome->cost($from, $to, $branchId);
 
         $grossProfit = $netRevenue - $cogs;
         $grossMarginPct = $netRevenue > 0 ? round($grossProfit / $netRevenue * 100, 1) : 0;
@@ -79,8 +90,9 @@ class FinanceController extends Controller
         $hasCOGSWarning = DB::table('sale_products as sp')
             ->join('sales as s', 'sp.sale_id', '=', 's.id')
             ->where('s.status', 'completed')
+            ->whereNull('s.credit_sale_id')
             ->whereNull('s.deleted_at')
-            ->whereBetween('s.date', [$dateFrom->startOfDay()->toDateTimeString(), $dateTo->copy()->endOfDay()->toDateTimeString()])
+            ->whereBetween('s.date', [$from, $to])
             ->when($tenantId, fn ($q, $tid) => $q->where('s.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('s.branch_id', $branchId))
             ->whereNull('sp.purchase_price_snapshot')

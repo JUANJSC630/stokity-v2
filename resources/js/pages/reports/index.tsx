@@ -24,6 +24,7 @@ interface DashboardData {
             tax_amount: number;
             average_sale: number;
             total_paid: number;
+            credit_payments?: number;
         };
         previous: {
             total_sales: number;
@@ -306,7 +307,13 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                     <ReportKpi label="Total Ventas" icon={<ShoppingCart className="size-4" />} hint="Ventas realizadas">
                         {formatNumber(current.total_sales)}
                     </ReportKpi>
-                    <ReportKpi label="Ingresos Totales" icon={<DollarSign className="size-4" />} hint="Ingresos generados">
+                    <ReportKpi
+                        label="Ingresos Totales"
+                        icon={<DollarSign className="size-4" />}
+                        hint={
+                            current.credit_payments ? `Incluye ${formatCurrency(current.credit_payments)} en abonos de crédito` : 'Ingresos generados'
+                        }
+                    >
                         {formatCurrency(current.total_amount)}
                     </ReportKpi>
                     <ReportKpi label="Promedio por Venta" icon={<TrendingUp className="size-4" />} hint="Promedio por venta">
