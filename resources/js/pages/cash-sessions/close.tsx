@@ -312,7 +312,8 @@ export default function CashSessionClose({
                                     </span>
                                 </div>
                                 <p className="border-t border-border/60 px-5 py-3 text-sm text-muted-foreground">
-                                    Los abonos de crédito ya están incluidos en los ingresos manuales de arriba.
+                                    Los abonos en efectivo ya están incluidos en los ingresos manuales de arriba; los pagados por otro método no
+                                    entran al efectivo de la caja.
                                 </p>
                             </section>
                         )}

@@ -55,6 +55,8 @@ interface DashboardProps {
         total_sales_month: number;
         total_revenue_today: number;
         total_revenue_month: number;
+        credit_payments_today?: number;
+        credit_payments_month?: number;
         average_sale_today: number;
         average_sale_month: number;
         total_products: number;
@@ -210,6 +212,7 @@ export default function Dashboard({
                         <RevenueHero
                             revenueToday={metrics.total_revenue_today}
                             revenueGrowth={growth.revenue_growth}
+                            creditPaymentsToday={metrics.credit_payments_today ?? 0}
                             salesToday={metrics.total_sales_today}
                             averageSale={metrics.average_sale_today}
                             dailySales={dailySales ?? []}

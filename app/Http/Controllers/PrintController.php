@@ -223,6 +223,7 @@ class PrintController extends Controller
             // ── Sales summary ────────────────────────────────────────────────
             $salesByMethod = Sale::where('session_id', $session->id)
                 ->where('status', 'completed')
+                ->whereNull('credit_sale_id')
                 ->selectRaw('payment_method, SUM(total) as total, COUNT(*) as count')
                 ->groupBy('payment_method')
                 ->get();
@@ -249,7 +250,8 @@ class PrintController extends Controller
             }
 
             // ── Cash movements ───────────────────────────────────────────────
-            $movements = $session->movements;
+            $nonCashIds = app(\App\Services\Credit\CreditPaymentIncome::class)->nonCashMovementIds($session->id);
+            $movements = $session->movements->reject(fn ($m) => in_array($m->id, $nonCashIds, true));
             if ($movements->isNotEmpty()) {
                 $p->text($sep."\n");
                 $p->setEmphasis(true);
