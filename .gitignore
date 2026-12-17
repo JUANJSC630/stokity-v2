@@ -26,3 +26,6 @@ yarn.lock
 /.cursor
 /.serena
 .env.rehearsal
+
+.DS_Store
+**/.DS_Store

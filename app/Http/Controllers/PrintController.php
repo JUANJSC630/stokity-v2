@@ -807,12 +807,12 @@ class PrintController extends Controller
     {
         $tmpFile = null;
         try {
-            if (str_starts_with($logo, 'http')) {
-                $logoPath = $this->downloadToTempFile($logo);
-                $tmpFile = $logoPath;
-            } else {
-                $logoPath = public_path('uploads/business/'.$logo);
+            if (! str_starts_with($logo, 'http')) {
+                return;
             }
+
+            $logoPath = $this->downloadToTempFile($logo);
+            $tmpFile = $logoPath;
 
             if (empty($logoPath) || ! file_exists($logoPath)) {
                 return;
