@@ -84,7 +84,8 @@ export default function PaymentMethodSelect({
                         {label} {required && <span className="text-red-500">*</span>}
                     </Label>
                 )}
-                <Select disabled>
+                {/* Its own key: reusing this instance for the loaded list makes Radix clear the saved value inside a form. */}
+                <Select key="loading" disabled>
                     <SelectTrigger
                         id="payment_method"
                         className={cn('w-full bg-white text-black dark:bg-neutral-800 dark:text-neutral-100', triggerClassName)}
@@ -112,7 +113,8 @@ export default function PaymentMethodSelect({
                     {label} {required && <span className="text-red-500">*</span>}
                 </Label>
             )}
-            <Select value={safeValue} onValueChange={onValueChange}>
+            {/* Radix reports '' when its hidden native select loses the option; no method has an empty code. */}
+            <Select key="ready" value={safeValue} onValueChange={(next) => next && onValueChange(next)}>
                 <SelectTrigger
                     id="payment_method"
                     className={cn('w-full bg-white text-black dark:bg-neutral-800 dark:text-neutral-100', triggerClassName)}
