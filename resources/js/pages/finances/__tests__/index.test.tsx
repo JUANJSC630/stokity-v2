@@ -109,7 +109,23 @@ const baseProps = {
     userBranchId: 1,
     receivables: 0,
     activeCreditsCount: 0,
+    incomeEntries: [] as unknown[],
+    incomeEntriesCount: 0,
+    paymentMethodNames: { cash: 'Efectivo', nequi: 'Nequi' } as Record<string, string>,
 };
+
+const incomeEntry = (key: string, overrides: Record<string, unknown> = {}) => ({
+    key,
+    kind: 'sale',
+    date: '2026-10-05T10:30:00',
+    title: 'Venta V-0001',
+    detail: 'Ana Pérez',
+    payment_method: 'cash',
+    user: 'Juan',
+    amount: 50000,
+    href: '/sales/1',
+    ...overrides,
+});
 
 const renderPage = (overrides: Record<string, unknown> = {}) =>
     render(<FinancesIndex {...({ ...baseProps, ...overrides } as unknown as Parameters<typeof FinancesIndex>[0])} />);
@@ -138,6 +154,65 @@ beforeEach(() => {
     vi.clearAllMocks();
     env.wide = true;
     env.errors = {};
+});
+
+describe('Finances: income entries', () => {
+    it('says there are no incomes when the period has none', () => {
+        renderPage();
+
+        const section = screen.getByRole('heading', { name: 'Ingresos del período' }).closest('section') as HTMLElement;
+        expect(text(section)).toContain('0 movimientos');
+        expect(text(section)).toContain('Sin ingresos registrados en este período');
+    });
+
+    it('lists sales and credit abonos with their method, who registered them and a link', () => {
+        renderPage({
+            incomeEntries: [
+                incomeEntry('sale-1'),
+                incomeEntry('payment-7', {
+                    kind: 'credit_payment',
+                    title: 'Abono crédito C-0003',
+                    payment_method: 'nequi',
+                    user: 'Laura',
+                    amount: 20000,
+                    href: null,
+                }),
+                incomeEntry('sale-2', { title: 'Venta V-0002', detail: null, payment_method: 'otro', user: null, amount: 1000 }),
+            ],
+            incomeEntriesCount: 3,
+        });
+
+        const section = screen.getByRole('heading', { name: 'Ingresos del período' }).closest('section') as HTMLElement;
+        const rows = within(section).getAllByRole('listitem');
+        expect(rows).toHaveLength(3);
+        expect(text(section)).toContain('3 movimientos');
+
+        expect(within(rows[0]).getByRole('link', { name: 'Venta V-0001' })).toHaveAttribute('href', '/sales/1');
+        expect(text(rows[0])).toContain('Venta');
+        expect(text(rows[0])).toContain('Ana Pérez');
+        expect(text(rows[0])).toContain('Efectivo');
+        expect(text(rows[0])).toContain('Vendió Juan');
+        expect(text(rows[0])).toContain('+$ 50.000');
+
+        expect(within(rows[1]).queryByRole('link')).toBeNull();
+        expect(text(rows[1])).toContain('Abono');
+        expect(text(rows[1])).toContain('Nequi');
+        expect(text(rows[1])).toContain('Registró Laura');
+
+        expect(text(rows[2])).toContain('otro');
+        expect(text(rows[2])).not.toContain('Vendió');
+    });
+
+    it('says how many are shown when the list is capped, in the singular for one movement', () => {
+        const { unmount } = renderPage({ incomeEntries: [incomeEntry('sale-1')], incomeEntriesCount: 120 });
+        expect(text(screen.getByRole('heading', { name: 'Ingresos del período' }).closest('section') as HTMLElement)).toContain('Últimos 1 de 120');
+        unmount();
+
+        renderPage({ incomeEntries: [incomeEntry('sale-1')], incomeEntriesCount: 1 });
+        const single = text(screen.getByRole('heading', { name: 'Ingresos del período' }).closest('section') as HTMLElement);
+        expect(single).toContain('1 movimiento');
+        expect(single).not.toContain('movimientos');
+    });
 });
 
 describe('Finances: figures', () => {
