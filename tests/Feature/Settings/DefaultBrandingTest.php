@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\BusinessSetting;
+use App\Models\Product;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Tenancy\TenantManager;
+use Illuminate\Support\Facades\File;
 
 const BRANDING_BLOB_HOST = 'https://abc123.public.blob.vercel-storage.com';
 
@@ -56,14 +59,32 @@ it('uses the tenant logo as favicon when the tenant uploaded one', function () {
     });
 });
 
-it('ignores legacy local file names and falls back to the platform defaults', function () {
-    $settings = new BusinessSetting(['name' => 'Legacy', 'logo' => 'old-logo.png']);
-    $product = new \App\Models\Product(['image' => 'old-photo.jpg']);
-    $user = new \App\Models\User(['photo' => 'old-avatar.jpg']);
+it('ignores legacy local files even when they exist on disk and falls back to the platform defaults', function () {
+    $legacyFiles = [
+        public_path('uploads/business/old-logo.png'),
+        public_path('uploads/products/old-photo.jpg'),
+        public_path('uploads/users/old-avatar.jpg'),
+    ];
 
-    expect($settings->logo_url)->toBe(asset('stokity-icon.png'))
-        ->and($settings->hasCustomLogo())->toBeFalse()
-        ->and($user->uploaded_photo_url)->toBeNull()
-        ->and($user->photo_url)->toBe(asset('stokity-icon.png'))
-        ->and($product->image_url)->toBeString()->not->toContain('uploads/products');
+    foreach ($legacyFiles as $file) {
+        File::ensureDirectoryExists(dirname($file));
+        File::put($file, 'legacy');
+    }
+
+    try {
+        $settings = new BusinessSetting(['name' => 'Legacy', 'logo' => 'old-logo.png']);
+        $product = new Product(['image' => 'old-photo.jpg']);
+        $user = new User(['photo' => 'old-avatar.jpg']);
+
+        expect($settings->logo_url)->toBe(asset('stokity-icon.png'))
+            ->and($settings->hasCustomLogo())->toBeFalse()
+            ->and($user->uploaded_photo_url)->toBeNull()
+            ->and($user->photo_url)->toBe(asset('stokity-icon.png'))
+            ->and($product->image_url)->toBeString()->not->toContain('uploads/products');
+    } finally {
+        File::delete($legacyFiles);
+        foreach (['business', 'products', 'users'] as $dir) {
+            @rmdir(public_path("uploads/{$dir}"));
+        }
+    }
 });
