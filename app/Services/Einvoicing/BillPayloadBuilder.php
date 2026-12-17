@@ -1,0 +1,235 @@
+<?php
+
+namespace App\Services\Einvoicing;
+
+use App\Models\Client;
+use App\Models\EinvoicingAccount;
+use App\Models\Sale;
+use App\Models\SaleProduct;
+
+/**
+ * Turns a completed sale into the body of POST /v2/bills/validate.
+ *
+ * The invoice must add up to exactly what the customer paid (sales.total).
+ * Factus has no invoice-level discount yet, so the sale's discount — taken
+ * from the price with taxes, as the POS does — is spread over the lines in
+ * proportion to their value with taxes and sent as each line's discount
+ * before taxes. The cents that rounding leaves go in cash_rounding_amount,
+ * which Factus accepts up to ±500. Every amount is handled in whole cents.
+ */
+class BillPayloadBuilder
+{
+    /** IVA rates the module accepts; anything else is refused instead of guessed. */
+    public const VAT_RATES = [0, 5, 19];
+
+    public const FINAL_CONSUMER_ID = '222222222222';
+
+    private const MAX_CASH_ROUNDING_CENTS = 50000;
+
+    /**
+     * @return array{payload: array<string, mixed>, total: string}
+     *
+     * @throws EinvoicingException
+     */
+    public function build(Sale $sale, EinvoicingAccount $account, int $numberingRangeId, string $referenceCode): array
+    {
+        if ($sale->status !== 'completed') {
+            throw new EinvoicingException('Solo se facturan ventas completadas.');
+        }
+        if ($sale->credit_sale_id !== null || $sale->wholesale_sale_id !== null) {
+            throw new EinvoicingException('Las ventas a crédito y mayoristas todavía no se facturan electrónicamente.');
+        }
+
+        $sale->loadMissing(['saleProducts.product' => fn ($query) => $query->withTrashed(), 'client']);
+        if ($sale->saleProducts->isEmpty()) {
+            throw new EinvoicingException('La venta no tiene productos.');
+        }
+
+        $totalCents = self::cents($sale->total);
+        $lines = $sale->saleProducts->map(fn (SaleProduct $line) => $this->line($line, $account))->values()->all();
+        $lines = $this->spreadDiscount($lines, $totalCents);
+
+        $invoiceCents = array_sum(array_column($lines, 'total_cents'));
+        $roundingCents = $totalCents - $invoiceCents;
+        if (abs($roundingCents) > self::MAX_CASH_ROUNDING_CENTS) {
+            throw new EinvoicingException('Los totales de la venta no cuadran con los de la factura. Revisa los precios y el descuento.');
+        }
+
+        $payload = [
+            'reference_code' => $referenceCode,
+            'document' => '01',
+            'numbering_range_id' => $numberingRangeId,
+            'operation_type' => '10',
+            'observation' => "Venta {$sale->code}",
+            'payment_details' => [[
+                'payment_form' => '1',
+                'payment_method_code' => self::paymentMethodCode((string) $sale->payment_method),
+                'amount' => self::money($totalCents),
+            ]],
+            'cash_rounding_amount' => self::money($roundingCents),
+            'customer' => self::customer($sale->client),
+            'items' => array_map(fn (array $line) => $line['item'], $lines),
+        ];
+        $payload['send_email'] = isset($payload['customer']['email']);
+
+        return ['payload' => $payload, 'total' => self::money($totalCents)];
+    }
+
+    /**
+     * @return array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}
+     */
+    private function line(SaleProduct $line, EinvoicingAccount $account): array
+    {
+        $product = $line->product;
+        if ($line->tax_rate === null) {
+            throw new EinvoicingException("«{$product?->name}» no tiene guardada la tarifa de IVA de la venta: la venta es anterior a la facturación electrónica.");
+        }
+
+        $rate = (float) $line->tax_rate;
+        if (! $account->is_vat_responsible && $rate > 0) {
+            throw new EinvoicingException("«{$product?->name}» cobra IVA, pero el negocio está configurado como no responsable de IVA.");
+        }
+        if (! in_array($rate, array_map('floatval', self::VAT_RATES), true)) {
+            throw new EinvoicingException("La tarifa de IVA {$rate} % de «{$product?->name}» no es válida para la factura (solo 0, 5 o 19 %).");
+        }
+
+        $quantity = (int) $line->quantity;
+        $baseCents = self::cents($line->price) * $quantity;
+        $rateOrNull = $account->is_vat_responsible ? (int) $rate : null;
+        $grossCents = $baseCents + self::taxCents($baseCents, $rateOrNull);
+
+        return [
+            'item' => [
+                'code_reference' => mb_substr((string) ($product?->code ?: $line->product_id), 0, 50),
+                'name' => mb_substr((string) ($product?->name ?? 'Producto'), 0, 250),
+                'quantity' => number_format($quantity, 2, '.', ''),
+                'discount_rate' => '0.00',
+                'price' => self::money(self::cents($line->price)),
+                'unit_measure_code' => '94',
+                'standard_code' => '999',
+                'taxes' => $rateOrNull === null
+                    ? [['is_excluded' => true]]
+                    : [['code' => '01', 'rate' => number_format($rateOrNull, 2, '.', '')]],
+            ],
+            'base_cents' => $baseCents,
+            'rate' => $rateOrNull,
+            'gross_cents' => $grossCents,
+            'total_cents' => $grossCents,
+        ];
+    }
+
+    /**
+     * @param  list<array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>  $lines
+     * @return list<array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>
+     */
+    private function spreadDiscount(array $lines, int $totalCents): array
+    {
+        $grossCents = array_sum(array_column($lines, 'gross_cents'));
+        $discountCents = $grossCents - $totalCents;
+        if ($discountCents <= 0 || $grossCents === 0) {
+            return $lines;
+        }
+
+        $remaining = $discountCents;
+        $last = array_key_last($lines);
+        foreach ($lines as $index => $line) {
+            $share = $index === $last ? $remaining : intdiv($discountCents * $line['gross_cents'], $grossCents);
+            $share = min($share, $line['gross_cents']);
+            $remaining -= $share;
+
+            $multiplier = 100 + ($line['rate'] ?? 0);
+            $beforeTaxCents = min($line['base_cents'], intdiv($share * 100 + intdiv($multiplier, 2), $multiplier));
+            $taxableCents = $line['base_cents'] - $beforeTaxCents;
+
+            if ($beforeTaxCents > 0) {
+                $lines[$index]['item']['discount_amount'] = self::money($beforeTaxCents);
+                unset($lines[$index]['item']['discount_rate']);
+            }
+            $lines[$index]['total_cents'] = $taxableCents + self::taxCents($taxableCents, $line['rate']);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function customer(?Client $client): array
+    {
+        if ($client === null || self::isFinalConsumer($client)) {
+            return [
+                'identification_document_code' => '13',
+                'identification' => self::FINAL_CONSUMER_ID,
+                'names' => 'Consumidor final',
+                'legal_organization_code' => '2',
+                'tribute_code' => 'ZZ',
+            ];
+        }
+
+        $type = $client->identification_type ?: '13';
+        $legalOrganization = $client->legal_organization ?: '2';
+        $document = trim((string) $client->document);
+
+        $customer = [
+            'identification_document_code' => $type,
+            'legal_organization_code' => $legalOrganization,
+            'tribute_code' => $client->tribute_code ?: 'ZZ',
+        ];
+
+        if ($type === '31') {
+            [$nit, $dv] = array_pad(explode('-', $document, 2), 2, null);
+            $customer['identification'] = preg_replace('/\D/', '', $nit) ?? '';
+            if ($dv !== null && preg_match('/^\d$/', trim($dv)) === 1) {
+                $customer['dv'] = trim($dv);
+            }
+        } else {
+            $customer['identification'] = preg_replace('/[^0-9A-Za-z]/', '', $document) ?? '';
+        }
+
+        $customer[$legalOrganization === '1' ? 'company' : 'names'] = $client->name;
+
+        foreach (['address' => $client->address, 'email' => $client->email, 'phone' => $client->phone, 'municipality_code' => $client->municipality_code] as $key => $value) {
+            if (filled($value)) {
+                $customer[$key] = (string) $value;
+            }
+        }
+
+        return $customer;
+    }
+
+    public static function isFinalConsumer(Client $client): bool
+    {
+        return trim((string) $client->document, ' 0') === '' || mb_strtolower(trim($client->name)) === 'consumidor final';
+    }
+
+    /** DIAN payment method codes (Factus reference tables). */
+    public static function paymentMethodCode(string $code): string
+    {
+        return match ($code) {
+            'cash', 'efectivo' => '10',
+            'credit_card', 'tarjeta_credito' => '48',
+            'debit_card', 'tarjeta_debito' => '49',
+            'bank_transfer', 'transfer', 'transferencia', 'nequi', 'daviplata', 'pse', 'bancolombia' => '47',
+            default => 'ZZZ',
+        };
+    }
+
+    /** Factus rounds each line's tax to the cent, half up. */
+    private static function taxCents(int $baseCents, ?int $rate): int
+    {
+        return $rate ? intdiv($baseCents * $rate + 50, 100) : 0;
+    }
+
+    private static function cents(string|int|float|null $amount): int
+    {
+        return (int) round(((float) $amount) * 100);
+    }
+
+    private static function money(int $cents): string
+    {
+        $sign = $cents < 0 ? '-' : '';
+        $cents = abs($cents);
+
+        return $sign.intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
+    }
+}

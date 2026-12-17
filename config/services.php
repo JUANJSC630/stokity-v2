@@ -44,4 +44,13 @@ return [
         'certificate_b64' => env('PRINTER_CERTIFICATE_B64'),
     ],
 
+    // Factus (DIAN electronic invoicing). Credentials are per tenant, in einvoicing_accounts.
+    'factus' => [
+        'urls' => [
+            'sandbox' => 'https://api-sandbox.factus.com.co',
+            'production' => 'https://api.factus.com.co',
+        ],
+        'timeout' => 45,
+    ],
+
 ];

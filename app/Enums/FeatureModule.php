@@ -22,6 +22,7 @@ enum FeatureModule: string
     case Presentations = 'presentations';
     case ControlledDrugs = 'controlled_drugs';
     case ColdChain = 'cold_chain';
+    case ElectronicInvoicing = 'einvoicing';
 
     public function label(): string
     {
@@ -31,6 +32,7 @@ enum FeatureModule: string
             self::Presentations => 'Presentaciones y venta por unidades',
             self::ControlledDrugs => 'Control especial y fórmula médica',
             self::ColdChain => 'Cadena de frío',
+            self::ElectronicInvoicing => 'Facturación electrónica',
         };
     }
 
@@ -42,6 +44,7 @@ enum FeatureModule: string
             self::Presentations => 'Cajas y blísteres que se convierten a unidades al recibir mercancía y como atajos en el POS.',
             self::ControlledDrugs => 'Marca los productos que requieren fórmula médica o son de control especial y avisa en el POS.',
             self::ColdChain => 'Marca los productos que requieren refrigeración y, opcionalmente, un registro de temperatura.',
+            self::ElectronicInvoicing => 'Factura electrónica de la DIAN (vía Factus) para las ventas y notas crédito para devoluciones y anulaciones.',
         };
     }
 
