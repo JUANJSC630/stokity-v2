@@ -180,6 +180,9 @@ export default function PosIndex({
     const searchRef = useRef<HTMLInputElement>(null);
     const searchTimeout = useRef<NodeJS.Timeout | null>(null);
     const abortRef = useRef<AbortController | null>(null);
+    // The query the current results belong to, and a query whose Enter arrived before its results (barcode scanners).
+    const resultsQueryRef = useRef<string | null>(null);
+    const pendingEnterRef = useRef<string | null>(null);
 
     // Credit mini-modal
     const [showCreditModal, setShowCreditModal] = useState(false);
@@ -265,9 +268,11 @@ export default function PosIndex({
     // --- Product search ---
     useEffect(() => {
         if (searchTimeout.current) clearTimeout(searchTimeout.current);
+        if (pendingEnterRef.current !== query) pendingEnterRef.current = null;
         const hasFilter = selectedType !== '' || selectedCategory !== '';
         if (!query || query.trim().length < 1) {
             if (!hasFilter) {
+                resultsQueryRef.current = null;
                 setResults([]);
                 return;
             }
@@ -283,7 +288,11 @@ export default function PosIndex({
                 const res = await fetch(route('api.products.search') + '?' + new URLSearchParams(params), {
                     signal: abortRef.current.signal,
                 });
-                if (res.ok) setResults(await res.json());
+                if (res.ok) {
+                    const data: Product[] = await res.json();
+                    resultsQueryRef.current = query;
+                    setResults(data);
+                }
             } catch (e) {
                 if ((e as Error).name !== 'AbortError') console.error(e);
             } finally {
@@ -318,6 +327,7 @@ export default function PosIndex({
                 return [{ product: { ...product, sale_price: price }, quantity: startQty, subtotal: startQty * price }, ...prev];
             });
             setQuery('');
+            resultsQueryRef.current = null;
             setResults([]);
             setSelectedCategory('');
             setSelectedType('');
@@ -598,13 +608,20 @@ export default function PosIndex({
                 return;
             }
             if (e.key === 'Escape' && document.activeElement === searchRef.current) {
+                pendingEnterRef.current = null;
+                resultsQueryRef.current = null;
                 setQuery('');
                 setResults([]);
                 return;
             }
             if (e.key === 'Enter' && document.activeElement === searchRef.current) {
                 e.preventDefault();
-                if (results.length > 0) addToCart(results[0]);
+                if (resultsQueryRef.current === query) {
+                    if (results.length > 0) addToCart(results[0]);
+                } else if (query.trim() !== '') {
+                    // A scanner sends Enter right after the code, before the search answers: add it when it does.
+                    pendingEnterRef.current = query;
+                }
                 return;
             }
             if (e.key === 'F9') {
@@ -618,7 +635,20 @@ export default function PosIndex({
         }
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [results, addToCart, cart, paymentMethod, amountPaid, total, handleSubmit]);
+    }, [query, results, addToCart, cart, paymentMethod, amountPaid, total, handleSubmit]);
+
+    // Completes an Enter that arrived before its search results.
+    useEffect(() => {
+        const pending = pendingEnterRef.current;
+        if (pending === null || resultsQueryRef.current !== pending) return;
+        pendingEnterRef.current = null;
+        if (results.length > 0) {
+            addToCart(results[0]);
+        } else {
+            playSound('error');
+            toast.error(`No se encontró «${pending}»`);
+        }
+    }, [results, addToCart, playSound]);
 
     // Auto-focus search on mount
     useEffect(() => {
