@@ -282,6 +282,37 @@ describe('POS: cart and totals', () => {
         expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toBeInTheDocument();
     });
 
+    it('adds the scanned product when Enter arrives before the search answers, as barcode scanners do', async () => {
+        renderPos();
+        await search('COL-001');
+        fireEvent.keyDown(window, { key: 'Enter' });
+
+        expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toHaveValue(1);
+    });
+
+    it('does not add the results of a previous search when Enter comes with a new code', async () => {
+        renderPos();
+        await search('co');
+        await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 2000 });
+
+        vi.mocked(fetch).mockImplementation(async () => ({ ok: true, json: async () => [products[1]] }) as unknown as Response);
+        await search('ARE-014');
+        fireEvent.keyDown(window, { key: 'Enter' });
+
+        expect(await screen.findByLabelText('Cantidad de Aretes dorados', undefined, { timeout: 3000 })).toHaveValue(1);
+        expect(screen.queryByLabelText('Cantidad de Collar de perlas Luna')).not.toBeInTheDocument();
+    });
+
+    it('warns when a scanned code finds nothing, instead of adding anything', async () => {
+        vi.mocked(fetch).mockImplementation(async () => ({ ok: true, json: async () => [] }) as unknown as Response);
+        renderPos();
+        await search('NO-EXISTE');
+        fireEvent.keyDown(window, { key: 'Enter' });
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No se encontró «NO-EXISTE»'));
+        expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
+    });
+
     it('removes a line when its quantity goes down to zero or with the trash button', async () => {
         renderPos();
         await addProduct('co', 'Collar de perlas Luna');
