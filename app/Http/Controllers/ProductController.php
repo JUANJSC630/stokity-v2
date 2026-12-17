@@ -10,7 +10,13 @@ use App\Models\ProductImage;
 use App\Models\ProductTag;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
+use App\Services\Batches\BatchLedger;
+use App\Services\Batches\ExpiryReport;
+use App\Services\Batches\ExpiryTrafficLight;
 use App\Services\BlobStorageService;
+use App\Services\ControlledDrugService;
+use App\Services\DrugInfoService;
+use App\Services\PresentationService;
 use App\Services\StockMovementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -25,6 +31,12 @@ class ProductController extends Controller
     public function __construct(
         private StockMovementService $stockMovements,
         private BlobStorageService $blob,
+        private DrugInfoService $drugInfo,
+        private ControlledDrugService $controls,
+        private BatchLedger $batches,
+        private ExpiryTrafficLight $expiry,
+        private ExpiryReport $expiryReport,
+        private PresentationService $presentations,
     ) {}
 
     /**
@@ -35,6 +47,10 @@ class ProductController extends Controller
         $query = Product::query();
 
         $with = ['branch', 'category', 'tags:product_tags.id,product_tags.name'];
+
+        if ($this->controls->enabled()) {
+            $with[] = ControlledDrugService::RELATION;
+        }
 
         $query->with($with);
 
@@ -53,6 +69,7 @@ class ProductController extends Controller
                     $q->where('products.name', 'like', "%{$search}%")
                         ->orWhere('products.code', 'like', "%{$search}%")
                         ->orWhere('products.description', 'like', "%{$search}%");
+                    $this->drugInfo->orWhereIngredient($q, $search);
                 })
                 ->select('products.*');
         }
@@ -74,6 +91,12 @@ class ProductController extends Controller
             $query->where('products.type', $request->type);
         }
 
+        $this->controls->filter($query, $request->string('control')->toString());
+
+        if ($this->expiry->enabled() && in_array($request->input('expiry'), ExpiryTrafficLight::BANDS, true)) {
+            $query->whereIn('products.id', $this->expiryReport->productIdsInBand($request->input('expiry')));
+        }
+
         $products = $query->orderBy('created_at', 'desc')
             ->paginate(10)
             ->withQueryString();
@@ -82,6 +105,10 @@ class ProductController extends Controller
         // quien no tiene el permiso de campo products.view_purchase_price.
         if (! $user->can('products.view_purchase_price')) {
             $products->getCollection()->each->makeHidden(['purchase_price']);
+        }
+
+        if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
+            $this->attachExpiry($products->getCollection());
         }
 
         $categories = Category::where('status', true)->get();
@@ -96,7 +123,7 @@ class ProductController extends Controller
             'categories' => $categories,
             'branches' => $branches,
             'tags' => ProductTag::query()->orderBy('name')->get(['id', 'name']),
-            'filters' => $request->only(['search', 'status', 'category', 'branch', 'type']),
+            'filters' => $request->only(['search', 'status', 'category', 'branch', 'type', ...($this->controls->enabled() ? ['control'] : []), ...($this->expiry->enabled() ? ['expiry'] : [])]),
         ]);
     }
 
@@ -118,7 +145,19 @@ class ProductController extends Controller
             'branches' => $branches,
             'tags' => ProductTag::query()->orderBy('name')->get(['id', 'name']),
             'userBranchId' => $user->branch_id,
+            ...$this->presentationProps(),
         ]);
+    }
+
+    /**
+     * The unit price rounding for the box-price helper of the product form
+     * (optional "presentations" module); nothing while the module is off.
+     *
+     * @return array{unitPriceRounding?: int|null}
+     */
+    private function presentationProps(): array
+    {
+        return $this->presentations->enabled() ? ['unitPriceRounding' => $this->presentations->rounding()] : [];
     }
 
     /**
@@ -141,9 +180,24 @@ class ProductController extends Controller
 
         $tagIds = $validated['tag_ids'] ?? [];
         unset($validated['tag_ids'], $validated['sync_tags']);
+        $drugInfo = $this->drugInfo->pull($validated);
+        $controls = $this->controls->pull($validated);
+        $presentations = $this->presentations->pull($validated);
 
         $product = Product::create($validated);
         $product->tags()->sync($tagIds);
+
+        if ($presentations !== null && ! $product->isService()) {
+            $this->presentations->sync($product, $presentations);
+        }
+
+        if ($drugInfo !== null) {
+            $this->drugInfo->save($product, $drugInfo);
+        }
+
+        if ($controls !== null) {
+            $this->controls->save($product, $controls);
+        }
 
         // Registrar en log - podría implementarse un sistema de auditoría aquí
         // Log::info('Product created', ['product_id' => $product->id, 'user_id' => Auth::id()]);
@@ -165,9 +219,26 @@ class ProductController extends Controller
         // Cargar relaciones
         $product->load(['category', 'branch']);
 
-        return Inertia::render('products/show', [
-            'product' => $product,
-        ]);
+        $props = ['product' => $product];
+
+        if ($this->drugInfo->enabled()) {
+            $product->load('drugInfo');
+            $props['sameIngredientProducts'] = $this->drugInfo->sameIngredient($product, $user);
+        }
+
+        if ($this->controls->enabled()) {
+            $product->load('control');
+        }
+
+        if ($this->presentations->enabled()) {
+            $product->load('presentations');
+        }
+
+        if (! $product->isService() && $user->can('batches.view')) {
+            $props['lots'] = $this->lotsOf($product);
+        }
+
+        return Inertia::render('products/show', $props);
     }
 
     /**
@@ -194,6 +265,18 @@ class ProductController extends Controller
         // Already linked suppliers with pivot data
         $product->load(['suppliers', 'tags:product_tags.id,product_tags.name', 'images']);
 
+        if ($this->drugInfo->enabled()) {
+            $product->load('drugInfo');
+        }
+
+        if ($this->controls->enabled()) {
+            $product->load('control');
+        }
+
+        if ($this->presentations->enabled()) {
+            $product->load('presentations');
+        }
+
         return Inertia::render('products/edit', [
             'product' => $product,
             'tags' => ProductTag::query()->orderBy('name')->get(['id', 'name']),
@@ -201,6 +284,7 @@ class ProductController extends Controller
             'branches' => $branches,
             'suppliers' => $suppliers,
             'userBranchId' => $user->branch_id,
+            ...$this->presentationProps(),
         ]);
     }
 
@@ -237,9 +321,24 @@ class ProductController extends Controller
         $syncTags = array_key_exists('tag_ids', $validated) || ($validated['sync_tags'] ?? false);
         $tagIds = $validated['tag_ids'] ?? [];
         unset($validated['tag_ids'], $validated['sync_tags']);
+        $drugInfo = $this->drugInfo->pull($validated);
+        $controls = $this->controls->pull($validated);
+        $presentations = $this->presentations->pull($validated);
 
         // Actualizar el producto
         $product->update($validated);
+
+        if ($presentations !== null && ! $product->isService()) {
+            $this->presentations->sync($product, $presentations);
+        }
+
+        if ($drugInfo !== null) {
+            $this->drugInfo->save($product, $drugInfo);
+        }
+
+        if ($controls !== null) {
+            $this->controls->save($product, $controls);
+        }
 
         if ($syncTags && collect($product->tags()->sync($tagIds))->flatten()->isNotEmpty()) {
             // Changing only the tags leaves the product row itself untouched,
@@ -507,6 +606,8 @@ class ProductController extends Controller
             $query->where(function ($sub) use ($q) {
                 $sub->where('name', 'like', "%{$q}%")
                     ->orWhere('code', 'like', "%{$q}%");
+                $this->drugInfo->orWhereIngredient($sub, $q);
+                $this->presentations->orWhereBarcode($sub, $q);
             });
         }
 
@@ -528,11 +629,28 @@ class ProductController extends Controller
         //   3. Alphabetical
         $products = $query
             ->with(['category:id,name', 'branch:id,name'])
+            ->when($this->drugInfo->enabled(), fn ($q) => $q->with('drugInfo:id,product_id,active_ingredients,concentration'))
+            ->when($this->controls->enabled(), fn ($q) => $q->with(ControlledDrugService::RELATION))
+            ->when($this->presentations->enabled(), fn ($query) => $query->with(PresentationService::COLUMNS)
+                // A scanned box counts as an exact code match.
+                ->orderByRaw('CASE WHEN exists (select 1 from product_presentations where product_presentations.product_id = products.id and product_presentations.barcode = ?) THEN 0 ELSE 1 END', [$q]))
             ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [$q])
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$q.'%'])
             ->orderBy('name')
             ->limit(50)
             ->get(['id', 'name', 'code', 'sale_price', 'stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price']);
+
+        if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
+            $this->attachExpiry($products);
+        }
+
+        if ($this->presentations->enabled()) {
+            foreach ($products as $product) {
+                // The POS adds a scanned box as its units.
+                $scanned = $this->presentations->scanned($product, $q);
+                $product->setAttribute('scanned_presentation', $scanned?->only(['id', 'name', 'units']));
+            }
+        }
 
         return response()->json($products);
     }
@@ -560,5 +678,68 @@ class ProductController extends Controller
         }
 
         return response()->json(['code' => $code]);
+    }
+
+    /**
+     * The product's lots with stock left, in the order they are sold from,
+     * plus the units not under any lot (optional "batches" module).
+     *
+     * @return array{items: list<array{id: int, batch_number: string, expires_at: string|null, quantity_received: int, quantity_remaining: int, supplier: string|null, received_at: string}>, unassigned: int}
+     */
+    private function lotsOf(Product $product): array
+    {
+        $traffic = [];
+        if ($this->expiry->enabled()) {
+            foreach ($this->expiryReport->rows(Auth::user(), ['product' => $product->id]) as $row) {
+                $traffic[$row['id']] = collect($row)->only(['band', 'days', 'unsold', 'return_deadline', 'action', 'weekly_pace'])->all();
+            }
+        }
+
+        return [
+            'items' => $this->batches->lotsInOrder($product, lock: false)
+                ->load('supplier:id,name')
+                ->map(fn (\App\Models\ProductBatch $lot) => [
+                    'id' => $lot->id,
+                    'batch_number' => $lot->batch_number,
+                    'expires_at' => $lot->expires_at?->toDateString(),
+                    'quantity_received' => $lot->quantity_received,
+                    'quantity_remaining' => $lot->quantity_remaining,
+                    'supplier' => $lot->supplier?->name,
+                    'received_at' => $lot->received_at->toIso8601String(),
+                    ...($traffic[$lot->id] ?? []),
+                ])->values()->all(),
+            'unassigned' => $this->batches->unassigned($product),
+        ];
+    }
+
+    /**
+     * Adds the expiry traffic light to each product of a list (optional
+     * "batches" module, option "expiry_alerts"), in one query.
+     *
+     * @param  \Illuminate\Support\Collection<int, Product>  $products
+     */
+    private function attachExpiry(\Illuminate\Support\Collection $products): void
+    {
+        $badges = $this->expiryReport->badges(
+            $products->pluck('id')->all(),
+            fefo: app(\App\Tenancy\TenantManager::class)->hasFeature('batches.fefo'),
+            skipExpired: $this->batches->blocksExpired(),
+            stocks: $products->pluck('stock', 'id')->map(fn ($stock) => (int) $stock)->all(),
+        );
+        // With only "block_expired" on, the list still needs the sellable
+        // units (POS cap) but must not show the traffic light itself.
+        $showLight = $this->expiry->enabled();
+
+        $products->each(function (Product $product) use ($badges, $showLight) {
+            $badge = $badges[$product->id] ?? null;
+            if ($badge !== null && ! $showLight) {
+                $badge = [...$badge, 'band' => ExpiryTrafficLight::NONE, 'days' => null, 'next_batch' => null, 'next_band' => null, 'next_days' => null];
+            }
+
+            $product->setAttribute('expiry', $badge === null ? null : [
+                ...$badge,
+                'sellable_stock' => $this->batches->blocksExpired() ? max(0, $product->stock - $badge['expired_units']) : $product->stock,
+            ]);
+        });
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BatchMovement;
 use App\Models\Branch;
 use App\Models\BusinessSetting;
 use App\Models\CashSession;
@@ -10,8 +11,11 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleAuditLog;
+use App\Models\SaleReturnProduct;
 use App\Models\User;
 use App\Rules\TenantExists;
+use App\Services\Batches\BatchIntent;
+use App\Services\Batches\BatchLedger;
 use App\Services\SalePricingService;
 use App\Services\StockMovementService;
 use Illuminate\Http\Request;
@@ -24,6 +28,7 @@ class SaleController extends Controller
     public function __construct(
         private StockMovementService $stockMovements,
         private SalePricingService $pricing,
+        private BatchLedger $batches,
     ) {}
 
     /**
@@ -243,6 +248,7 @@ class SaleController extends Controller
                                 userId: Auth::id(),
                                 reference: $sale->code,
                                 notes: "Venta #{$sale->code}",
+                                batch: BatchIntent::sale($sale->id),
                             );
                         }
                     }
@@ -435,6 +441,7 @@ class SaleController extends Controller
                             userId: Auth::id(),
                             reference: $sale->code,
                             notes: "Venta #{$sale->code}",
+                            batch: BatchIntent::sale($sale->id),
                         );
                     }
                 }
@@ -588,7 +595,43 @@ class SaleController extends Controller
             'businessLogoUrl' => $business->logo_url,
             'ticketConfig' => $business->getTicketConfig(),
             'auditLogs' => $this->auditLogsFor($sale, $user),
+            ...$this->lotsSoldIn($sale, $user),
         ]);
+    }
+
+    /**
+     * Which lots each product of the sale left from, net of returns
+     * (optional "batches" module, option "traceability"). Nothing at all —
+     * not even the key — for a tenant without the option.
+     *
+     * @return array{lots?: array<int, list<array{batch_number: string, expires_at: string|null, quantity: int}>>}
+     */
+    private function lotsSoldIn(Sale $sale, User $user): array
+    {
+        if (! $this->batches->tracesSales() || ! $user->can('batches.view')) {
+            return [];
+        }
+
+        $lots = BatchMovement::query()
+            ->with('batch:id,batch_number,expires_at')
+            ->where('sale_id', $sale->id)
+            ->whereIn('type', [BatchMovement::TYPE_CONSUMPTION, BatchMovement::TYPE_RETURN])
+            ->orderBy('id')
+            ->get()
+            ->groupBy('product_id')
+            ->map(fn ($entries) => $entries->groupBy('product_batch_id')
+                ->map(fn ($lotEntries) => [
+                    'batch_number' => $lotEntries->first()->batch->batch_number ?? '—',
+                    'expires_at' => $lotEntries->first()->batch?->expires_at?->toDateString(),
+                    'quantity' => -(int) $lotEntries->sum('quantity'),
+                ])
+                ->filter(fn (array $lot) => $lot['quantity'] > 0)
+                ->values()
+                ->all())
+            ->filter()
+            ->all();
+
+        return ['lots' => $lots];
     }
 
     /**
@@ -888,23 +931,39 @@ class SaleController extends Controller
         }
 
         DB::transaction(function () use ($sale, $user, $request) {
+            // Same lock as SaleReturnController, so no return slips in between.
+            $sale = Sale::with('saleProducts')->lockForUpdate()->findOrFail($sale->id);
+
+            // Units already returned are back in stock: only what the customer
+            // still holds comes back now.
+            $returnedLeft = SaleReturnProduct::query()
+                ->whereIn('sale_return_id', $sale->saleReturns()->pluck('id'))
+                ->get(['product_id', 'quantity'])
+                ->groupBy('product_id')
+                ->map(fn ($rows) => (int) $rows->sum('quantity'));
+
             foreach ($sale->saleProducts as $saleProduct) {
+                $alreadyReturned = min($saleProduct->quantity, $returnedLeft->get($saleProduct->product_id, 0));
+                $returnedLeft->put($saleProduct->product_id, $returnedLeft->get($saleProduct->product_id, 0) - $alreadyReturned);
+                $quantity = $saleProduct->quantity - $alreadyReturned;
+
                 $product = Product::lockForUpdate()->find($saleProduct->product_id);
-                if ($product && ! $product->isService()) {
+                if ($quantity > 0 && $product && ! $product->isService()) {
                     $previousStock = $product->stock;
-                    $product->stock += $saleProduct->quantity;
+                    $product->stock += $quantity;
                     $product->save();
 
                     $this->stockMovements->record(
                         product: $product,
                         type: 'ingreso',
-                        quantity: $saleProduct->quantity,
+                        quantity: $quantity,
                         previousStock: $previousStock,
                         newStock: $product->stock,
                         branchId: $sale->branch_id,
                         userId: Auth::id(),
                         reference: $sale->code,
                         notes: "Cancelación venta #{$sale->code}",
+                        batch: BatchIntent::saleReturn($sale->id),
                     );
                 }
             }
@@ -942,11 +1001,12 @@ class SaleController extends Controller
                 continue;
             }
 
-            if (! $product->isService() && $product->stock < $prod['quantity']) {
-                $available = $product->stock;
+            $available = $product->isService() ? null : $this->batches->sellable($product);
+            if ($available !== null && $available < $prod['quantity']) {
                 $key = is_int($index) ? "products.{$index}.quantity" : "stock_{$prod['id']}";
                 $errors[$key] = "{$product->name}: necesitas {$prod['quantity']}, "
-                    .($available > 0 ? "solo hay {$available} disponible" : 'sin stock');
+                    .($available > 0 ? "solo hay {$available} disponible" : 'sin stock')
+                    .($available < $product->stock ? ' (sin contar unidades vencidas)' : '');
             }
 
             $productTax = $product->tax ?? 0;

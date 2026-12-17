@@ -1,3 +1,5 @@
+import { BAND, daysLabel, sellableStock } from '@/components/batches/expiry-meta';
+import { ControlPills } from '@/components/products/control-flags';
 import { formatCurrency } from '@/lib/format';
 import type { Product } from '@/types/product';
 import { Minus, Plus, Trash2 } from 'lucide-react';
@@ -15,15 +17,18 @@ interface CartLineProps {
     /** The raw number typed in the quantity box. */
     onTypeQuantity: (value: number) => void;
     onRemove: () => void;
+    /** Optional "presentations" module: add a whole box. */
+    onAddUnits?: (units: number) => void;
 }
 
 const STEP =
     'flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted active:bg-muted disabled:opacity-40 md:size-9';
 
 /** One line of the cart: name and unit price, quantity controls, subtotal and a remove button (no swipe: a stray swipe must not drop a sale item). */
-export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemove }: CartLineProps) {
+export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemove, onAddUnits }: CartLineProps) {
     const { product } = item;
     const isService = product.type === 'servicio';
+    const presentations = !isService && onAddUnits ? (product.presentations ?? []) : [];
 
     return (
         <li className="flex flex-col gap-2 px-3 py-3">
@@ -31,6 +36,12 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                 <div className="min-w-0">
                     <p className="text-[15px] leading-snug font-medium">{product.name}</p>
                     <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(product.sale_price)} c/u</p>
+                    <ControlPills control={product.control} className="mt-1" />
+                    {product.expiry?.next_batch && (product.expiry.next_band === 'red' || product.expiry.next_band === 'expired') && (
+                        <p className={`mt-1 text-xs font-medium ${BAND[product.expiry.next_band].text}`}>
+                            Sale del lote {product.expiry.next_batch}, que {daysLabel(product.expiry.next_days).toLowerCase()}.
+                        </p>
+                    )}
                 </div>
                 <button
                     type="button"
@@ -50,7 +61,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                         type="number"
                         inputMode="numeric"
                         min={1}
-                        max={isService ? undefined : product.stock}
+                        max={isService ? undefined : sellableStock(product)}
                         value={item.quantity}
                         onChange={(event) => {
                             const value = parseInt(event.target.value, 10);
@@ -63,7 +74,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                     <button
                         type="button"
                         onClick={onIncrease}
-                        disabled={!isService && item.quantity >= product.stock}
+                        disabled={!isService && item.quantity >= sellableStock(product)}
                         aria-label={`Aumentar cantidad de ${product.name}`}
                         className={STEP}
                     >
@@ -72,6 +83,23 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                 </div>
                 <span className="text-lg font-bold tabular-nums">{formatCurrency(item.subtotal)}</span>
             </div>
+            {presentations.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {presentations.map((presentation) => (
+                        <button
+                            key={presentation.id}
+                            type="button"
+                            onClick={() => onAddUnits?.(presentation.units)}
+                            disabled={item.quantity + presentation.units > sellableStock(product)}
+                            aria-label={`Agregar ${presentation.name} (${presentation.units} unidades) de ${product.name}`}
+                            className="flex h-11 items-center gap-1 rounded-lg border border-border/60 bg-card px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40 md:h-8"
+                        >
+                            <Plus className="size-3.5" aria-hidden="true" />
+                            {presentation.name}
+                        </button>
+                    ))}
+                </div>
+            )}
         </li>
     );
 }

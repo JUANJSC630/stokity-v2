@@ -237,6 +237,8 @@ class DefaultRoleProvisioner
             'credits.view', 'credits.create', 'credits.register_payment', 'credits.view_receivables',
             'cash_sessions.view', 'cash_sessions.open', 'cash_sessions.close', 'cash_sessions.movements',
             'payment_methods.view',
+            // Optional module — hidden and denied while the tenant has it off.
+            'batches.view',
         ];
     }
 }

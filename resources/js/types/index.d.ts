@@ -105,6 +105,7 @@ export interface SharedData {
     };
     impersonating: { active: boolean; tenantName: string | null };
     hasWebStore: boolean; // Tenant has an active storefront API key — gates every web-store-only UI
+    features?: string[]; // Optional catalog modules on for this tenant (App\Enums\FeatureModule) — absent when none
     [key: string]: unknown;
 }
 
@@ -246,6 +247,37 @@ export interface Product {
     style?: string | null;
     seo_title?: string | null;
     seo_description?: string | null;
+    /** Only present while the optional "drug_info" module is on. */
+    drug_info?: ProductDrugInfo | null;
+    /** Only present while the optional "controlled_drugs" module is on. */
+    control?: ProductControlFlags | null;
+    /** Only present while the optional "batches" module's expiry traffic light is on. */
+    expiry?: import('@/components/batches/expiry-meta').ProductExpiry | null;
+    /** Only present while the optional "presentations" module is on. */
+    presentations?: ProductPresentation[];
+}
+
+/** A box or blister of a product and how many units it holds (optional "presentations" module). */
+export interface ProductPresentation {
+    id: number;
+    name: string;
+    units: number;
+    barcode: string | null;
+}
+
+/** Prescription / controlled flags of a product (optional "controlled_drugs" module). */
+export interface ProductControlFlags {
+    requires_prescription: boolean;
+    is_controlled: boolean;
+}
+
+/** Medicine data of a product (optional "drug_info" module). */
+export interface ProductDrugInfo {
+    active_ingredients: string | null;
+    concentration: string | null;
+    dosage_form: string | null;
+    laboratory: string | null;
+    sanitary_registration: string | null;
 }
 
 export interface Sale {

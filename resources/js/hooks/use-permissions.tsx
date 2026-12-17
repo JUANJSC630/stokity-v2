@@ -10,7 +10,7 @@ import { useMemo } from 'react';
  */
 export function usePermissions() {
     const { auth } = usePage<SharedData>().props;
-    const permissions = auth.permissions;
+    const permissions = auth?.permissions;
     const permissionSet = useMemo(() => new Set(permissions ?? []), [permissions]);
 
     return {

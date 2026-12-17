@@ -83,6 +83,44 @@ function tender(overrides: Partial<React.ComponentProps<typeof CashTender>> = {}
     return props;
 }
 
+describe('CartLine presentations', () => {
+    const boxes = [
+        { id: 1, name: 'Caja x3', units: 3, barcode: null },
+        { id: 2, name: 'Caja x10', units: 10, barcode: null },
+    ];
+
+    function boxLine(overrides: Record<string, unknown>, withHandler = true) {
+        const onAddUnits = vi.fn();
+        render(
+            <ul>
+                <CartLine
+                    item={{ product: product({ presentations: boxes, ...overrides }) as never, quantity: 1, subtotal: 45000 }}
+                    onDecrease={vi.fn()}
+                    onIncrease={vi.fn()}
+                    onTypeQuantity={vi.fn()}
+                    onRemove={vi.fn()}
+                    onAddUnits={withHandler ? onAddUnits : undefined}
+                />
+            </ul>,
+        );
+        return onAddUnits;
+    }
+
+    it('adds a whole box and disables the boxes that do not fit the stock', () => {
+        const onAddUnits = boxLine({ stock: 5 });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar Caja x3 (3 unidades) de Collar Luna' }));
+
+        expect(onAddUnits).toHaveBeenCalledWith(3);
+        expect(screen.getByRole('button', { name: 'Agregar Caja x10 (10 unidades) de Collar Luna' })).toBeDisabled();
+    });
+
+    it('shows no box buttons for a service or without the handler', () => {
+        boxLine({ type: 'servicio' });
+        expect(screen.queryByRole('button', { name: /Agregar Caja/ })).not.toBeInTheDocument();
+    });
+});
+
 describe('CashTender', () => {
     it('reports typing, the exact button and the suggested bills', () => {
         const props = tender();

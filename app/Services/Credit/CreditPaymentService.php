@@ -7,6 +7,7 @@ use App\Models\CashSession;
 use App\Models\CreditPayment;
 use App\Models\CreditSale;
 use App\Models\User;
+use App\Support\PaymentMethodGroup;
 use Illuminate\Support\Facades\DB;
 
 class CreditPaymentService
@@ -46,7 +47,10 @@ class CreditPaymentService
                 );
             }
 
-            $session = CashSession::getOpenForUser($user->id, $locked->branch_id);
+            // Only cash goes into the drawer: any other method must not inflate the expected cash.
+            $session = PaymentMethodGroup::of($paymentMethod) === PaymentMethodGroup::CASH
+                ? CashSession::getOpenForUser($user->id, $locked->branch_id)
+                : null;
             $cashMovement = null;
 
             if ($session) {

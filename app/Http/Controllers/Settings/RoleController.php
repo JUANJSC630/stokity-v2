@@ -43,7 +43,7 @@ class RoleController extends Controller
     public function create(): Response
     {
         return Inertia::render('settings/roles/create', [
-            'permissionsByModule' => PermissionCatalog::byModule(),
+            'permissionsByModule' => PermissionCatalog::byModuleFor(app(TenantManager::class)->get()),
         ]);
     }
 
@@ -65,7 +65,7 @@ class RoleController extends Controller
             'is_system' => false,
         ])->save();
 
-        $role->syncPermissions(PermissionCatalog::expandWithDependencies($validated['permissions']));
+        $role->syncPermissions(PermissionCatalog::forRole($validated['permissions'], [], app(TenantManager::class)->get()));
 
         return redirect()->route('settings.roles.index')->with('success', 'Rol creado correctamente.');
     }
@@ -86,7 +86,7 @@ class RoleController extends Controller
                 'is_system' => $role->is_system,
                 'permissions' => $role->permissions->pluck('name'),
             ],
-            'permissionsByModule' => PermissionCatalog::byModule(),
+            'permissionsByModule' => PermissionCatalog::byModuleFor(app(TenantManager::class)->get()),
         ]);
     }
 
@@ -98,7 +98,11 @@ class RoleController extends Controller
         $this->authorizeSameTenant($role);
 
         $validated = $request->validated();
-        $permissions = PermissionCatalog::expandWithDependencies($validated['permissions']);
+        $permissions = PermissionCatalog::forRole(
+            $validated['permissions'],
+            $role->permissions->pluck('name')->all(),
+            app(TenantManager::class)->get(),
+        );
 
         $blocked = $this->roleGuard->updateWithGuard($role, $validated, $permissions, app(TenantManager::class)->id());
 

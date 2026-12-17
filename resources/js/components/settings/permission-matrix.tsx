@@ -24,6 +24,7 @@ const MODULE_LABELS: Record<string, string> = {
     credits: 'Créditos',
     suppliers: 'Proveedores',
     stock_movements: 'Movimientos de stock',
+    batches: 'Lotes y vencimientos',
     payment_methods: 'Métodos de pago',
     cash_sessions: 'Caja',
     finances: 'Finanzas',

@@ -1,3 +1,4 @@
+import { sellableStock } from '@/components/batches/expiry-meta';
 import { useConfirm } from '@/components/confirm-dialog';
 import PaymentMethodSelect from '@/components/PaymentMethodSelect';
 import { CartLine } from '@/components/pos/cart-line';
@@ -300,7 +301,7 @@ export default function PosIndex({
                 if (idx !== -1) {
                     const updated = [...prev];
                     const isProduct = product.type !== 'servicio';
-                    const newQty = isProduct ? Math.min(updated[idx].quantity + qty, product.stock) : updated[idx].quantity + qty;
+                    const newQty = isProduct ? Math.min(updated[idx].quantity + qty, sellableStock(product)) : updated[idx].quantity + qty;
                     if (isProduct && newQty === updated[idx].quantity) {
                         playSound('warning');
                         toast.error('Stock máximo alcanzado');
@@ -310,8 +311,11 @@ export default function PosIndex({
                     playSound('success');
                     return updated;
                 }
+                // A scanned box may hold more units than there are in stock.
+                const startQty = product.type !== 'servicio' ? Math.min(qty, sellableStock(product)) : qty;
+                if (startQty < qty) toast.error(`Solo hay ${startQty} disponibles`);
                 playSound('success');
-                return [{ product: { ...product, sale_price: price }, quantity: qty, subtotal: qty * price }, ...prev];
+                return [{ product: { ...product, sale_price: price }, quantity: startQty, subtotal: startQty * price }, ...prev];
             });
             setQuery('');
             setResults([]);
@@ -323,10 +327,11 @@ export default function PosIndex({
     );
 
     const addToCart = useCallback(
-        (product: Product, qty = 1) => {
+        // A product found by a box's barcode (optional "presentations" module) adds the box's units.
+        (product: Product, qty = product.scanned_presentation?.units ?? 1) => {
             const isService = product.type === 'servicio';
 
-            if (!isService && product.stock <= 0) {
+            if (!isService && sellableStock(product) <= 0) {
                 playSound('error');
                 toast.error('Sin stock disponible');
                 return;
@@ -1093,16 +1098,19 @@ export default function PosIndex({
                                                         item.product.id,
                                                         item.product.type === 'servicio'
                                                             ? item.quantity + 1
-                                                            : Math.min(item.quantity + 1, item.product.stock),
+                                                            : Math.min(item.quantity + 1, sellableStock(item.product)),
                                                     )
                                                 }
                                                 onTypeQuantity={(val) =>
                                                     updateQty(
                                                         item.product.id,
-                                                        item.product.type === 'servicio' ? val : Math.min(val, item.product.stock),
+                                                        item.product.type === 'servicio' ? val : Math.min(val, sellableStock(item.product)),
                                                     )
                                                 }
                                                 onRemove={() => removeFromCart(item.product.id)}
+                                                onAddUnits={(units) =>
+                                                    updateQty(item.product.id, Math.min(item.quantity + units, sellableStock(item.product)))
+                                                }
                                             />
                                         ))}
                                     </ul>

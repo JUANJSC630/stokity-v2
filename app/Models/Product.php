@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -152,6 +153,50 @@ class Product extends Model
     }
 
     /**
+     * Lots — only maintained while the "batches" module is on
+     * (App\Services\Batches\BatchLedger).
+     *
+     * @return HasMany<ProductBatch, $this>
+     */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(ProductBatch::class);
+    }
+
+    /**
+     * Boxes and blisters — only read while the "presentations" module is on
+     * (App\Services\PresentationService).
+     *
+     * @return HasMany<ProductPresentation, $this>
+     */
+    public function presentations(): HasMany
+    {
+        return $this->hasMany(ProductPresentation::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * Prescription / controlled flags — only read while the
+     * "controlled_drugs" module is on (App\Services\ControlledDrugService).
+     *
+     * @return HasOne<ProductControl, $this>
+     */
+    public function control(): HasOne
+    {
+        return $this->hasOne(ProductControl::class);
+    }
+
+    /**
+     * Medicine data — only read while the "drug_info" module is on
+     * (App\Services\DrugInfoService).
+     *
+     * @return HasOne<ProductDrugInfo, $this>
+     */
+    public function drugInfo(): HasOne
+    {
+        return $this->hasOne(ProductDrugInfo::class);
+    }
+
+    /**
      * Additional storefront gallery images, beyond the cover ($image).
      */
     /**
@@ -276,22 +321,11 @@ class Product extends Model
      */
     public function getImageUrlAttribute(): string
     {
-        if ($this->image) {
-            // Vercel Blob URL (new uploads)
-            if (str_starts_with($this->image, 'http')) {
-                return $this->image;
-            }
-
-            // Legacy local file
-            if ($this->image !== 'default-product.png') {
-                $path = 'uploads/products/'.$this->image;
-                if (file_exists(public_path($path))) {
-                    return asset($path);
-                }
-            }
+        if ($this->image && str_starts_with($this->image, 'http')) {
+            return $this->image;
         }
 
-        // Use default product image from business settings (blob or local legacy)
+        // Use default product image from business settings (blob or bundled placeholder)
         $settings = \App\Models\BusinessSetting::getSettings();
         if ($settings->default_product_image_url) {
             return $settings->default_product_image_url;

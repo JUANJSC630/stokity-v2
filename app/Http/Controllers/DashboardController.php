@@ -9,6 +9,7 @@ use App\Models\CreditSale;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\Credit\CreditPaymentIncome;
 use App\Support\PaymentMethodGroup;
 use App\Tenancy\TenantManager;
 use Carbon\Carbon;
@@ -58,6 +59,8 @@ class DashboardController extends Controller
             'total_sales_month' => $monthAgg->count,
             'total_revenue_today' => $todayAgg->revenue,
             'total_revenue_month' => $monthAgg->revenue,
+            'credit_payments_today' => $todayAgg->credit_payments,
+            'credit_payments_month' => $monthAgg->credit_payments,
             'average_sale_today' => $todayAgg->average,
             'average_sale_month' => $monthAgg->average,
             'total_products' => $this->getTotalProducts($branchFilter),
@@ -132,35 +135,61 @@ class DashboardController extends Controller
                 'revenue' => $previousMonthMetrics['total_revenue'],
                 'revenue_same_period' => $prevSamePeriodAgg->revenue,
             ],
+            ...$this->expiryCard($user),
         ]);
     }
 
     /**
-     * Today's completed sales split by payment method, with the family each belongs to.
-     * Uses the same filters as getSalesAggregates(), so the parts always add up to the day's revenue.
+     * Today's income split by payment method, with the family each belongs to: completed sales that
+     * are not credit sales plus the credit abonos. Uses the same filters as getSalesAggregates(), so
+     * the parts always add up to the day's revenue.
      *
      * @return list<array{method: string, group: string, count: int, total: float}>
      */
     private function getPaymentBreakdown($startDate, $endDate, $branchId = null): array
     {
-        return DB::table('sales')
+        $rows = DB::table('sales')
             ->whereBetween('date', [$startDate, $endDate])
             ->where('status', 'completed')
+            ->whereNull('credit_sale_id')
             ->whereNull('deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->selectRaw("COALESCE(payment_method, '') as payment_method, COUNT(*) as count, COALESCE(SUM(total), 0) as total")
             ->groupBy('payment_method')
-            ->orderByDesc('total')
             ->get()
+            ->keyBy(fn ($row) => (string) $row->payment_method)
             ->map(fn ($row) => [
                 'method' => (string) $row->payment_method,
-                'group' => PaymentMethodGroup::of((string) $row->payment_method),
                 'count' => (int) $row->count,
                 'total' => (float) $row->total,
+            ]);
+
+        foreach ($this->creditIncome()->byMethod($startDate, $endDate, $branchId) as $abonos) {
+            $method = (string) $abonos->payment_method;
+            $sales = $rows->get($method);
+            $rows->put($method, [
+                'method' => $method,
+                'count' => (int) ($sales['count'] ?? 0) + (int) $abonos->count,
+                'total' => (float) ($sales['total'] ?? 0.0) + (float) $abonos->total,
+            ]);
+        }
+
+        return $rows
+            ->sortByDesc('total')
+            ->map(fn (array $row) => [
+                'method' => $row['method'],
+                'group' => PaymentMethodGroup::of($row['method']),
+                'count' => $row['count'],
+                'total' => $row['total'],
             ])
             ->values()
             ->all();
+    }
+
+    private function creditIncome(): CreditPaymentIncome
+    {
+        return app(CreditPaymentIncome::class);
     }
 
     /**
@@ -210,15 +239,42 @@ class DashboardController extends Controller
     }
 
     /**
-     * Get sales aggregates (count, sum, average) for a period in a single query.
+     * The "Vencimientos" card (optional "batches" module, option
+     * "expiry_alerts"): the prop is only sent when the module is on and the
+     * user may see lots, so every other dashboard stays exactly the same.
      *
-     * @return object{count: int, revenue: float, average: float}
+     * @return array{expiry?: array<string, mixed>}
+     */
+    private function expiryCard(User $user): array
+    {
+        if (! app(\App\Services\Batches\ExpiryTrafficLight::class)->enabled() || ! $user->can('batches.view')) {
+            // A dashboard left open polls `expiry` by name: answer null so the
+            // card disappears, but never add the key to a normal visit.
+            return in_array('expiry', explode(',', (string) request()->header('X-Inertia-Partial-Data')), true) ? ['expiry' => null] : [];
+        }
+
+        $report = app(\App\Services\Batches\ExpiryReport::class);
+        $rows = $report->rows($user);
+        $nextReturn = $rows->filter(fn (array $row) => $row['action']['type'] === 'return')->sortBy('return_deadline')->first();
+
+        return ['expiry' => [
+            'summary' => $report->summary($rows),
+            'next_return' => $nextReturn ? collect($nextReturn)->only(['product', 'batch_number', 'return_deadline'])->all() : null,
+        ]];
+    }
+
+    /**
+     * Get the income of a period: completed sales that are not credit sales (their count and average
+     * ticket) plus the credit abonos registered in it, which are income on the day they are paid.
+     *
+     * @return object{count: int, revenue: float, average: float, credit_payments: float}
      */
     private function getSalesAggregates($startDate, $endDate, $branchId = null): object
     {
         $result = DB::table('sales')
             ->whereBetween('date', [$startDate, $endDate])
             ->where('status', 'completed')
+            ->whereNull('credit_sale_id')
             ->whereNull('deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
@@ -226,12 +282,14 @@ class DashboardController extends Controller
             ->first();
 
         $count = (int) ($result->count ?? 0);
-        $revenue = (float) ($result->revenue ?? 0);
+        $salesRevenue = (float) ($result->revenue ?? 0);
+        $creditPayments = $this->creditIncome()->total($startDate, $endDate, $branchId);
 
         return (object) [
             'count' => $count,
-            'revenue' => $revenue,
-            'average' => $count > 0 ? round($revenue / $count, 2) : 0,
+            'revenue' => $salesRevenue + $creditPayments,
+            'average' => $count > 0 ? round($salesRevenue / $count, 2) : 0,
+            'credit_payments' => $creditPayments,
         ];
     }
 
@@ -343,10 +401,11 @@ class DashboardController extends Controller
      */
     private function getSalesByBranch($startDate, $endDate)
     {
-        return DB::table('sales')
+        $branches = DB::table('sales')
             ->join('branches', 'sales.branch_id', '=', 'branches.id')
             ->whereBetween('sales.date', [$startDate, $endDate])
             ->where('sales.status', 'completed')
+            ->whereNull('sales.credit_sale_id')
             ->whereNull('sales.deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q
                 ->where('sales.tenant_id', $tid)
@@ -360,8 +419,37 @@ class DashboardController extends Controller
                 DB::raw('AVG(sales.total) as average_sale')
             )
             ->groupBy('branches.id', 'branches.name', 'branches.business_name')
-            ->orderBy('total_amount', 'desc')
-            ->get();
+            ->get()
+            ->keyBy('id');
+
+        // Abonos are income of the branch that granted the credit, even when it sold nothing else.
+        foreach ($this->creditIncome()->byBranch($startDate, $endDate) as $branchId => $abonos) {
+            $row = $branches->get($branchId) ?? $this->emptyBranchRow($branchId);
+
+            if ($row) {
+                $row->total_amount = (float) $row->total_amount + $abonos;
+                $branches->put($branchId, $row);
+            }
+        }
+
+        return $branches->sortByDesc('total_amount')->values();
+    }
+
+    private function emptyBranchRow(int $branchId): ?object
+    {
+        $branch = DB::table('branches')
+            ->where('id', $branchId)
+            ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('tenant_id', $tid))
+            ->first(['id', 'name', 'business_name']);
+
+        return $branch ? (object) [
+            'id' => $branch->id,
+            'name' => $branch->name,
+            'business_name' => $branch->business_name,
+            'total_sales' => 0,
+            'total_amount' => 0.0,
+            'average_sale' => null,
+        ] : null;
     }
 
     /**
@@ -447,6 +535,7 @@ class DashboardController extends Controller
         $salesQuery = DB::table('sales')
             ->whereBetween('date', [$startDate, $endDate])
             ->where('status', 'completed')
+            ->whereNull('credit_sale_id')
             ->whereNull('deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->select(
@@ -462,6 +551,7 @@ class DashboardController extends Controller
         }
 
         $salesData = $salesQuery->get()->keyBy('date');
+        $abonosByDay = $this->creditIncome()->byDay($startDate, $endDate, $branchId);
 
         // Generar todos los días del período
         $allDays = collect();
@@ -474,7 +564,7 @@ class DashboardController extends Controller
             $allDays->push([
                 'date' => $dateKey,
                 'total_sales' => $dayData ? (int) $dayData->total_sales : 0,
-                'total_amount' => $dayData ? (float) $dayData->total_amount : 0,
+                'total_amount' => ($dayData ? (float) $dayData->total_amount : 0) + $abonosByDay->get($dateKey, 0.0),
             ]);
 
             $currentDate->addDay();

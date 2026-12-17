@@ -68,16 +68,10 @@ class ArchivedUser extends Model
      */
     public function getPhotoUrlAttribute(): string
     {
-        if (! $this->photo) {
-            return asset('stokity-icon.png');
-        }
-
-        // Blob URL (completa) — devolver tal cual
-        if (str_starts_with($this->photo, 'http')) {
+        if ($this->photo && str_starts_with($this->photo, 'http')) {
             return $this->photo;
         }
 
-        // Ruta local legacy
-        return asset('uploads/users/'.$this->photo);
+        return asset('stokity-icon.png');
     }
 }

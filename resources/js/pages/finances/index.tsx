@@ -8,10 +8,10 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
 import AppLayout from '@/layouts/app-layout';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Expense, type ExpenseCategory, type ExpenseTemplate } from '@/types';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { AlertTriangle, CalendarClock, Plus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
@@ -48,6 +48,21 @@ interface Props {
     userBranchId: number | null;
     receivables: number;
     activeCreditsCount: number;
+    incomeEntries: IncomeEntry[];
+    incomeEntriesCount: number;
+    paymentMethodNames: Record<string, string>;
+}
+
+interface IncomeEntry {
+    key: string;
+    kind: 'sale' | 'credit_payment';
+    date: string;
+    title: string;
+    detail: string | null;
+    payment_method: string;
+    user: string | null;
+    amount: number;
+    href: string | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -117,6 +132,9 @@ export default function FinancesIndex({
     userBranchId,
     receivables,
     activeCreditsCount,
+    incomeEntries,
+    incomeEntriesCount,
+    paymentMethodNames,
 }: Props) {
     const { confirm, dialog } = useConfirm();
     const onBrand = useOnBrandColor();
@@ -344,7 +362,7 @@ export default function FinancesIndex({
                                 <tbody>
                                     <StatementRow
                                         label="Ingresos por ventas"
-                                        hint="Todo el dinero que ingresó por ventas en este período"
+                                        hint="Ventas pagadas al momento y abonos de crédito del período"
                                         value={revenue}
                                     />
                                     {returnsTotal > 0 && (
@@ -416,6 +434,57 @@ export default function FinancesIndex({
                         </div>
                     </Section>
                 </div>
+
+                <section className="overflow-hidden rounded-2xl border border-border/60 bg-card">
+                    <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+                        <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Ingresos del período</h2>
+                        <span className="text-xs text-muted-foreground">
+                            {incomeEntries.length < incomeEntriesCount
+                                ? `Últimos ${incomeEntries.length} de ${incomeEntriesCount}`
+                                : `${incomeEntriesCount} movimiento${incomeEntriesCount !== 1 ? 's' : ''}`}
+                        </span>
+                    </header>
+                    {incomeEntries.length === 0 ? (
+                        <p className="px-5 pb-6 text-center text-sm text-muted-foreground">Sin ingresos registrados en este período</p>
+                    ) : (
+                        <ul className="divide-y divide-border/60 border-t border-border/60">
+                            {incomeEntries.map((entry) => (
+                                <li key={entry.key} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                                    <div className="min-w-0">
+                                        <p className="flex items-center gap-2 font-medium">
+                                            {entry.href ? (
+                                                <Link href={entry.href} className="hover:underline">
+                                                    {entry.title}
+                                                </Link>
+                                            ) : (
+                                                entry.title
+                                            )}
+                                            <span
+                                                className={cn(
+                                                    'rounded-full px-2 py-0.5 text-[11px] font-medium',
+                                                    entry.kind === 'credit_payment'
+                                                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200'
+                                                        : 'bg-muted text-muted-foreground',
+                                                )}
+                                            >
+                                                {entry.kind === 'credit_payment' ? 'Abono' : 'Venta'}
+                                            </span>
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {formatDateTime(entry.date)}
+                                            {entry.detail ? ` · ${entry.detail}` : ''} ·{' '}
+                                            {paymentMethodNames[entry.payment_method] ?? entry.payment_method}
+                                            {entry.user ? ` · ${entry.kind === 'credit_payment' ? 'Registró' : 'Vendió'} ${entry.user}` : ''}
+                                        </p>
+                                    </div>
+                                    <span className="font-semibold text-green-700 tabular-nums dark:text-green-400">
+                                        +{formatPesos(entry.amount)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
 
                 <section className="overflow-hidden rounded-2xl border border-border/60 bg-card">
                     <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">

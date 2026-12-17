@@ -141,3 +141,26 @@ describe('Finance Summary', function () {
         expect((float) $props['netProfit'])->toBe(7000.0);
     });
 });
+
+describe('Finance income movements', function () {
+    it('lists the sales and the credit abonos that make up the revenue, and leaves out the credit sale itself', function () {
+        $credit = \App\Models\CreditSale::create([
+            'client_id' => $this->client->id, 'branch_id' => $this->branch->id, 'seller_id' => $this->seller->id,
+            'code' => 'CR-01-00001', 'type' => 'due_date', 'total_amount' => 100000, 'amount_paid' => 30000,
+            'balance' => 70000, 'status' => 'active',
+        ]);
+        Sale::factory()->create(['branch_id' => $this->branch->id, 'seller_id' => $this->seller->id, 'status' => 'completed', 'total' => 20000, 'date' => now()]);
+        Sale::factory()->create(['branch_id' => $this->branch->id, 'seller_id' => $this->seller->id, 'status' => 'credit_pending', 'credit_sale_id' => $credit->id, 'total' => 100000, 'date' => now()]);
+        \App\Models\CreditPayment::create(['credit_sale_id' => $credit->id, 'amount' => 30000, 'payment_method' => 'cash', 'registered_by' => $this->seller->id, 'payment_date' => now()]);
+
+        $this->actingAs($this->admin)
+            ->get(route('finances.summary', ['period' => 'this_month']))
+            ->assertInertia(fn ($page) => $page
+                ->where('incomeEntriesCount', 2)
+                ->has('incomeEntries', 2)
+                ->where('incomeEntries', fn ($entries) => (float) collect($entries)->sum('amount') === 50000.0
+                    && collect($entries)->pluck('kind')->sort()->values()->all() === ['credit_payment', 'sale'])
+                ->where('revenue', 50000)
+            );
+    });
+});

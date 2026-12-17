@@ -47,6 +47,16 @@ describe('RevenueHero', () => {
         expect(within(hero()).getByText('$ 49.354', { selector: '.sr-only' })).toBeInTheDocument();
     });
 
+    it('says how much of today came from credit abonos, and nothing when there are none', () => {
+        const { rerender } = render(<RevenueHero {...props} creditPaymentsToday={360000} onRefresh={vi.fn()} />);
+
+        expect(within(hero()).getByText('Incluye $ 360.000 en abonos de crédito')).toBeInTheDocument();
+
+        rerender(<RevenueHero {...props} creditPaymentsToday={0} onRefresh={vi.fn()} />);
+
+        expect(within(hero()).queryByText(/abonos de crédito/)).not.toBeInTheDocument();
+    });
+
     it('shows a falling and a flat trend differently', () => {
         const { rerender } = render(<RevenueHero {...props} revenueGrowth={-12} onRefresh={vi.fn()} />);
         expect(within(hero()).getByText('-12%')).toBeInTheDocument();

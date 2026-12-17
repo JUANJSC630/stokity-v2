@@ -255,9 +255,10 @@ class ReportController extends Controller
 
         $branchFilter = ! $user->isRestrictedToOwnBranch() ? $request->get('branch_id') : $user->branch_id;
 
-        // Ventas completadas del día, agrupadas por sucursal y método de pago
+        // Ventas completadas del día (sin las ventas a crédito: su dinero entra por los abonos), agrupadas por sucursal y método de pago
         $salesQuery = Sale::query()
             ->where('status', 'completed')
+            ->whereNull('credit_sale_id')
             ->whereDate('date', $date)
             ->selectRaw('branch_id, payment_method, COUNT(*) as sale_count, SUM(total) as revenue, SUM(amount_paid) as total_received, SUM(change_amount) as total_change')
             ->groupBy('branch_id', 'payment_method');
@@ -266,7 +267,28 @@ class ReportController extends Controller
             $salesQuery->where('branch_id', $branchFilter);
         }
 
-        $salesRows = $salesQuery->get();
+        $salesRows = $salesQuery->get()->keyBy(fn ($row) => $row->branch_id.'|'.$row->payment_method);
+
+        // Los abonos de crédito registrados ese día son ingreso del día, por método de pago
+        $abonos = app(\App\Services\Credit\CreditPaymentIncome::class)
+            ->byBranchAndMethod($date.' 00:00:00', $date.' 23:59:59', $branchFilter ? (int) $branchFilter : null);
+
+        foreach ($abonos as $abono) {
+            $key = $abono->branch_id.'|'.$abono->payment_method;
+            $row = $salesRows->get($key) ?? (new Sale)->setRawAttributes([
+                'branch_id' => $abono->branch_id,
+                'payment_method' => $abono->payment_method,
+                'sale_count' => 0,
+                'revenue' => 0,
+                'total_received' => 0,
+                'total_change' => 0,
+            ]);
+            $row->revenue = (float) $row->revenue + $abono->total;
+            $row->total_received = (float) $row->total_received + $abono->total;
+            $salesRows->put($key, $row);
+        }
+
+        $salesRows = $salesRows->values();
 
         // Devoluciones del día por sucursal
         $returnsByBranch = SaleReturn::whereHas('sale', function ($q) use ($date, $branchFilter) {

@@ -1,3 +1,6 @@
+import { ControlPills } from '@/components/products/control-flags';
+import { DrugInfoSummary, type SameIngredientProduct } from '@/components/products/drug-info-summary';
+import { ProductLotsSection, type ProductLots } from '@/components/products/product-lots';
 import { StatusPill, TypePill, isLowStock } from '@/components/products/product-meta';
 import { Section } from '@/components/sales/form-fields';
 import { GrowBar } from '@/components/ui/bencho/grow-bar';
@@ -16,6 +19,10 @@ import QRCode from 'react-qr-code';
 
 interface ProductShowProps {
     product: Product;
+    /** Only sent while the optional "drug_info" module is on. */
+    sameIngredientProducts?: SameIngredientProduct[];
+    /** Only sent while the optional "batches" module is on and the user may see lots. */
+    lots?: ProductLots;
 }
 
 const formatPesos = (value: number): string => formatCurrency(value);
@@ -32,7 +39,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-export default function ProductShow({ product }: ProductShowProps) {
+export default function ProductShow({ product, sameIngredientProducts, lots }: ProductShowProps) {
     const isService = product.type === 'servicio';
     const onBrand = useOnBrandColor();
     const printer = usePrinter();
@@ -129,6 +136,7 @@ export default function ProductShow({ product }: ProductShowProps) {
                         <div className="flex flex-wrap items-center gap-2">
                             <TypePill type={product.type} />
                             <StatusPill active={product.status} />
+                            <ControlPills control={product.control} />
                         </div>
 
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -227,9 +235,31 @@ export default function ProductShow({ product }: ProductShowProps) {
                             </Section>
                         )}
 
+                        {lots && <ProductLotsSection lots={lots} />}
+
+                        {product.presentations && product.presentations.length > 0 && (
+                            <Section title="Presentaciones">
+                                <ul className="divide-y divide-border/50 px-5 pb-3">
+                                    {product.presentations.map((presentation) => (
+                                        <li key={presentation.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                                            <span className="font-medium">{presentation.name}</span>
+                                            <span className="flex items-center gap-3 text-muted-foreground">
+                                                {presentation.barcode && <span className="font-mono text-xs">{presentation.barcode}</span>}
+                                                <span className="tabular-nums">
+                                                    {presentation.units} unidades · {formatCurrency(presentation.units * Number(product.sale_price))}
+                                                </span>
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </Section>
+                        )}
+
                         <Section title="Descripción">
                             <p className="px-5 pb-5 text-sm whitespace-pre-wrap">{product.description || 'Sin descripción'}</p>
                         </Section>
+
+                        {sameIngredientProducts && <DrugInfoSummary drugInfo={product.drug_info} sameIngredient={sameIngredientProducts} />}
                     </div>
 
                     <div className="flex flex-col gap-5">

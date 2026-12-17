@@ -1,6 +1,8 @@
 import {
     AttentionPanel,
     CashStatus,
+    ExpiryAlert,
+    expiryNeedsAttention,
     LowStockProducts,
     MonthPace,
     OverdueCreditsAlert,
@@ -10,6 +12,7 @@ import {
     SalesByBranch,
     TopProducts,
     type CashSessionState,
+    type DashboardExpiry,
     type OverdueCredits,
     type PaymentRow,
     type PreviousMonth,
@@ -22,7 +25,7 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 const DASHBOARD_PROPS = [
     'metrics',
@@ -52,6 +55,8 @@ interface DashboardProps {
         total_sales_month: number;
         total_revenue_today: number;
         total_revenue_month: number;
+        credit_payments_today?: number;
+        credit_payments_month?: number;
         average_sale_today: number;
         average_sale_month: number;
         total_products: number;
@@ -127,6 +132,8 @@ interface DashboardProps {
     cashSession?: CashSessionState | null;
     overdueCredits?: OverdueCredits | null;
     previousMonth?: PreviousMonth | null;
+    /** Only sent while the optional "batches" module's expiry traffic light is on. */
+    expiry?: DashboardExpiry | null;
     userName: string;
 }
 
@@ -143,17 +150,22 @@ export default function Dashboard({
     cashSession = null,
     overdueCredits = null,
     previousMonth = null,
+    expiry = null,
     userName,
 }: DashboardProps) {
     // Polling: refresh dashboard data every 2 minutes
-    usePolling(DASHBOARD_PROPS, 120_000);
+    // The expiry card is only polled where it was sent on load: other tenants never ask for it, and a
+    // tenant that had it keeps asking (null while the option is off, the card again once it is back on).
+    const [pollsExpiry] = useState(() => expiry !== null);
+    const polledProps = useMemo(() => (pollsExpiry ? [...DASHBOARD_PROPS, 'expiry'] : DASHBOARD_PROPS), [pollsExpiry]);
+    usePolling(polledProps, 120_000);
 
     const refresh = useCallback(
         () =>
             new Promise<void>((resolve) => {
-                router.reload({ only: DASHBOARD_PROPS, onFinish: () => resolve() });
+                router.reload({ only: polledProps, onFinish: () => resolve() });
             }),
-        [],
+        [polledProps],
     );
     const { can } = usePermissions();
     const canViewBranchSales = can('dashboard.branch_sales.view');
@@ -176,7 +188,8 @@ export default function Dashboard({
     const attentionCount =
         (lowStockProducts.length > 0 ? 1 : 0) +
         (pendingSales.total > 0 || pendingSales.items.length > 0 ? 1 : 0) +
-        (overdueCredits && overdueCredits.count > 0 ? 1 : 0);
+        (overdueCredits && overdueCredits.count > 0 ? 1 : 0) +
+        (expiryNeedsAttention(expiry) ? 1 : 0);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -199,6 +212,7 @@ export default function Dashboard({
                         <RevenueHero
                             revenueToday={metrics.total_revenue_today}
                             revenueGrowth={growth.revenue_growth}
+                            creditPaymentsToday={metrics.credit_payments_today ?? 0}
                             salesToday={metrics.total_sales_today}
                             averageSale={metrics.average_sale_today}
                             dailySales={dailySales ?? []}
@@ -214,6 +228,7 @@ export default function Dashboard({
                                 <LowStockProducts products={lowStockProducts} />
                                 <PendingSalesAlert sales={pendingSales.items} total={pendingSales.total} />
                                 <OverdueCreditsAlert overdue={overdueCredits} href={route('credits.index', { tab: 'overdue' })} />
+                                <ExpiryAlert expiry={expiry} />
                             </AttentionPanel>
                         </StaggerItem>
                         <StaggerItem index={4} className="order-4">

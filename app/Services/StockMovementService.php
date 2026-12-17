@@ -4,11 +4,18 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Services\Batches\BatchIntent;
+use App\Services\Batches\BatchLedger;
 
 class StockMovementService
 {
+    /** Optional so existing `new StockMovementService` callers keep working; resolved lazily. */
+    public function __construct(private ?BatchLedger $ledger = null) {}
+
     /**
-     * Record a stock movement for a product.
+     * Record a stock movement for a product. Every stock change in the app
+     * goes through here, so this is also where the optional "batches"
+     * module keeps the product's lots in step (a no-op while it is off).
      */
     public function record(
         Product $product,
@@ -23,8 +30,9 @@ class StockMovementService
         ?int $supplierId = null,
         ?float $unitCost = null,
         mixed $movementDate = null,
+        ?BatchIntent $batch = null,
     ): StockMovement {
-        return StockMovement::create([
+        $movement = StockMovement::create([
             'product_id' => $product->id,
             'user_id' => $userId,
             'branch_id' => $branchId,
@@ -38,5 +46,9 @@ class StockMovementService
             'notes' => $notes,
             'movement_date' => $movementDate ?? now(),
         ]);
+
+        ($this->ledger ?? app(BatchLedger::class))->apply($movement, $product, $batch);
+
+        return $movement;
     }
 }

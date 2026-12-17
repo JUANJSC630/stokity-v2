@@ -1,5 +1,8 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
 import { ImageUpload } from '@/components/image-upload';
+import { ControlFlagsFields, emptyControlFlags, type ControlFlagsData } from '@/components/products/control-flags';
+import { DrugInfoFields, emptyDrugInfo, type DrugInfoData } from '@/components/products/drug-info-fields';
+import { emptyPresentations, PresentationFields, type PresentationData } from '@/components/products/presentation-fields';
 import { MoneyField, NumberField, SwitchRow, TaxField, TypeSwitch } from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields, type StorefrontInfoData } from '@/components/products/storefront-info-fields';
 import { TagPicker } from '@/components/products/tag-picker';
@@ -7,6 +10,7 @@ import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect } from '@/components
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
@@ -25,6 +29,8 @@ interface CreateProductProps {
     branches: Branch[];
     tags?: ProductTag[];
     userBranchId?: number | null;
+    /** Only sent while the optional "presentations" module is on. */
+    unitPriceRounding?: number | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -33,10 +39,14 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Crear', href: '/products/create' },
 ];
 
-export default function Create({ categories = [], branches = [], tags = [], userBranchId = null }: CreateProductProps) {
+export default function Create({ categories = [], branches = [], tags = [], userBranchId = null, unitPriceRounding = null }: CreateProductProps) {
     const onBrand = useOnBrandColor();
     const { can } = usePermissions();
     const hasWebStore = useWebStore();
+    const { moduleEnabled } = useModules();
+    const hasDrugInfo = moduleEnabled('drug_info');
+    const hasControls = moduleEnabled('controlled_drugs');
+    const hasPresentations = moduleEnabled('presentations');
 
     // Rastrear si el usuario ingresó explícitamente el precio de venta
     const [salePriceTouched, setSalePriceTouched] = useState(false);
@@ -69,7 +79,10 @@ export default function Create({ categories = [], branches = [], tags = [], user
             status: boolean;
             image: File | null;
             tag_ids: number[];
-        } & StorefrontInfoData
+        } & StorefrontInfoData &
+            Partial<DrugInfoData> &
+            Partial<ControlFlagsData> &
+            Partial<PresentationData>
     >({
         name: '',
         code: '',
@@ -87,6 +100,10 @@ export default function Create({ categories = [], branches = [], tags = [], user
         image: null as File | null,
         tag_ids: [] as number[],
         ...emptyStorefrontInfo(),
+        // Only sent while the module is on, so the request stays the same otherwise.
+        ...(hasDrugInfo ? emptyDrugInfo() : {}),
+        ...(hasControls ? emptyControlFlags() : {}),
+        ...(hasPresentations ? emptyPresentations() : {}),
     });
 
     useScrollToError(form.errors);
@@ -384,6 +401,47 @@ export default function Create({ categories = [], branches = [], tags = [], user
                                     }}
                                 />
                             </FormPanel>
+                        </div>
+                    )}
+
+                    {hasControls && (
+                        <div className="lg:col-start-1">
+                            <ControlFlagsFields
+                                data={emptyControlFlags(form.data)}
+                                errors={form.errors}
+                                onChange={(key, value) => {
+                                    form.setData(key, value);
+                                    form.clearErrors(key);
+                                }}
+                            />
+                        </div>
+                    )}
+
+                    {hasPresentations && !isService && (
+                        <div className="lg:col-start-1">
+                            <PresentationFields
+                                rows={form.data.presentations ?? []}
+                                errors={form.errors as Record<string, string | undefined>}
+                                rounding={unitPriceRounding}
+                                onChange={(rows) => form.setData('presentations', rows)}
+                                onUseUnitPrice={(price) => {
+                                    form.setData('sale_price', price);
+                                    setSalePriceTouched(true);
+                                }}
+                            />
+                        </div>
+                    )}
+
+                    {hasDrugInfo && (
+                        <div className="lg:col-start-1">
+                            <DrugInfoFields
+                                data={emptyDrugInfo(form.data)}
+                                errors={form.errors}
+                                onChange={(key, value) => {
+                                    form.setData(key, value);
+                                    form.clearErrors(key);
+                                }}
+                            />
                         </div>
                     )}
 

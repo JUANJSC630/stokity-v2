@@ -6,6 +6,7 @@ import {
     BookOpen,
     Building,
     Building2,
+    CalendarClock,
     CreditCard,
     Gem,
     HandCoins,
@@ -101,6 +102,14 @@ export const tenantNavGroups: NavGroup[] = [
                 href: '/stock-movements',
                 icon: Activity,
                 permission: 'stock_movements.view',
+            },
+            {
+                title: 'Vencimientos',
+                href: '/batches/expiring',
+                icon: CalendarClock,
+                permission: 'batches.view',
+                // Optional catalog module option — fails closed (useModules).
+                module: 'batches.expiry_alerts',
             },
             {
                 title: 'Proveedores',

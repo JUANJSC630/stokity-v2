@@ -5,7 +5,10 @@ use App\Http\Controllers\Admin\ImpersonationLogController;
 use App\Http\Controllers\Admin\SuperAdminController;
 use App\Http\Controllers\Admin\TenantApiKeyController;
 use App\Http\Controllers\Admin\TenantController;
+use App\Http\Controllers\Admin\TenantExpiryThresholdController;
+use App\Http\Controllers\Admin\TenantFeatureController;
 use App\Http\Controllers\Admin\TenantRoleController;
+use App\Http\Controllers\Admin\TenantUnitPriceRoundingController;
 use Illuminate\Support\Facades\Route;
 
 // Platform owner panel — manages every tenant. Restricted to super_admin.
@@ -39,6 +42,14 @@ Route::middleware(['auth', 'super_admin'])->prefix('admin')->name('admin.')->gro
     Route::post('tenants/{tenant}/api-keys', [TenantApiKeyController::class, 'store'])->name('tenants.api-keys.store');
     Route::put('tenants/{tenant}/web-store', [TenantApiKeyController::class, 'toggleWebStore'])->name('tenants.web-store.toggle');
     Route::delete('tenants/{tenant}/api-keys/{apiKey}', [TenantApiKeyController::class, 'destroy'])->name('tenants.api-keys.destroy');
+
+    // Optional module catalog (App\Enums\FeatureModule) — super admin only.
+    Route::put('tenants/{tenant}/features', [TenantFeatureController::class, 'update'])->name('tenants.features.update');
+    Route::post('tenants/{tenant}/features/profile', [TenantFeatureController::class, 'applyProfile'])->name('tenants.features.profile');
+    Route::put('tenants/{tenant}/expiry-thresholds', [TenantExpiryThresholdController::class, 'updateBusiness'])->name('tenants.expiry-thresholds.business');
+    Route::put('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'updateSupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier');
+    Route::delete('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'destroySupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier.destroy');
+    Route::put('tenants/{tenant}/unit-price-rounding', [TenantUnitPriceRoundingController::class, 'update'])->name('tenants.unit-price-rounding');
 
     Route::get('impersonations', [ImpersonationLogController::class, 'index'])->name('impersonations.index');
 
