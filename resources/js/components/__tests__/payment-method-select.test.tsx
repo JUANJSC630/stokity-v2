@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PaymentMethodSelect from '../PaymentMethodSelect';
 
@@ -34,6 +35,28 @@ describe('PaymentMethodSelect', () => {
         render(<PaymentMethodSelect value="cash" onValueChange={vi.fn()} />);
 
         await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('Efectivo'));
+    });
+
+    it('keeps the saved method inside a form once the list loads, instead of clearing it', async () => {
+        const onValueChange = vi.fn();
+        function EditForm() {
+            const [value, setValue] = useState('cash');
+            return (
+                <form>
+                    <PaymentMethodSelect
+                        value={value || undefined}
+                        onValueChange={(next) => {
+                            onValueChange(next);
+                            setValue(next);
+                        }}
+                    />
+                </form>
+            );
+        }
+        render(<EditForm />);
+
+        await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('Efectivo'));
+        expect(onValueChange).not.toHaveBeenCalledWith('');
     });
 
     it('picks cash by default when there is no value yet', async () => {
