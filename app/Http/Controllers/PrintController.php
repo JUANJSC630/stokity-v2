@@ -313,7 +313,7 @@ class PrintController extends Controller
      */
     public function returnReceipt(Request $request, SaleReturn $saleReturn)
     {
-        $saleReturn->load(['sale.branch', 'sale.client', 'sale.seller', 'products']);
+        $saleReturn->load(['sale.branch', 'sale.client', 'sale.seller', 'sale.saleProducts', 'products']);
 
         $user = Auth::user();
         abort_if($user->isRestrictedToOwnBranch() && $saleReturn->sale->branch_id !== $user->branch_id, 403, 'No tienes acceso a este recibo de devolución.');
@@ -410,34 +410,31 @@ class PrintController extends Controller
             $p->setEmphasis(false);
             $p->text($sep."\n");
 
-            $net = 0;
-            $tax = 0;
+            // What the customer got back, as stored with the return (taxes and the sale discount included).
+            // Old returns without it fall back to the price of the sale plus the product's tax.
+            $refunded = 0;
             foreach ($saleReturn->products as $product) {
-                $qty = $product->pivot->quantity;
-                $price = $product->sale_price ?? 0;
-                $subtotal = $price * $qty;
-                $net += $subtotal;
-                $tax += $subtotal * (($product->tax ?? 0) / 100);
+                $qty = (int) $product->pivot->quantity;
+                $saleLine = $sale->saleProducts->firstWhere('product_id', $product->id);
+                $lineTotal = $product->pivot->refund_amount !== null
+                    ? (float) $product->pivot->refund_amount
+                    : (float) ($saleLine->price ?? 0) * $qty * (1 + ($product->tax ?? 0) / 100);
+                $refunded += $lineTotal;
 
                 $p->text(
                     str_pad($this->truncate($product->name, $nameW), $nameW)
                     .str_pad(number_format($qty), $qtyW, ' ', STR_PAD_LEFT)
-                    .str_pad($this->formatMoney($price), $priceW, ' ', STR_PAD_LEFT)
-                    .str_pad($this->formatMoney($subtotal), $subW, ' ', STR_PAD_LEFT)."\n"
+                    .str_pad($this->formatMoney($qty > 0 ? $lineTotal / $qty : 0), $priceW, ' ', STR_PAD_LEFT)
+                    .str_pad($this->formatMoney($lineTotal), $subW, ' ', STR_PAD_LEFT)."\n"
                 );
             }
 
             $p->text($sep."\n");
-
-            // ── Totals ───────────────────────────────────────────────────────
-            $this->printTotalRow($p, 'Subtotal:', $this->formatMoney($net), $charsPerLine);
-            if ($cfg['show_tax'] && $tax > 0) {
-                $this->printTotalRow($p, 'Impuesto:', $this->formatMoney($tax), $charsPerLine);
-            }
+            $p->text($this->truncate('Valores con impuestos y descuento.', $charsPerLine)."\n");
             $p->text($sep2."\n");
             $p->setEmphasis(true);
             $p->setTextSize(1, 2);
-            $this->printTotalRow($p, 'TOTAL:', $this->formatMoney($net + $tax), $charsPerLine);
+            $this->printTotalRow($p, 'DEVUELTO:', $this->formatMoney($refunded), $charsPerLine);
             $p->setTextSize(1, 1);
             $p->setEmphasis(false);
             $p->text($sep2."\n");

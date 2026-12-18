@@ -191,33 +191,15 @@ export default function Show({
         .filter((sp) => sp.remaining > 0);
 
     // Calcular valores originales de la venta (sin afectar por devoluciones)
-    const originalNetValue = (sale.saleProducts ?? []).reduce((acc, sp) => acc + sp.price * sp.quantity, 0);
-    const originalTaxValue = (sale.saleProducts ?? []).reduce((acc, sp) => acc + ((sp.product?.tax || 0) * sp.price * sp.quantity) / 100, 0);
-    const originalTotalValue = originalNetValue + originalTaxValue;
+    // What was charged, as stored on the sale (the product's tax may have changed since).
+    const originalNetValue = Number(sale.net) || 0;
+    const originalTaxValue = Number(sale.tax) || 0;
+    const originalTotalValue = Number(sale.total) || 0;
 
-    // Función helper para calcular el total devuelto incluyendo impuesto
-    const calculateTotalReturned = () => {
-        return (Array.isArray(sale.saleReturns) ? sale.saleReturns : []).reduce((acc, ret) => {
-            if (Array.isArray(ret.products)) {
-                return (
-                    acc +
-                    ret.products.reduce((sum, p) => {
-                        const saleProd = (sale.saleProducts ?? []).find((sp) => sp.product_id === p.id);
-                        if (!saleProd) return sum;
-
-                        // effective_price = precio pagado con descuento ya aplicado; fallback a precio de venta
-                        const unitPrice = p.pivot?.effective_price ?? saleProd.price;
-                        const basePriceReturned = unitPrice * (p.pivot?.quantity ?? 0);
-                        // Calcular impuesto proporcional devuelto
-                        const taxReturned = ((saleProd.product?.tax || 0) * basePriceReturned) / 100;
-                        // Total devuelto incluyendo impuesto
-                        return sum + basePriceReturned + taxReturned;
-                    }, 0)
-                );
-            }
-            return acc;
-        }, 0);
-    };
+    // Money given back on each return line, as the server stored it when the return was made.
+    const refundOf = (ret: { products?: { pivot?: { refund_amount?: number | string | null } }[] }) =>
+        (Array.isArray(ret.products) ? ret.products : []).reduce((sum, p) => sum + (Number(p.pivot?.refund_amount ?? 0) || 0), 0);
+    const calculateTotalReturned = () => (Array.isArray(sale.saleReturns) ? sale.saleReturns : []).reduce((acc, ret) => acc + refundOf(ret), 0);
 
     // Calcular valores actualizados según productos restantes (solo para mostrar productos disponibles)
     // const netValue = remainingSaleProducts.reduce((acc, sp) => acc + sp.price * sp.remaining, 0);
@@ -278,7 +260,8 @@ export default function Show({
                         <p className="text-xs text-muted-foreground">{formatDateTime(sale.date)}</p>
                     </div>
                     <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-                        <SaleStatusPill status={sale.status} />
+                        <SaleStatusPill status={totalReturned > 0 && sale.status === 'cancelled' ? 'returned' : sale.status} />
+                        {totalReturned > 0 && sale.status === 'completed' && <SaleStatusPill status="partially_returned" />}
                         {deleted && <span className="rounded-full bg-red-600 px-2.5 py-1 text-xs font-medium text-white">Eliminada</span>}
                     </div>
                 </div>
@@ -287,12 +270,20 @@ export default function Show({
                 <StaggerItem index={0}>
                     <Panel className="relative">
                         <div className="flex items-center gap-4 p-5">
-                            <SaleStatusMarker status={sale.status} />
+                            <SaleStatusMarker status={totalReturned > 0 && sale.status === 'cancelled' ? 'returned' : sale.status} />
                             <div className="min-w-0 flex-1">
-                                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Total</p>
-                                <p className="truncate text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
-                                    <RollingNumber value={sale.total} format={formatCurrency} intro />
+                                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                    {totalReturned > 0 ? 'Total neto' : 'Total'}
                                 </p>
+                                <p className="truncate text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
+                                    <RollingNumber value={Math.max(0, originalTotalValue - totalReturned)} format={formatCurrency} intro />
+                                </p>
+                                {totalReturned > 0 && (
+                                    <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">
+                                        Vendido {formatCurrency(originalTotalValue)} ·{' '}
+                                        <span className="text-red-600 dark:text-red-400">devuelto {formatCurrency(totalReturned)}</span>
+                                    </p>
+                                )}
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     {paymentMethodLabel(sale.payment_method)} · {products.length} {products.length === 1 ? 'producto' : 'productos'}
                                 </p>
@@ -320,7 +311,12 @@ export default function Show({
                             <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                             Ver factura
                         </button>
-                        <button onClick={() => setShowReturnForm(true)} disabled={remainingSaleProducts.length === 0} className={ACTION}>
+                        <button
+                            onClick={() => setShowReturnForm(true)}
+                            disabled={remainingSaleProducts.length === 0 || creditLinked}
+                            title={creditLinked ? 'Esta venta es de un crédito: las devoluciones se manejan desde Créditos.' : undefined}
+                            className={ACTION}
+                        >
                             <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                             Devolución
                         </button>
@@ -501,7 +497,7 @@ export default function Show({
                         {returns.length > 0 && (
                             <Panel title="Devoluciones">
                                 <dl className="flex flex-col gap-2 px-5 pb-4">
-                                    <TotalLine label="Total original" value={formatCurrency(originalTotalValue)} />
+                                    <TotalLine label="Total de la venta" value={formatCurrency(originalTotalValue)} />
                                     <TotalLine label="Total devuelto" value={`−${formatCurrency(totalReturned)}`} tone="danger" />
                                     <div className="flex items-center justify-between border-t border-border/40 pt-2">
                                         <dt className="text-sm font-semibold">Valor neto</dt>
@@ -524,6 +520,9 @@ export default function Show({
                                                         ))}
                                                     </ul>
                                                 )}
+                                                <p className="mt-1.5 text-xs font-semibold text-red-600 tabular-nums dark:text-red-400">
+                                                    Se devolvieron {formatCurrency(refundOf(ret))}
+                                                </p>
                                             </div>
                                             <div className="flex shrink-0 gap-2">
                                                 <button
@@ -595,7 +594,8 @@ export default function Show({
                                                                   name: saleProd?.product?.name ?? 'Producto eliminado',
                                                                   price: saleProd?.price ?? 0,
                                                                   quantity: rp.pivot?.quantity ?? 0,
-                                                                  tax: saleProd?.product?.tax ?? 19,
+                                                                  tax: saleProd?.product?.tax ?? 0,
+                                                                  refund: rp.pivot?.refund_amount != null ? Number(rp.pivot.refund_amount) : null,
                                                               };
                                                           })
                                                         : [];
@@ -707,9 +707,18 @@ export default function Show({
                                     </>
                                 )}
                                 <div className="flex items-center justify-between border-t border-border/40 pt-3">
-                                    <dt className="text-base font-semibold">Total</dt>
+                                    <dt className="text-base font-semibold">{totalReturned > 0 ? 'Total cobrado' : 'Total'}</dt>
                                     <dd className="text-lg font-bold tabular-nums">{formatCurrency(sale.total)}</dd>
                                 </div>
+                                {totalReturned > 0 && (
+                                    <>
+                                        <TotalLine label="Devoluciones" value={`−${formatCurrency(totalReturned)}`} tone="danger" />
+                                        <div className="flex items-center justify-between border-t border-border/40 pt-3">
+                                            <dt className="text-base font-semibold">Total neto</dt>
+                                            <dd className="text-lg font-bold tabular-nums">{formatCurrency(originalTotalValue - totalReturned)}</dd>
+                                        </div>
+                                    </>
+                                )}
                             </dl>
                         </Panel>
 

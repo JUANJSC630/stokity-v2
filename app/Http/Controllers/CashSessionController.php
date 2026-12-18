@@ -7,9 +7,9 @@ use App\Models\CashMovement;
 use App\Models\CashSession;
 use App\Models\PaymentMethod;
 use App\Models\Sale;
-use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Services\Credit\CreditPaymentIncome;
+use App\Services\SaleRefunds;
 use App\Support\PaymentMethodGroup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -207,6 +207,7 @@ class CashSessionController extends Controller
             'salesSummary' => $isBlind ? $this->withoutSalesTotals($salesSummary) : $salesSummary,
             'totalSales' => $isBlind ? null : $totalSales,
             'expectedCash' => $isBlind ? null : $expectedCash,
+            'cashRefunds' => $isBlind ? null : $totalRefunds,
             'isBlind' => $isBlind,
             'creditPaymentsTotal' => $isBlind ? null : $creditPaymentsTotal,
             'creditPaymentsCount' => $creditPaymentsCount,
@@ -243,7 +244,7 @@ class CashSessionController extends Controller
 
             // Aggregate sales by payment method group
             $salesByMethod = Sale::where('session_id', $session->id)
-                ->where('status', 'completed')
+                ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
                 ->whereNull('credit_sale_id')
                 ->selectRaw('payment_method, SUM(total) as total, COUNT(*) as count')
                 ->groupBy('payment_method')
@@ -274,7 +275,7 @@ class CashSessionController extends Controller
             $totalCashIn = (float) $movements->where('type', 'cash_in')->whereNotIn('id', $nonCashIds)->sum('amount');
             $totalCashOut = (float) $movements->where('type', 'cash_out')->sum('amount');
 
-            // Cash refunds: calculate actual refunded amount from return product quantities × sale prices
+            // Cash given back on returns registered while this drawer was open
             $totalRefundsCash = $this->calculateCashRefunds($session->id);
 
             $expectedCash = (float) $session->opening_amount
@@ -366,34 +367,17 @@ class CashSessionController extends Controller
     }
 
     /**
-     * Calculate actual cash refunded for a session based on returned quantities × effective price (discount-adjusted).
-     *
-     * Example: Sale of $100,000 with 50% discount (2 products). Return of 1 product.
-     * Uses effective_price (stored at return time) so discounts are correctly reflected; falls back to sale-time price.
+     * Cash given back from this drawer: the refunds of the returns registered while it was open
+     * (sale_returns.cash_session_id) of sales paid in cash, with the money each one gave back
+     * (SaleRefunds). A return registered on another day leaves from the drawer open that day.
      */
     private function calculateCashRefunds(int $sessionId): float
     {
-        $returns = SaleReturn::whereHas('sale', function ($q) use ($sessionId) {
-            $q->where('session_id', $sessionId)
-                ->whereIn('payment_method', self::CASH_CODES);
-        })->with(['sale.saleProducts'])->get();
-
-        if ($returns->isEmpty()) {
-            return 0;
-        }
-
-        $total = 0;
-        foreach ($returns as $return) {
-            $returnProducts = SaleReturnProduct::where('sale_return_id', $return->id)->get();
-            foreach ($returnProducts as $rp) {
-                $saleProduct = $return->sale->saleProducts->firstWhere('product_id', $rp->product_id);
-                if ($saleProduct) {
-                    $total += $rp->quantity * ($rp->effective_price ?? $saleProduct->price);
-                }
-            }
-        }
-
-        return round($total, 2);
+        return round((float) SaleReturnProduct::query()
+            ->whereHas('saleReturn', fn ($q) => $q
+                ->where('cash_session_id', $sessionId)
+                ->whereHas('sale', fn ($sale) => $sale->whereIn('payment_method', self::CASH_CODES)))
+            ->sum('refund_amount'), 2);
     }
 
     /**
@@ -427,7 +411,7 @@ class CashSessionController extends Controller
     private function buildSalesDetail(int $sessionId, array $paymentMethodNames = []): array
     {
         $rows = Sale::where('session_id', $sessionId)
-            ->where('status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
             ->whereNull('credit_sale_id')
             ->selectRaw('payment_method, SUM(total) as total, COUNT(*) as count')
             ->groupBy('payment_method')

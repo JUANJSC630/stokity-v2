@@ -8,7 +8,9 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseTemplate;
 use App\Models\Sale;
+use App\Models\SaleReturn;
 use App\Services\Credit\CreditPaymentIncome;
+use App\Services\SaleRefunds;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -36,9 +38,10 @@ class FinanceController extends Controller
             default => $user->branch_id,       // default: own branch
         };
 
-        // ── Revenue: ventas completadas del período + abonos de crédito ──────
-        // Note: sales revenue only includes status='completed'. Fully-returned sales become 'cancelled'
-        // and are excluded from revenue but their returns still appear in returnsTotal (no status filter).
+        // ── Revenue: ventas del período + abonos de crédito − devoluciones ──
+        // A sale counts on its date even if it was later returned in full (it shows as «cancelled»); its
+        // refunds come off on the date of each return, with the money actually given back
+        // (SaleRefunds), so a sale returned in full adds up to zero instead of being taken off twice.
         // max(0,...) prevents negative netRevenue, but the individual line items may not visually balance.
         // A credit sale brings no revenue by itself: its money arrives through its abonos, counted on the
         // day each one is registered (CreditPaymentIncome), so sales linked to a credit are left out here.
@@ -46,8 +49,9 @@ class FinanceController extends Controller
         $to = $dateTo->copy()->endOfDay()->toDateTimeString();
         $creditIncome = app(CreditPaymentIncome::class);
 
+        $refunds = app(SaleRefunds::class);
         $salesQuery = DB::table('sales')
-            ->where('status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
             ->whereNull('credit_sale_id')
             ->whereNull('deleted_at')
             ->whereBetween('date', [$from, $to])
@@ -56,36 +60,27 @@ class FinanceController extends Controller
 
         $revenue = (float) $salesQuery->sum('total') + $creditIncome->total($from, $to, $branchId);
 
-        // Devoluciones del período (calculado desde sale_return_products × precio de venta)
-        $returnsTotal = (float) DB::table('sale_return_products as srp')
-            ->join('sale_returns as sr', 'srp.sale_return_id', '=', 'sr.id')
-            ->join('sales as s', 'sr.sale_id', '=', 's.id')
-            ->join('sale_products as sp', function ($join) {
-                $join->on('sp.sale_id', '=', 's.id')
-                    ->on('sp.product_id', '=', 'srp.product_id');
-            })
-            ->whereNull('s.deleted_at')
-            ->whereBetween('sr.created_at', [$dateFrom->startOfDay(), $dateTo->copy()->endOfDay()])
-            ->when($tenantId, fn ($q, $tid) => $q->where('s.tenant_id', $tid))
-            ->when($branchId, fn ($q) => $q->where('s.branch_id', $branchId))
-            ->sum(DB::raw('srp.quantity * COALESCE(srp.effective_price, sp.price)'));
+        // Devoluciones del período: el dinero devuelto, con impuestos y descuento (SaleRefunds)
+        $returnsTotal = $refunds->refundedBetween($from, $to, $branchId, $tenantId);
 
         $netRevenue = max(0, $revenue - $returnsTotal);
 
         // ── COGS: costo de lo vendido ────────────────────────────────────────
         // COALESCE: usa snapshot si existe, sino precio de costo actual del producto.
         // El costo de las ventas a crédito entra por la parte que cada abono paga (CreditPaymentIncome::cost).
+        // The units returned in the period went back to stock: their cost is no longer a cost of sales.
         $cogs = (float) DB::table('sale_products as sp')
             ->join('sales as s', 'sp.sale_id', '=', 's.id')
             ->join('products as p', 'sp.product_id', '=', 'p.id')
-            ->where('s.status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q, 's'))
             ->whereNull('s.credit_sale_id')
             ->whereNull('s.deleted_at')
             ->whereBetween('s.date', [$dateFrom->startOfDay()->toDateTimeString(), $dateTo->copy()->endOfDay()->toDateTimeString()])
             ->when($tenantId, fn ($q, $tid) => $q->where('s.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('s.branch_id', $branchId))
             ->sum(DB::raw('sp.quantity * COALESCE(sp.purchase_price_snapshot, p.purchase_price)'))
-            + $creditIncome->cost($from, $to, $branchId);
+            + $creditIncome->cost($from, $to, $branchId)
+            - $refunds->returnedCostBetween($from, $to, $branchId, $tenantId);
 
         $grossProfit = $netRevenue - $cogs;
         $grossMarginPct = $netRevenue > 0 ? round($grossProfit / $netRevenue * 100, 1) : 0;
@@ -93,7 +88,7 @@ class FinanceController extends Controller
         // Detectar ventas sin snapshot (datos históricos pre-migración)
         $hasCOGSWarning = DB::table('sale_products as sp')
             ->join('sales as s', 'sp.sale_id', '=', 's.id')
-            ->where('s.status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q, 's'))
             ->whereNull('s.credit_sale_id')
             ->whereNull('s.deleted_at')
             ->whereBetween('s.date', [$from, $to])
@@ -214,16 +209,20 @@ class FinanceController extends Controller
     private function incomeEntries(string $from, string $to, ?int $branchId): array
     {
         $sales = Sale::query()
-            ->where('status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
             ->whereNull('credit_sale_id')
             ->whereBetween('date', [$from, $to])
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
+
+        $returns = SaleReturn::query()
+            ->whereBetween('created_at', [$from, $to])
+            ->whereHas('sale', fn ($q) => $q->whereNull('credit_sale_id')->when($branchId, fn ($q) => $q->where('branch_id', $branchId)));
 
         $abonos = CreditPayment::query()
             ->whereBetween('payment_date', [$from, $to])
             ->when($branchId, fn ($q) => $q->whereHas('creditSale', fn ($credit) => $credit->where('branch_id', $branchId)));
 
-        $count = $sales->clone()->count() + $abonos->clone()->count();
+        $count = $sales->clone()->count() + $abonos->clone()->count() + $returns->clone()->count();
 
         $entries = $sales->with(['client:id,name', 'seller:id,name'])->latest('date')->limit(self::INCOME_ENTRIES_LIMIT)->get()
             ->map(fn (Sale $sale) => [
@@ -249,6 +248,22 @@ class FinanceController extends Controller
                         'user' => data_get($payment, 'registeredBy.name'),
                         'amount' => (float) $payment->amount,
                         'href' => $payment->creditSale ? route('credits.show', $payment->creditSale->id) : null,
+                    ])
+            )
+            ->concat(
+                $returns->with(['sale:id,code,client_id,payment_method', 'sale.client:id,name', 'user:id,name'])
+                    ->withSum('lines as refunded', 'refund_amount')
+                    ->latest('created_at')->limit(self::INCOME_ENTRIES_LIMIT)->get()
+                    ->map(fn (SaleReturn $return) => [
+                        'key' => 'return-'.$return->id,
+                        'kind' => 'refund',
+                        'date' => $return->created_at->toIso8601String(),
+                        'title' => 'Devolución de la venta #'.data_get($return, 'sale.code'),
+                        'detail' => data_get($return, 'sale.client.name'),
+                        'payment_method' => (string) data_get($return, 'sale.payment_method'),
+                        'user' => data_get($return, 'user.name'),
+                        'amount' => -1 * (float) $return->refunded,
+                        'href' => $return->sale ? route('sales.show', $return->sale_id) : null,
                     ])
             )
             ->sortByDesc('date')

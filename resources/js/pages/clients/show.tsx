@@ -1,6 +1,6 @@
 import { initialsOf } from '@/components/admin/tenant-badges';
 import PaginationFooter from '@/components/common/PaginationFooter';
-import { SaleStatusPill } from '@/components/sales/sale-status';
+import { displayStatus, returnedAmount, SaleAmount, SaleStatusPill } from '@/components/sales/sale-status';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -34,6 +34,8 @@ interface Sale {
     payment_method: string;
     created_at: string;
     seller?: { name: string } | null;
+    /** Money given back on its returns. */
+    returned_total?: number | string;
 }
 
 interface PaginatedSales {
@@ -200,9 +202,11 @@ export default function Show({ client, sales, stats }: Props) {
                                                     <td className="px-3 py-3 text-right text-red-500 tabular-nums dark:text-red-400">
                                                         {sale.discount_amount > 0 ? `−${formatCurrency(sale.discount_amount)}` : '—'}
                                                     </td>
-                                                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatCurrency(sale.total)}</td>
+                                                    <td className="px-3 py-3 text-right font-semibold">
+                                                        <SaleAmount total={sale.total} returned={returnedAmount(sale)} />
+                                                    </td>
                                                     <td className="px-3 py-3 text-center">
-                                                        <SaleStatusPill status={sale.status} />
+                                                        <SaleStatusPill status={displayStatus(sale)} />
                                                     </td>
                                                     <td className="px-5 py-3">
                                                         <Link
@@ -230,12 +234,14 @@ export default function Show({ client, sales, stats }: Props) {
                                                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                                                             <span className="flex items-baseline justify-between gap-2">
                                                                 <span className="truncate font-mono text-xs text-muted-foreground">{sale.code}</span>
-                                                                <span className="shrink-0 text-base font-bold tabular-nums">
-                                                                    {formatCurrency(sale.total)}
-                                                                </span>
+                                                                <SaleAmount
+                                                                    total={sale.total}
+                                                                    returned={returnedAmount(sale)}
+                                                                    className="shrink-0 text-base font-bold"
+                                                                />
                                                             </span>
                                                             <span className="flex items-center justify-between gap-2">
-                                                                <SaleStatusPill status={sale.status} />
+                                                                <SaleStatusPill status={displayStatus(sale)} />
                                                                 <span className="text-xs text-muted-foreground">{formatDate(sale.created_at)}</span>
                                                             </span>
                                                         </span>

@@ -17,6 +17,7 @@ use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
 use App\Services\SalePricingService;
+use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -76,6 +77,9 @@ class SaleController extends Controller
         if ($request->date_to) {
             $query->whereDate('date', '<=', $request->date_to);
         }
+
+        // Money given back on its returns, to show what the sale is worth now.
+        $query->addSelect(['returned_total' => SaleRefunds::returnedTotalSubquery()]);
 
         $sales = $query->orderBy('created_at', 'desc')
             ->paginate(10)
@@ -786,7 +790,7 @@ class SaleController extends Controller
                 'products' => $ret->products->map(fn ($p) => [
                     'id' => $p->id,
                     'name' => $p->name,
-                    'pivot' => ['quantity' => $p->pivot->quantity, 'effective_price' => $p->pivot->effective_price],
+                    'pivot' => ['quantity' => $p->pivot->quantity, 'effective_price' => $p->pivot->effective_price, 'refund_amount' => $p->pivot->refund_amount],
                 ])->toArray(),
             ])->toArray(),
         ];

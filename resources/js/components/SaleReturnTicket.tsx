@@ -37,6 +37,8 @@ interface SaleReturnTicketProps {
             price: number;
             quantity: number;
             tax?: number;
+            /** Money given back for this line, taxes and the sale discount included (stored with the return). */
+            refund?: number | null;
         }>;
     };
     sale: {
@@ -113,19 +115,10 @@ const SaleReturnTicket: React.FC<SaleReturnTicketProps> = ({
         </div>
     );
 
-    const Row = ({ label, value }: { label: string; value: string }) => (
-        <div style={{ display: 'flex', justifyContent: 'space-between', ...mono }}>
-            <span>{label}</span>
-            <span>{value}</span>
-        </div>
-    );
-
-    const net = saleReturn.products.reduce((acc, p) => acc + p.price * p.quantity, 0);
-    const tax = saleReturn.products.reduce((acc, p) => {
-        const productTax = p.tax ?? 0;
-        return acc + (p.price * p.quantity * productTax) / 100;
-    }, 0);
-    const total = net + tax;
+    // The refund stored with the return is what the customer got back; old returns without it fall back to price + tax.
+    const lineTotal = (p: SaleReturnTicketProps['saleReturn']['products'][number]) =>
+        p.refund !== undefined && p.refund !== null ? Number(p.refund) : p.price * p.quantity * (1 + (p.tax ?? 0) / 100);
+    const total = saleReturn.products.reduce((acc, p) => acc + lineTotal(p), 0);
 
     const name = businessName ?? sale.branch?.business_name ?? sale.branch?.name;
 
@@ -223,16 +216,14 @@ const SaleReturnTicket: React.FC<SaleReturnTicketProps> = ({
                 <div key={p.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '0 8px', ...mono }}>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
                     <span style={{ textAlign: 'right' }}>{p.quantity}</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(p.price)}</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(p.price * p.quantity)}</span>
+                    <span style={{ textAlign: 'right' }}>{fmt(p.quantity > 0 ? lineTotal(p) / p.quantity : 0)}</span>
+                    <span style={{ textAlign: 'right' }}>{fmt(lineTotal(p))}</span>
                 </div>
             ))}
 
             <Sep />
 
-            {/* ── Totals ── */}
-            <Row label="Subtotal:" value={fmt(net)} />
-            {(config.show_tax ?? true) && tax > 0 && <Row label="Impuesto:" value={fmt(tax)} />}
+            <div style={{ fontSize: '11px', ...mono }}>Valores devueltos con impuestos y descuento incluidos.</div>
 
             <Sep double />
 
@@ -248,7 +239,7 @@ const SaleReturnTicket: React.FC<SaleReturnTicketProps> = ({
                     margin: '2px 0',
                 }}
             >
-                <span>TOTAL:</span>
+                <span>DEVUELTO:</span>
                 <span>{fmt(total)}</span>
             </div>
 

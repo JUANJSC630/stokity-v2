@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\SaleReturnProduct;
+use App\Services\SaleRefunds;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -117,17 +119,26 @@ class ClientController extends Controller
 
         $sales = (clone $salesQuery)
             ->with('seller')
+            ->addSelect(['returned_total' => SaleRefunds::returnedTotalSubquery()])
             ->orderBy('created_at', 'desc')
             ->paginate(10)
             ->withQueryString();
 
-        $statsRow = (clone $salesQuery)
+        // What the client actually bought: charged sales (credit ones included), not quotes or sales
+        // cancelled by hand, less what was given back on their returns.
+        $purchases = (clone $salesQuery)->where(fn ($q) => $q
+            ->where('status', 'credit_pending')
+            ->orWhere(fn ($q) => SaleRefunds::onlyCountedSales($q)));
+        $statsRow = (clone $purchases)
             ->selectRaw('COUNT(*) as total_sales, COALESCE(SUM(total), 0) as total_spent, MAX(created_at) as last_purchase')
             ->first();
+        $refunded = (float) SaleReturnProduct::query()
+            ->whereHas('saleReturn', fn ($q) => $q->whereIn('sale_id', (clone $purchases)->select('sales.id')))
+            ->sum('refund_amount');
 
         $stats = [
             'total_sales' => (int) $statsRow->total_sales,
-            'total_spent' => (float) $statsRow->total_spent,
+            'total_spent' => (float) $statsRow->total_spent - $refunded,
             'last_purchase' => $statsRow->last_purchase,
         ];
 

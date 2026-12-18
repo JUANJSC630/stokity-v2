@@ -1,10 +1,10 @@
 import { SwipeActions, SwipeActionsRow } from '@/components/ui/arc/swipe-actions';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
-import { formatCurrency, formatDateTime, formatRelativeTime } from '@/lib/format';
+import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { type Sale } from '@/types';
 import { Link, router } from '@inertiajs/react';
 import { Eye, Pencil } from 'lucide-react';
-import { isCreditLinked, paymentMethodLabel, SaleStatusMarker, SaleStatusPill } from './sale-status';
+import { displayStatus, isCreditLinked, paymentMethodLabel, returnedAmount, SaleAmount, SaleStatusMarker, SaleStatusPill } from './sale-status';
 
 interface SalesListProps {
     sales: Sale[];
@@ -47,7 +47,7 @@ export function SalesCards({ sales, canEdit }: SalesListProps) {
                 >
                     <StaggerItem index={index}>
                         <Link href={route('sales.show', sale.id)} className="flex min-w-0 items-center gap-3">
-                            <SaleStatusMarker status={sale.status} />
+                            <SaleStatusMarker status={displayStatus(sale)} />
                             <span className="flex min-w-0 flex-1 flex-col gap-1">
                                 <span className="truncate text-[15px] leading-tight font-semibold">{clientName(sale)}</span>
                                 <span className="truncate text-xs text-muted-foreground">
@@ -55,14 +55,15 @@ export function SalesCards({ sales, canEdit }: SalesListProps) {
                                 </span>
                                 <span className="mt-0.5 flex items-end justify-between gap-2">
                                     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                        <SaleStatusPill status={sale.status} />
+                                        <SaleStatusPill status={displayStatus(sale)} />
+                                        {sale.status === 'completed' && returnedAmount(sale) > 0 && <SaleStatusPill status="partially_returned" />}
                                         {sale.credit_sale_id && (
                                             <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-400">
                                                 Crédito
                                             </span>
                                         )}
                                     </span>
-                                    <span className="shrink-0 text-base font-bold tabular-nums">{formatCurrency(sale.total)}</span>
+                                    <SaleAmount total={sale.total} returned={returnedAmount(sale)} className="shrink-0 text-base font-bold" />
                                 </span>
                             </span>
                         </Link>
@@ -109,7 +110,7 @@ export function SalesTable({ sales, canEdit }: SalesListProps) {
                     >
                         <td className="px-6 py-3">
                             <div className="flex items-center gap-3">
-                                <SaleStatusMarker status={sale.status} />
+                                <SaleStatusMarker status={displayStatus(sale)} />
                                 <div className="min-w-0">
                                     <Link
                                         href={route('sales.show', sale.id)}
@@ -129,7 +130,8 @@ export function SalesTable({ sales, canEdit }: SalesListProps) {
                         <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{paymentMethodLabel(sale.payment_method)}</td>
                         <td className="px-3 py-3">
                             <div className="flex flex-wrap items-center gap-1.5">
-                                <SaleStatusPill status={sale.status} />
+                                <SaleStatusPill status={displayStatus(sale)} />
+                                {sale.status === 'completed' && returnedAmount(sale) > 0 && <SaleStatusPill status="partially_returned" />}
                                 {sale.credit_sale_id && (
                                     <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-400">
                                         Crédito
@@ -137,7 +139,9 @@ export function SalesTable({ sales, canEdit }: SalesListProps) {
                                 )}
                             </div>
                         </td>
-                        <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatCurrency(sale.total)}</td>
+                        <td className="px-3 py-3 text-right font-semibold">
+                            <SaleAmount total={sale.total} returned={returnedAmount(sale)} />
+                        </td>
                         <td className="px-6 py-3">
                             <div className="flex justify-end gap-1 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                                 {canEdit && !isCreditLinked(sale) && (

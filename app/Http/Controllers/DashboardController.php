@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\Credit\CreditPaymentIncome;
+use App\Services\SaleRefunds;
 use App\Support\PaymentMethodGroup;
 use App\Tenancy\TenantManager;
 use Carbon\Carbon;
@@ -148,14 +149,19 @@ class DashboardController extends Controller
      */
     private function getPaymentBreakdown($startDate, $endDate, $branchId = null): array
     {
+        $refunds = $this->refunds()->refundsBetween($startDate, $endDate, $branchId, $this->currentTenantId())
+            ->selectRaw("COALESCE(s.payment_method, '') as payment_method, SUM(srp.refund_amount) as total")
+            ->groupBy('s.payment_method')
+            ->pluck('total', 'payment_method');
+
         $rows = DB::table('sales')
             ->whereBetween('date', [$startDate, $endDate])
-            ->where('status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
             ->whereNull('credit_sale_id')
             ->whereNull('deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-            ->selectRaw("COALESCE(payment_method, '') as payment_method, COUNT(*) as count, COALESCE(SUM(total), 0) as total")
+            ->selectRaw("COALESCE(payment_method, '') as payment_method, SUM(status = 'completed') as count, COALESCE(SUM(total), 0) as total")
             ->groupBy('payment_method')
             ->get()
             ->keyBy(fn ($row) => (string) $row->payment_method)
@@ -164,6 +170,16 @@ class DashboardController extends Controller
                 'count' => (int) $row->count,
                 'total' => (float) $row->total,
             ]);
+
+        // Money given back on returns leaves through the method the sale was paid with.
+        foreach ($refunds as $method => $refunded) {
+            $sales = $rows->get((string) $method);
+            $rows->put((string) $method, [
+                'method' => (string) $method,
+                'count' => (int) ($sales['count'] ?? 0),
+                'total' => (float) ($sales['total'] ?? 0.0) - (float) $refunded,
+            ]);
+        }
 
         foreach ($this->creditIncome()->byMethod($startDate, $endDate, $branchId) as $abonos) {
             $method = (string) $abonos->payment_method;
@@ -190,6 +206,11 @@ class DashboardController extends Controller
     private function creditIncome(): CreditPaymentIncome
     {
         return app(CreditPaymentIncome::class);
+    }
+
+    private function refunds(): SaleRefunds
+    {
+        return app(SaleRefunds::class);
     }
 
     /**
@@ -273,16 +294,17 @@ class DashboardController extends Controller
     {
         $result = DB::table('sales')
             ->whereBetween('date', [$startDate, $endDate])
-            ->where('status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
             ->whereNull('credit_sale_id')
             ->whereNull('deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-            ->selectRaw('COUNT(*) as count, COALESCE(SUM(total), 0) as revenue')
+            ->selectRaw("COALESCE(SUM(status = 'completed'), 0) as count, COALESCE(SUM(total), 0) as revenue")
             ->first();
 
         $count = (int) ($result->count ?? 0);
-        $salesRevenue = (float) ($result->revenue ?? 0);
+        // Returns take their money off on the day they happen.
+        $salesRevenue = (float) ($result->revenue ?? 0) - $this->refunds()->refundedBetween($startDate, $endDate, $branchId, $this->currentTenantId());
         $creditPayments = $this->creditIncome()->total($startDate, $endDate, $branchId);
 
         return (object) [
@@ -404,7 +426,7 @@ class DashboardController extends Controller
         $branches = DB::table('sales')
             ->join('branches', 'sales.branch_id', '=', 'branches.id')
             ->whereBetween('sales.date', [$startDate, $endDate])
-            ->where('sales.status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
             ->whereNull('sales.credit_sale_id')
             ->whereNull('sales.deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q
@@ -414,7 +436,7 @@ class DashboardController extends Controller
                 'branches.id',
                 'branches.name',
                 'branches.business_name',
-                DB::raw('COUNT(sales.id) as total_sales'),
+                DB::raw("SUM(sales.status = 'completed') as total_sales"),
                 DB::raw('SUM(sales.total) as total_amount'),
                 DB::raw('AVG(sales.total) as average_sale')
             )
@@ -429,6 +451,16 @@ class DashboardController extends Controller
             if ($row) {
                 $row->total_amount = (float) $row->total_amount + $abonos;
                 $branches->put($branchId, $row);
+            }
+        }
+
+        $refundsByBranch = $this->refunds()->refundsBetween($startDate, $endDate, null, $this->currentTenantId())
+            ->selectRaw('s.branch_id, SUM(srp.refund_amount) as total')
+            ->groupBy('s.branch_id')
+            ->pluck('total', 'branch_id');
+        foreach ($refundsByBranch as $branchId => $refunded) {
+            if ($row = $branches->get($branchId)) {
+                $row->total_amount = (float) $row->total_amount - (float) $refunded;
             }
         }
 
@@ -534,13 +566,13 @@ class DashboardController extends Controller
         // Obtener las ventas por día
         $salesQuery = DB::table('sales')
             ->whereBetween('date', [$startDate, $endDate])
-            ->where('status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
             ->whereNull('credit_sale_id')
             ->whereNull('deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->select(
                 DB::raw('DATE(date) as date'),
-                DB::raw('COUNT(*) as total_sales'),
+                DB::raw("SUM(status = 'completed') as total_sales"),
                 DB::raw('SUM(total) as total_amount')
             )
             ->groupBy(DB::raw('DATE(date)'))
@@ -552,6 +584,10 @@ class DashboardController extends Controller
 
         $salesData = $salesQuery->get()->keyBy('date');
         $abonosByDay = $this->creditIncome()->byDay($startDate, $endDate, $branchId);
+        $refundsByDay = $this->refunds()->refundsBetween($startDate, $endDate, $branchId, $this->currentTenantId())
+            ->selectRaw('DATE(sr.created_at) as day, SUM(srp.refund_amount) as total')
+            ->groupBy(DB::raw('DATE(sr.created_at)'))
+            ->pluck('total', 'day');
 
         // Generar todos los días del período
         $allDays = collect();
@@ -564,7 +600,7 @@ class DashboardController extends Controller
             $allDays->push([
                 'date' => $dateKey,
                 'total_sales' => $dayData ? (int) $dayData->total_sales : 0,
-                'total_amount' => ($dayData ? (float) $dayData->total_amount : 0) + $abonosByDay->get($dateKey, 0.0),
+                'total_amount' => ($dayData ? (float) $dayData->total_amount : 0) + $abonosByDay->get($dateKey, 0.0) - (float) $refundsByDay->get($dateKey, 0.0),
             ]);
 
             $currentDate->addDay();

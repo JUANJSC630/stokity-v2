@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CashSession;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
+use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,13 +17,13 @@ use Illuminate\Support\Facades\DB;
 
 class SaleReturnController extends Controller
 {
-    public function __construct(private StockMovementService $stockMovements) {}
+    public function __construct(private StockMovementService $stockMovements, private SaleRefunds $refunds) {}
 
     public function store(Request $request, $saleId)
     {
         $request->validate([
             'products' => 'required|array',
-            'products.*.product_id' => ['required', TenantExists::in('products')],
+            'products.*.product_id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
             'reason' => 'nullable|string',
         ]);
@@ -34,8 +36,14 @@ class SaleReturnController extends Controller
             abort(403, 'No tienes acceso a ventas de otra sucursal.');
         }
 
+        // A credit sale is paid through its abonos: returning items here would put them back in stock
+        // while the customer kept owing them. Those returns go through the credit.
+        if ($sale->credit_sale_id !== null || $sale->status === 'credit_pending') {
+            return back()->withErrors(['sale' => 'Esta venta es de un crédito: para devolver productos, ajusta o cancela el crédito desde Créditos.']);
+        }
+
         // Validate sale status before processing return
-        if (! in_array($sale->status, ['completed', 'cancelled', 'credit_pending'])) {
+        if (! in_array($sale->status, ['completed', 'cancelled'])) {
             return back()->withErrors(['sale' => 'Solo se pueden devolver ventas completadas.']);
         }
 
@@ -70,11 +78,19 @@ class SaleReturnController extends Controller
                     return; // Silently skip — already processed
                 }
 
+                $refunds = $this->refunds->refundsFor(
+                    $sale,
+                    collect($request->products)->mapWithKeys(fn ($item) => [(int) $item['product_id'] => (int) $item['quantity']])->all(),
+                    $this->refunds->returnedQuantities($sale),
+                );
+
                 $saleReturn = SaleReturn::create([
                     'sale_id' => $sale->id,
                     'user_id' => $user ? $user->id : null,
                     'reason' => $request->reason,
                 ]);
+                // The money leaves the drawer of whoever registers the return, if they have one open.
+                $saleReturn->forceFill(['cash_session_id' => $user ? CashSession::getOpenForUser($user->id, $sale->branch_id)?->id : null])->save();
 
                 $saleSubtotal = $sale->saleProducts->sum('subtotal');
                 $discountFactor = ($saleSubtotal > 0 && $sale->discount_amount > 0)
@@ -101,6 +117,7 @@ class SaleReturnController extends Controller
                         'product_id' => $item['product_id'],
                         'quantity' => $item['quantity'],
                         'effective_price' => round($saleProduct->price * (1 - $discountFactor), 2),
+                        'refund_amount' => $refunds[(int) $item['product_id']] ?? '0.00',
                     ]);
 
                     // Lock row to prevent concurrent stock corruption (same pattern as SaleController)

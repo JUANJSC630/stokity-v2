@@ -1,5 +1,6 @@
+import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { CheckCircle2, Clock, CreditCard, XCircle, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, Clock, CreditCard, RotateCcw, XCircle, type LucideIcon } from 'lucide-react';
 
 export type SaleStatus = 'completed' | 'pending' | 'cancelled' | 'credit_pending';
 
@@ -12,7 +13,7 @@ interface StatusStyle {
     marker: string;
 }
 
-const STATUS_STYLES: Record<SaleStatus, StatusStyle> = {
+const STATUS_STYLES: Record<SaleStatus | 'returned' | 'partially_returned', StatusStyle> = {
     completed: {
         label: 'Completada',
         icon: CheckCircle2,
@@ -30,6 +31,19 @@ const STATUS_STYLES: Record<SaleStatus, StatusStyle> = {
         icon: XCircle,
         pill: 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
         marker: 'bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-400',
+    },
+    /** A sale returned in full: the server marks it «cancelled», but the money came in and went back. */
+    returned: {
+        label: 'Devuelta',
+        icon: RotateCcw,
+        pill: 'bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400',
+        marker: 'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-400',
+    },
+    partially_returned: {
+        label: 'Devolución parcial',
+        icon: RotateCcw,
+        pill: 'bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400',
+        marker: 'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-400',
     },
     credit_pending: {
         label: 'Crédito pendiente',
@@ -78,6 +92,36 @@ export function paymentMethodLabel(method: string): string {
 
 export function saleStatusStyle(status: string): StatusStyle {
     return STATUS_STYLES[status as SaleStatus] ?? { ...FALLBACK, label: status };
+}
+
+/** Money given back on a sale's returns, as a number (the server may send a decimal string). */
+export function returnedAmount(sale: { returned_total?: number | string | null }): number {
+    return Number(sale.returned_total ?? 0) || 0;
+}
+
+/** The status to show: a sale returned in full reads «Devuelta» instead of «Cancelada». */
+export function displayStatus(sale: { status: string; returned_total?: number | string | null }): string {
+    return sale.status === 'cancelled' && returnedAmount(sale) > 0 ? 'returned' : sale.status;
+}
+
+/**
+ * What a sale is worth after its returns, with what was sold and given back underneath, so the
+ * number never reads as the original total when part of it was returned.
+ */
+export function SaleAmount({ total, returned, className }: { total: number | string; returned: number; className?: string }) {
+    const sold = Number(total) || 0;
+    if (returned <= 0) {
+        return <span className={cn('tabular-nums', className)}>{formatCurrency(sold)}</span>;
+    }
+
+    return (
+        <span className="flex flex-col items-end leading-tight">
+            <span className={cn('tabular-nums', className)}>{formatCurrency(Math.max(0, sold - returned))}</span>
+            <span className="text-[11px] font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+                Vendido {formatCurrency(sold)} · <span className="text-red-600 dark:text-red-400">devuelto {formatCurrency(returned)}</span>
+            </span>
+        </span>
+    );
 }
 
 export function SaleStatusPill({ status, className }: { status: string; className?: string }) {
