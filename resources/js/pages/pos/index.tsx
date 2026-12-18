@@ -1154,9 +1154,7 @@ export default function PosIndex({
                                                     )
                                                 }
                                                 onRemove={() => removeFromCart(item.product.id)}
-                                                onAddUnits={(units) =>
-                                                    updateQty(item.product.id, Math.min(item.quantity + units, sellableStock(item.product)))
-                                                }
+                                                onSellBox={(units) => updateQty(item.product.id, Math.min(units, sellableStock(item.product)))}
                                             />
                                         ))}
                                     </ul>
