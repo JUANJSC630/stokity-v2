@@ -16,6 +16,8 @@ import { FormEventHandler, useCallback, useState } from 'react';
 interface SalesSummary {
     method: string;
     name: string;
+    /** cash, card, transfer or other; not sent on a blind close. */
+    group?: string;
     count: number;
     total?: number;
 }
@@ -29,6 +31,8 @@ interface Props {
     isBlind: boolean;
     totalSales: number | null;
     expectedCash: number | null;
+    /** Cash given back on returns registered while this drawer was open (null on a blind close). */
+    cashRefunds?: number | null;
     creditPaymentsTotal: number | null;
     creditPaymentsCount: number;
 }
@@ -50,6 +54,7 @@ export default function CashSessionClose({
     isBlind,
     totalSales,
     expectedCash,
+    cashRefunds,
     creditPaymentsTotal,
     creditPaymentsCount,
 }: Props) {
@@ -89,6 +94,14 @@ export default function CashSessionClose({
         form.transform((data) => ({ ...data, closing_amount_declared: useDenominations ? String(denomTotal) : data.closing_amount_declared }));
         form.post(route('cash-sessions.close', session.id));
     };
+    const cashSales = salesSummary.filter((row) => row.group === 'cash').reduce((sum, row) => sum + Number(row.total ?? 0), 0);
+    const expectedParts = [
+        { label: 'Base de apertura', amount: Number(session.opening_amount), sign: '' },
+        { label: 'Ventas en efectivo', amount: cashSales, sign: '+' },
+        { label: 'Ingresos manuales', amount: cashMovementsIn, sign: '+' },
+        { label: 'Egresos manuales', amount: cashMovementsOut, sign: '−' },
+        { label: 'Devoluciones en efectivo', amount: cashRefunds ?? 0, sign: '−' },
+    ].filter((part) => part.sign === '' || part.amount > 0);
     const showCredit = isBlind ? creditPaymentsCount > 0 : (creditPaymentsTotal ?? 0) > 0;
 
     return (
@@ -119,7 +132,18 @@ export default function CashSessionClose({
 
                             {!isBlind && (
                                 <div className="rounded-xl bg-blue-50 px-4 py-3 text-sm dark:bg-blue-950/30">
-                                    <div className="flex justify-between gap-3">
+                                    <dl className="flex flex-col gap-1 border-b border-blue-200/70 pb-2 text-xs text-blue-700 dark:border-blue-900 dark:text-blue-300">
+                                        {expectedParts.map((part) => (
+                                            <div key={part.label} className="flex justify-between gap-3">
+                                                <dt>{part.label}</dt>
+                                                <dd className="tabular-nums">
+                                                    {part.sign && `${part.sign} `}
+                                                    {formatCOP(part.amount)}
+                                                </dd>
+                                            </div>
+                                        ))}
+                                    </dl>
+                                    <div className="flex justify-between gap-3 pt-2">
                                         <span className="text-blue-700 dark:text-blue-300">Efectivo esperado en caja:</span>
                                         <span className="font-bold text-blue-800 tabular-nums dark:text-blue-200">
                                             {formatCOP(expectedCash ?? 0)}

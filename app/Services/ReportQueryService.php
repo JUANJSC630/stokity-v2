@@ -298,8 +298,8 @@ class ReportQueryService
                         ->on('sp.product_id', '=', 'sale_return_products.product_id');
                 })
                 ->select([
-                    DB::raw('SUM(sale_return_products.quantity * COALESCE(sale_return_products.effective_price, sp.price)) as total_amount'),
-                    DB::raw('AVG(sale_return_products.quantity * COALESCE(sale_return_products.effective_price, sp.price)) as average_return'),
+                    DB::raw('SUM(sale_return_products.refund_amount) as total_amount'),
+                    DB::raw('AVG(sale_return_products.refund_amount) as average_return'),
                 ])->first();
 
             return (object) [
@@ -720,7 +720,7 @@ class ReportQueryService
                     'products.code',
                     DB::raw('SUM(sale_return_products.quantity) as returned_quantity'),
                     DB::raw('COUNT(DISTINCT sale_returns.id) as return_count'),
-                    DB::raw('SUM(sale_return_products.quantity * COALESCE(sale_return_products.effective_price, sp.price)) as total_amount'),
+                    DB::raw('SUM(sale_return_products.refund_amount) as total_amount'),
                 ])
                 ->groupBy('products.id', 'products.name', 'products.code')
                 ->orderBy('returned_quantity', 'desc')
@@ -760,7 +760,7 @@ class ReportQueryService
                 ->select([
                     DB::raw('COALESCE(sale_returns.reason, "Sin motivo") as reason'),
                     DB::raw('COUNT(DISTINCT sale_returns.id) as return_count'),
-                    DB::raw('SUM(sale_return_products.quantity * COALESCE(sale_return_products.effective_price, sp.price)) as total_amount'),
+                    DB::raw('SUM(sale_return_products.refund_amount) as total_amount'),
                 ])
                 ->groupBy('reason')
                 ->orderBy('return_count', 'desc')
@@ -799,7 +799,7 @@ class ReportQueryService
                 ->select([
                     DB::raw('DATE(sale_returns.created_at) as date'),
                     DB::raw('COUNT(DISTINCT sale_returns.id) as return_count'),
-                    DB::raw('SUM(sale_return_products.quantity * COALESCE(sale_return_products.effective_price, sp.price)) as return_amount'),
+                    DB::raw('SUM(sale_return_products.refund_amount) as return_amount'),
                 ])
                 ->groupBy('date')
                 ->orderBy('date')
@@ -836,7 +836,7 @@ class ReportQueryService
                     'reason' => $ret->reason,
                     'created_at' => $ret->created_at->format('d/m/Y H:i'),
                     'user' => $ret->user === null ? null : $ret->user->name,
-                    'total' => $ret->products->sum(fn ($p) => $p->pivot->quantity * ($p->pivot->effective_price ?? $p->sale_price)),
+                    'total' => $ret->products->sum(fn ($p) => (float) $p->pivot->refund_amount),
                     'products' => $ret->products->map(fn ($p) => [
                         'name' => $p->name,
                         'quantity' => $p->pivot->quantity,

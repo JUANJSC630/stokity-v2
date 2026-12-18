@@ -32,6 +32,8 @@ const products = [
 const baseSale = {
     id: 5,
     code: 'V-1005',
+    net: 128500,
+    tax: 7315,
     total: 136300,
     discount_type: 'percentage',
     discount_value: 5,
@@ -145,15 +147,22 @@ describe('Sales show', () => {
                     id: 1,
                     reason: 'Talla incorrecta',
                     created_at: '2026-10-08T12:00:00Z',
-                    products: [{ id: 11, name: 'Collar de perlas Luna', pivot: { quantity: 1, effective_price: 45000 } }],
+                    products: [{ id: 11, name: 'Collar de perlas Luna', pivot: { quantity: 1, effective_price: 45000, refund_amount: '42750.00' } }],
                 },
             ],
         });
 
         const returns = screen.getByRole('heading', { name: 'Devoluciones' }).closest('section') as HTMLElement;
-        expect(within(returns).getByText('−$ 45.000')).toBeInTheDocument();
+        expect(within(returns).getByText('−$ 42.750')).toBeInTheDocument();
+        expect(within(returns).getByText('Se devolvieron $ 42.750')).toBeInTheDocument();
         expect(within(returns).getByText('Talla incorrecta')).toBeInTheDocument();
         expect(screen.getAllByText('Devuelto: 1 uds').length).toBeGreaterThan(0);
+
+        // The hero and the summary show what the sale is worth now, keeping what was charged.
+        expect(screen.getAllByText('Total neto').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('$ 93.550', { selector: '.sr-only' }).length).toBeGreaterThan(0);
+        expect(screen.getByText('Total cobrado')).toBeInTheDocument();
+        expect(screen.getByText('Devolución parcial')).toBeInTheDocument();
     });
 
     it('disables the return button when everything was already returned', () => {

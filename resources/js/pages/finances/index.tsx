@@ -55,7 +55,7 @@ interface Props {
 
 interface IncomeEntry {
     key: string;
-    kind: 'sale' | 'credit_payment';
+    kind: 'sale' | 'credit_payment' | 'refund';
     date: string;
     title: string;
     detail: string | null;
@@ -462,23 +462,30 @@ export default function FinancesIndex({
                                             <span
                                                 className={cn(
                                                     'rounded-full px-2 py-0.5 text-[11px] font-medium',
-                                                    entry.kind === 'credit_payment'
-                                                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200'
-                                                        : 'bg-muted text-muted-foreground',
+                                                    entry.kind === 'credit_payment' &&
+                                                        'bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200',
+                                                    entry.kind === 'refund' &&
+                                                        'bg-orange-100 text-orange-800 dark:bg-orange-950/50 dark:text-orange-200',
+                                                    entry.kind === 'sale' && 'bg-muted text-muted-foreground',
                                                 )}
                                             >
-                                                {entry.kind === 'credit_payment' ? 'Abono' : 'Venta'}
+                                                {entry.kind === 'credit_payment' ? 'Abono' : entry.kind === 'refund' ? 'Devolución' : 'Venta'}
                                             </span>
                                         </p>
                                         <p className="text-xs text-muted-foreground">
                                             {formatDateTime(entry.date)}
                                             {entry.detail ? ` · ${entry.detail}` : ''} ·{' '}
                                             {paymentMethodNames[entry.payment_method] ?? entry.payment_method}
-                                            {entry.user ? ` · ${entry.kind === 'credit_payment' ? 'Registró' : 'Vendió'} ${entry.user}` : ''}
+                                            {entry.user ? ` · ${entry.kind === 'sale' ? 'Vendió' : 'Registró'} ${entry.user}` : ''}
                                         </p>
                                     </div>
-                                    <span className="font-semibold text-green-700 tabular-nums dark:text-green-400">
-                                        +{formatPesos(entry.amount)}
+                                    <span
+                                        className={cn(
+                                            'font-semibold tabular-nums',
+                                            entry.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400',
+                                        )}
+                                    >
+                                        {entry.amount < 0 ? `−${formatPesos(Math.abs(entry.amount))}` : `+${formatPesos(entry.amount)}`}
                                     </span>
                                 </li>
                             ))}

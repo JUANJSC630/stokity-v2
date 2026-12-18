@@ -293,6 +293,8 @@ export interface Sale {
     discount_amount: number;
     net: number;
     total: number;
+    /** Money given back on its returns (sales list); the sale is worth total − returned_total. */
+    returned_total?: number | string;
     amount_paid: number;
     change_amount: number;
     payment_method: string;
@@ -362,6 +364,8 @@ export interface SaleReturnProduct {
     pivot: {
         quantity: number;
         effective_price: number | null;
+        /** Money given back for this line (taxes and the sale discount included). */
+        refund_amount?: number | string | null;
     };
     price: number;
 }

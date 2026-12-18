@@ -473,6 +473,18 @@ describe('Close cash session', () => {
         expect(text(document.body)).toContain('Efectivo esperado en caja:$ 363.000');
     });
 
+    it('breaks the expected cash down, with the cash given back on returns as its own line', () => {
+        renderClose({ salesSummary: [{ ...summary[0], group: 'cash' }], cashRefunds: 15000, expectedCash: 348000 });
+
+        const page = text(document.body);
+        expect(page).toContain('Base de apertura$ 100.000');
+        expect(page).toContain('Ventas en efectivo+ $ 250.000');
+        expect(page).toContain('Ingresos manuales+ $ 20.000');
+        expect(page).toContain('Egresos manuales− $ 7.000');
+        expect(page).toContain('Devoluciones en efectivo− $ 15.000');
+        expect(page).toContain('Efectivo esperado en caja:$ 348.000');
+    });
+
     it('lists the manual movements with their notes and the totals in and out', () => {
         renderClose();
 
