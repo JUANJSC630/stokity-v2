@@ -2,7 +2,7 @@ import { BAND, daysLabel, sellableStock } from '@/components/batches/expiry-meta
 import { ControlPills } from '@/components/products/control-flags';
 import { formatCurrency } from '@/lib/format';
 import type { Product } from '@/types/product';
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { Minus, Package, Plus, Trash2 } from 'lucide-react';
 
 export interface CartLineItem {
     product: Product;
@@ -17,18 +17,18 @@ interface CartLineProps {
     /** The raw number typed in the quantity box. */
     onTypeQuantity: (value: number) => void;
     onRemove: () => void;
-    /** Optional "presentations" module: add a whole box. */
-    onAddUnits?: (units: number) => void;
+    /** Optional "presentations" module: the line becomes exactly one box ("better give me the box"). */
+    onSellBox?: (units: number) => void;
 }
 
 const STEP =
     'flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted active:bg-muted disabled:opacity-40 md:size-9';
 
 /** One line of the cart: name and unit price, quantity controls, subtotal and a remove button (no swipe: a stray swipe must not drop a sale item). */
-export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemove, onAddUnits }: CartLineProps) {
+export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemove, onSellBox }: CartLineProps) {
     const { product } = item;
     const isService = product.type === 'servicio';
-    const presentations = !isService && onAddUnits ? (product.presentations ?? []) : [];
+    const presentations = !isService && onSellBox ? (product.presentations ?? []) : [];
 
     return (
         <li className="flex flex-col gap-2 px-3 py-3">
@@ -89,13 +89,14 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                         <button
                             key={presentation.id}
                             type="button"
-                            onClick={() => onAddUnits?.(presentation.units)}
-                            disabled={item.quantity + presentation.units > sellableStock(product)}
-                            aria-label={`Agregar ${presentation.name} (${presentation.units} unidades) de ${product.name}`}
+                            onClick={() => onSellBox?.(presentation.units)}
+                            disabled={item.quantity === presentation.units || presentation.units > sellableStock(product)}
+                            aria-label={`Vender ${presentation.name} (${presentation.units} unidades) de ${product.name} por ${formatCurrency(presentation.units * product.sale_price)}`}
                             className="flex h-11 items-center gap-1 rounded-lg border border-border/60 bg-card px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40 md:h-8"
                         >
-                            <Plus className="size-3.5" aria-hidden="true" />
+                            <Package className="size-3.5" aria-hidden="true" />
                             {presentation.name}
+                            <span className="text-muted-foreground tabular-nums">· {formatCurrency(presentation.units * product.sale_price)}</span>
                         </button>
                     ))}
                 </div>

@@ -89,35 +89,46 @@ describe('CartLine presentations', () => {
         { id: 2, name: 'Caja x10', units: 10, barcode: null },
     ];
 
-    function boxLine(overrides: Record<string, unknown>, withHandler = true) {
-        const onAddUnits = vi.fn();
+    function boxLine(overrides: Record<string, unknown>, withHandler = true, quantity = 1) {
+        const onSellBox = vi.fn();
         render(
             <ul>
                 <CartLine
-                    item={{ product: product({ presentations: boxes, ...overrides }) as never, quantity: 1, subtotal: 45000 }}
+                    item={{ product: product({ presentations: boxes, ...overrides }) as never, quantity, subtotal: 45000 * quantity }}
                     onDecrease={vi.fn()}
                     onIncrease={vi.fn()}
                     onTypeQuantity={vi.fn()}
                     onRemove={vi.fn()}
-                    onAddUnits={withHandler ? onAddUnits : undefined}
+                    onSellBox={withHandler ? onSellBox : undefined}
                 />
             </ul>,
         );
-        return onAddUnits;
+        return onSellBox;
     }
 
-    it('adds a whole box and disables the boxes that do not fit the stock', () => {
-        const onAddUnits = boxLine({ stock: 5 });
+    it('turns the line into exactly one box and shows what the box costs', () => {
+        const onSellBox = boxLine({ stock: 5 });
+        const box = screen.getByRole('button', { name: /^Vender Caja x3 \(3 unidades\) de Collar Luna/ });
 
-        fireEvent.click(screen.getByRole('button', { name: 'Agregar Caja x3 (3 unidades) de Collar Luna' }));
+        expect(box).toHaveTextContent('Caja x3');
+        expect(box).toHaveTextContent('$ 135.000');
+        fireEvent.click(box);
 
-        expect(onAddUnits).toHaveBeenCalledWith(3);
-        expect(screen.getByRole('button', { name: 'Agregar Caja x10 (10 unidades) de Collar Luna' })).toBeDisabled();
+        expect(onSellBox).toHaveBeenCalledWith(3);
+        expect(screen.getByRole('button', { name: /^Vender Caja x10/ })).toBeDisabled();
+    });
+
+    it('disables the box the line already holds, but keeps a smaller box available', () => {
+        const onSellBox = boxLine({ stock: 20 }, true, 10);
+
+        expect(screen.getByRole('button', { name: /^Vender Caja x10/ })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: /^Vender Caja x3/ }));
+        expect(onSellBox).toHaveBeenCalledWith(3);
     });
 
     it('shows no box buttons for a service or without the handler', () => {
         boxLine({ type: 'servicio' });
-        expect(screen.queryByRole('button', { name: /Agregar Caja/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Vender Caja/ })).not.toBeInTheDocument();
     });
 });
 
