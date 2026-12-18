@@ -161,7 +161,7 @@ class DashboardController extends Controller
             ->whereNull('deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-            ->selectRaw("COALESCE(payment_method, '') as payment_method, SUM(status = 'completed') as count, COALESCE(SUM(total), 0) as total")
+            ->selectRaw("COALESCE(payment_method, '') as payment_method, COUNT(CASE WHEN status = 'completed' THEN 1 END) as count, COALESCE(SUM(total), 0) as total")
             ->groupBy('payment_method')
             ->get()
             ->keyBy(fn ($row) => (string) $row->payment_method)
@@ -299,7 +299,7 @@ class DashboardController extends Controller
             ->whereNull('deleted_at')
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-            ->selectRaw("COALESCE(SUM(status = 'completed'), 0) as count, COALESCE(SUM(total), 0) as revenue")
+            ->selectRaw("COUNT(CASE WHEN status = 'completed' THEN 1 END) as count, COALESCE(SUM(total), 0) as revenue")
             ->first();
 
         $count = (int) ($result->count ?? 0);
@@ -436,7 +436,7 @@ class DashboardController extends Controller
                 'branches.id',
                 'branches.name',
                 'branches.business_name',
-                DB::raw("SUM(sales.status = 'completed') as total_sales"),
+                DB::raw("COUNT(CASE WHEN sales.status = 'completed' THEN 1 END) as total_sales"),
                 DB::raw('SUM(sales.total) as total_amount'),
                 DB::raw('AVG(sales.total) as average_sale')
             )
@@ -572,7 +572,7 @@ class DashboardController extends Controller
             ->when($this->currentTenantId(), fn ($q, $tid) => $q->where('sales.tenant_id', $tid))
             ->select(
                 DB::raw('DATE(date) as date'),
-                DB::raw("SUM(status = 'completed') as total_sales"),
+                DB::raw("COUNT(CASE WHEN status = 'completed' THEN 1 END) as total_sales"),
                 DB::raw('SUM(total) as total_amount')
             )
             ->groupBy(DB::raw('DATE(date)'))
