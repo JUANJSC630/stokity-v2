@@ -26,7 +26,9 @@ export function MonthPace({ revenue, sales, averageSale, previous, financesHref 
         previous && previous.revenue_same_period > 0
             ? Math.round(((revenue - previous.revenue_same_period) / previous.revenue_same_period) * 100)
             : null;
-    const reached = hasPrevious ? Math.min(100, (revenue / previous.revenue) * 100) : 0;
+    const reachedRaw = hasPrevious ? (revenue / previous.revenue) * 100 : 0;
+    const reached = Math.min(100, reachedRaw);
+    const surpassed = hasPrevious && revenue > previous.revenue;
     const marker = hasPrevious ? Math.min(100, (previous.revenue_same_period / previous.revenue) * 100) : 0;
 
     return (
@@ -38,8 +40,8 @@ export function MonthPace({ revenue, sales, averageSale, previous, financesHref 
                         <RollingNumber value={revenue} format={formatCurrency} intro />
                     </p>
                     <p className="mt-2 text-xs text-muted-foreground">
-                        {formatCount(sales)} {sales === 1 ? 'transacción' : 'transacciones'} · ticket promedio {formatCurrency(averageSale)} · bruto
-                        antes de devoluciones
+                        {formatCount(sales)} {sales === 1 ? 'venta' : 'ventas'} · ticket promedio {formatCurrency(averageSale)} · con abonos y menos
+                        devoluciones
                     </p>
                 </div>
                 {growth !== null && (
@@ -54,15 +56,28 @@ export function MonthPace({ revenue, sales, averageSale, previous, financesHref 
                 <div className="mt-4">
                     <div
                         role="img"
-                        aria-label={`Llevas el ${Math.round(reached)} % de lo que vendiste todo el mes pasado`}
+                        aria-label={
+                            surpassed
+                                ? 'Ya superaste lo que vendiste todo el mes pasado'
+                                : `Llevas el ${Math.round(reached)} % de lo que vendiste todo el mes pasado`
+                        }
                         className="relative h-2 overflow-hidden rounded-full bg-muted"
                     >
                         <span className="absolute inset-y-0 left-0 rounded-full bg-[var(--brand-primary)]" style={{ width: `${reached}%` }} />
                         <span aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-foreground/60" style={{ left: `calc(${marker}% - 1px)` }} />
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
-                        {Math.round(reached)} % de los {formatCurrency(previous.revenue)} que vendiste todo el mes pasado
-                        <span className="text-muted-foreground/70"> · la marca es dónde ibas a esta altura</span>
+                        {surpassed ? (
+                            <>
+                                Ya superaste los {formatCurrency(previous.revenue)} de todo el mes pasado: llevas{' '}
+                                {formatCurrency(revenue - previous.revenue)} más
+                            </>
+                        ) : (
+                            <>
+                                {Math.round(reached)} % de los {formatCurrency(previous.revenue)} que vendiste todo el mes pasado
+                                <span className="text-muted-foreground/70"> · la marca es dónde ibas a esta altura</span>
+                            </>
+                        )}
                     </p>
                 </div>
             ) : (

@@ -10,6 +10,8 @@ interface RecentSale {
     id: number;
     code: string;
     total: number;
+    /** Money given back on its returns; the sale is worth total − returned_total. */
+    returned_total?: number | string;
     date: string;
     status: string;
     client?: { name: string };
@@ -39,9 +41,9 @@ const STATUS_MAP: Record<string, { label: string; className: string }> = {
 
 export function RecentSales({ sales }: RecentSalesProps) {
     return (
-        <Card>
-            <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">Ventas Recientes</CardTitle>
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-none">
+            <CardHeader className="px-4 pt-4 pb-2 md:px-5">
+                <CardTitle className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Ventas Recientes</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
                 {sales.length === 0 ? (
@@ -75,7 +77,14 @@ export function RecentSales({ sales }: RecentSalesProps) {
 
                                         {/* Amount + status */}
                                         <div className="flex flex-shrink-0 flex-col items-end gap-1">
-                                            <span className="text-sm font-semibold tabular-nums">{formatCurrency(sale.total)}</span>
+                                            <span className="text-sm font-semibold tabular-nums">
+                                                {formatCurrency(Number(sale.total) - (Number(sale.returned_total) || 0))}
+                                            </span>
+                                            {Number(sale.returned_total) > 0 && (
+                                                <span className="text-[11px] text-red-600 tabular-nums dark:text-red-400">
+                                                    −{formatCurrency(Number(sale.returned_total))} devuelto
+                                                </span>
+                                            )}
                                             <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${status.className}`}>
                                                 {status.label}
                                             </span>

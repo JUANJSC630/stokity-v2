@@ -85,7 +85,7 @@ describe('Dashboard', () => {
 
         const month = screen.getByRole('region', { name: 'Este mes' });
         expect(within(month).getByText('$ 18.452.000')).toBeInTheDocument();
-        expect(month).toHaveTextContent('312 transacciones');
+        expect(month).toHaveTextContent('312 ventas');
         expect(month).toHaveTextContent('+23%');
         expect(within(month).getByRole('link', { name: 'Ver en Finanzas' })).toHaveAttribute('href', '/finances.summary');
     });

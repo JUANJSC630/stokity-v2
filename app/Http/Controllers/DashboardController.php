@@ -490,9 +490,11 @@ class DashboardController extends Controller
     private function getRecentSales($branchId = null, $limit = 5)
     {
         $query = Sale::with(['branch', 'client', 'seller'])
+            ->addSelect(['returned_total' => SaleRefunds::returnedTotalSubquery()])
             ->whereIn('status', ['completed', 'credit_pending'])
             ->whereNull('wholesale_sale_id')
-            ->orderBy('created_at', 'desc')
+            ->orderBy('date', 'desc')
+            ->orderBy('id', 'desc')
             ->limit($limit);
 
         if ($branchId) {

@@ -28,6 +28,22 @@ describe('ExpiryAlert', () => {
         expect(screen.queryByText(/no alcanzan a venderse/)).not.toBeInTheDocument();
     });
 
+    it('counts only the red and yellow lots that will not sell in time, not the green ones far away', () => {
+        render(
+            <ExpiryAlert
+                expiry={expiry({
+                    red: { ...band(2, 5000), will_not_sell: 1 },
+                    yellow: { ...band(3), will_not_sell: 2 },
+                    green: { ...band(40), will_not_sell: 30 },
+                    will_not_sell: 33,
+                })}
+            />,
+        );
+
+        expect(screen.getByText(/lotes en rojo o amarillo no alcanzan a venderse a este ritmo/).textContent).toContain('3');
+        expect(screen.queryByText(/33/)).not.toBeInTheDocument();
+    });
+
     it('renders nothing while the module is off or without lots', () => {
         const { container: off } = render(<ExpiryAlert expiry={null} />);
         const { container: empty } = render(<ExpiryAlert expiry={expiry({ expired: band(0), red: band(0), green: band(0) })} />);

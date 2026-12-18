@@ -47,6 +47,14 @@ describe('RecentSales', () => {
         expect(link).toHaveTextContent('Completada');
     });
 
+    it('shows what a sale with returns is worth now and what was given back', () => {
+        render(<RecentSales sales={[{ ...sale, returned_total: '9000.00' }]} />);
+
+        const link = screen.getByRole('link');
+        expect(link).toHaveTextContent('$ 80.000');
+        expect(link).toHaveTextContent('−$ 9.000 devuelto');
+    });
+
     it('falls back to the generic customer and keeps unknown statuses readable', () => {
         render(<RecentSales sales={[{ ...sale, client: undefined, status: 'archivada' }]} />);
 

@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { LowStockProducts } from '../low-stock-products';
+import { PendingSalesAlert } from '../pending-sales-alert';
 import { SalesByBranch } from '../sales-by-branch';
 import { TopProducts } from '../top-products';
 
@@ -62,6 +63,31 @@ describe('LowStockProducts', () => {
 
         expect(screen.getByRole('link', { name: 'Ver producto Collar de perlas Luna' })).toHaveAttribute('href', '/products.show/1');
         expect(screen.getByRole('button', { name: 'Exportar lista de stock bajo como CSV' })).toBeInTheDocument();
+    });
+});
+
+// Both alerts live in the narrow side column of Inicio: their lists must size their columns to the
+// card (one shrinkable column, more only when the card itself is wide), or a long product name
+// widens the column and the card clips the buttons on the right.
+describe('side column alerts fit their column', () => {
+    const listGrid = (container: HTMLElement) => container.querySelector('.grid') as HTMLElement;
+
+    it('lays the low stock list out by the width of its card', () => {
+        const { container } = render(<LowStockProducts products={lowStock} />);
+
+        expect(listGrid(container).className).toMatch(/\bgrid-cols-1\b/);
+        expect(listGrid(container).closest('.\\@container')).not.toBeNull();
+    });
+
+    it('lays the pending sales list out by the width of its card, not of the screen', () => {
+        const { container } = render(
+            <PendingSalesAlert sales={[{ id: 1, code: 'V-1', total: 1000, products: [{ product_id: 1, name: 'Collar', quantity: 1 }] }]} total={1} />,
+        );
+
+        const grid = listGrid(container);
+        expect(grid.className).toMatch(/\bgrid-cols-1\b/);
+        expect(grid.className).not.toMatch(/(^|\s)(sm|lg|xl):grid-cols/);
+        expect(grid.closest('.\\@container')).not.toBeNull();
     });
 });
 
