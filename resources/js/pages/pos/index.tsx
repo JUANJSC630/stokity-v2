@@ -176,6 +176,7 @@ export default function PosIndex({
     const [selectedCategory, setSelectedCategory] = useState<string>('');
     const [selectedType, setSelectedType] = useState<'servicio' | ''>('');
     const [results, setResults] = useState<Product[]>([]);
+    const [activeIndex, setActiveIndex] = useState(0);
     const [searching, setSearching] = useState(false);
     const searchRef = useRef<HTMLInputElement>(null);
     const searchTimeout = useRef<NodeJS.Timeout | null>(null);
@@ -614,10 +615,15 @@ export default function PosIndex({
                 setResults([]);
                 return;
             }
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && document.activeElement === searchRef.current && results.length > 0) {
+                e.preventDefault();
+                setActiveIndex((current) => (e.key === 'ArrowDown' ? Math.min(current + 1, results.length - 1) : Math.max(current - 1, 0)));
+                return;
+            }
             if (e.key === 'Enter' && document.activeElement === searchRef.current) {
                 e.preventDefault();
                 if (resultsQueryRef.current === query) {
-                    if (results.length > 0) addToCart(results[0]);
+                    if (results.length > 0) addToCart(results[activeIndex] ?? results[0]);
                 } else if (query.trim() !== '') {
                     // A scanner sends Enter right after the code, before the search answers: add it when it does.
                     pendingEnterRef.current = query;
@@ -635,7 +641,12 @@ export default function PosIndex({
         }
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [query, results, addToCart, cart, paymentMethod, amountPaid, total, handleSubmit]);
+    }, [query, results, activeIndex, addToCart, cart, paymentMethod, amountPaid, total, handleSubmit]);
+
+    // A new list of results starts on its first product.
+    useEffect(() => {
+        setActiveIndex(0);
+    }, [results]);
 
     // Completes an Enter that arrived before its search results.
     useEffect(() => {
@@ -1024,16 +1035,21 @@ export default function PosIndex({
                             onSelectAll={() => {
                                 setSelectedCategory('');
                                 setSelectedType('');
+                                searchRef.current?.focus();
                             }}
                             onSelectServices={() => {
                                 setSelectedType('servicio');
                                 setSelectedCategory('');
+                                searchRef.current?.focus();
                             }}
                             onSelectCategory={(id) => {
                                 setSelectedCategory(id);
                                 setSelectedType('');
+                                searchRef.current?.focus();
                             }}
                             results={results}
+                            activeIndex={activeIndex}
+                            onActiveIndexChange={setActiveIndex}
                             onAdd={addToCart}
                             cartIsEmpty={cart.length === 0}
                             showShortcuts={showShortcuts}

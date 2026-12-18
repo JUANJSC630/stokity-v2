@@ -5,7 +5,7 @@ import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/types/product';
 import { ImageOff, Keyboard, Plus, Search, ShoppingCart, X } from 'lucide-react';
-import type { RefObject } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 interface Category {
     id: number;
@@ -24,6 +24,9 @@ interface ProductSearchPanelProps {
     onSelectServices: () => void;
     onSelectCategory: (id: string) => void;
     results: Product[];
+    /** The result Enter adds, moved with the up and down arrows. */
+    activeIndex: number;
+    onActiveIndexChange: (index: number) => void;
     onAdd: (product: Product) => void;
     /** Nothing in the cart yet: the empty state invites to search. */
     cartIsEmpty: boolean;
@@ -37,7 +40,8 @@ const CHIP_OFF = 'border-border/60 bg-card text-muted-foreground hover:bg-muted'
 
 const SHORTCUTS: [string, string][] = [
     ['Buscar producto', '/'],
-    ['Agregar primer resultado', 'Enter'],
+    ['Moverse entre productos', '↑ ↓'],
+    ['Agregar producto resaltado', 'Enter'],
     ['Limpiar búsqueda', 'Esc'],
     ['Cobrar venta', 'F9'],
     ['Ver/ocultar atajos', '?'],
@@ -58,6 +62,8 @@ export function ProductSearchPanel({
     onSelectServices,
     onSelectCategory,
     results,
+    activeIndex,
+    onActiveIndexChange,
     onAdd,
     cartIsEmpty,
     showShortcuts,
@@ -66,6 +72,12 @@ export function ProductSearchPanel({
     const onBrand = useOnBrandColor();
     const hasFilter = selectedType !== '' || selectedCategory !== '';
     const trimmed = query.trim();
+    const listRef = useRef<HTMLDivElement>(null);
+
+    // Keeps the highlighted product in view while moving with the arrows.
+    useEffect(() => {
+        listRef.current?.querySelector<HTMLElement>(`[data-result-index="${activeIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+    }, [activeIndex, results]);
 
     return (
         <>
@@ -137,6 +149,9 @@ export function ProductSearchPanel({
                         <kbd className="rounded border px-1">/</kbd> buscar
                     </span>
                     <span>
+                        <kbd className="rounded border px-1">↑ ↓</kbd> elegir
+                    </span>
+                    <span>
                         <kbd className="rounded border px-1">Enter</kbd> agregar
                     </span>
                     <span>
@@ -190,7 +205,7 @@ export function ProductSearchPanel({
                         <p className="text-sm">Escribe para buscar productos</p>
                     </div>
                 )}
-                <div className="divide-y divide-border/50">
+                <div ref={listRef} className="divide-y divide-border/50">
                     {results.map((product, index) => {
                         const isService = product.type === 'servicio';
                         const outOfStock = !isService && product.stock <= 0;
@@ -199,11 +214,14 @@ export function ProductSearchPanel({
                                 key={product.id}
                                 type="button"
                                 onClick={() => onAdd(product)}
+                                onMouseMove={() => index !== activeIndex && onActiveIndexChange(index)}
+                                data-result-index={index}
+                                aria-current={index === activeIndex ? 'true' : undefined}
                                 disabled={outOfStock}
                                 aria-label={`Agregar ${product.name} al carrito, ${formatPrice(product.sale_price)}`}
                                 className={cn(
                                     'flex min-h-[4.5rem] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 active:bg-muted disabled:opacity-50',
-                                    index === 0 && 'bg-[var(--brand-primary-soft)]/60',
+                                    index === activeIndex && 'bg-[var(--brand-primary-soft)]/60',
                                 )}
                             >
                                 {product.image_url ? (
