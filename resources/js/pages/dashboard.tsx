@@ -207,7 +207,7 @@ export default function Dashboard({
                     <CashStatus cashSession={cashSession} openHref={can('pos.access') ? route('pos.index') : undefined} />
                 </StaggerItem>
 
-                <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_23rem]">
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_23rem]">
                     <StaggerItem index={1} className="order-1 lg:col-start-1">
                         <RevenueHero
                             revenueToday={metrics.total_revenue_today}

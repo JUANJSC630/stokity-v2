@@ -32,13 +32,13 @@ export function PendingSalesAlert({ sales, total }: PendingSalesAlertProps) {
     const hidden = total - sales.length;
 
     return (
-        <div className="relative overflow-hidden rounded-xl border border-blue-200 bg-blue-50 dark:border-blue-900/50 dark:bg-blue-950/20">
+        <div className="@container relative overflow-hidden rounded-xl border border-blue-200 bg-blue-50 dark:border-blue-900/50 dark:bg-blue-950/20">
             <button
                 type="button"
                 onClick={() => setExpanded(!expanded)}
                 className="flex w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-blue-100/60 dark:hover:bg-blue-900/20"
             >
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                     <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-blue-200 dark:bg-blue-900/60">
                         <Clock className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
                     </div>
@@ -65,7 +65,7 @@ export function PendingSalesAlert({ sales, total }: PendingSalesAlertProps) {
                         Estas ventas están registradas pero <strong>no se han cobrado ni descontado del inventario</strong>. Si ya entregaste
                         productos físicamente, completa la venta para que el stock se actualice correctamente.
                     </p>
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-2 @lg:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4">
                         {sales.map((sale) => (
                             <div
                                 key={sale.id}

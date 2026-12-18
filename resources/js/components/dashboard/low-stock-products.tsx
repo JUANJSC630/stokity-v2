@@ -125,7 +125,7 @@ export function LowStockProducts({ products }: LowStockProductsProps) {
             {/* Product list */}
             {expanded && (
                 <div className="border-t border-amber-200 px-4 py-3 dark:border-amber-900/40">
-                    <div className="grid gap-2 @lg:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-2 @lg:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4">
                         {products.map((product) => (
                             <div
                                 key={product.id}
