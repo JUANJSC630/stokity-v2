@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { LowStockProducts } from '../low-stock-products';
@@ -56,6 +56,29 @@ describe('LowStockProducts', () => {
         expect(meters[0]).toHaveAttribute('aria-valuetext', '2 de 5 unidades mínimas');
         expect(meters[1]).toHaveAttribute('aria-valuetext', 'Sin stock');
         expect(screen.getByText('2 de 5')).toBeInTheDocument();
+    });
+
+    it('shows the first five products and the rest on demand, so the side column stays short', () => {
+        const many = Array.from({ length: 7 }, (_, index) => ({
+            id: index + 1,
+            name: `Producto ${index + 1}`,
+            code: `P-${index + 1}`,
+            stock: 1,
+            min_stock: 5,
+        }));
+        render(<LowStockProducts products={many} />);
+
+        expect(screen.getAllByRole('meter')).toHaveLength(5);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver los 7 productos' }));
+        expect(screen.getAllByRole('meter')).toHaveLength(7);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver menos' }));
+        expect(screen.getAllByRole('meter')).toHaveLength(5);
+    });
+
+    it('offers no "see all" button with five products or fewer', () => {
+        render(<LowStockProducts products={lowStock} />);
+
+        expect(screen.queryByRole('button', { name: /^Ver los/ })).not.toBeInTheDocument();
     });
 
     it('links every product with an accessible name', () => {

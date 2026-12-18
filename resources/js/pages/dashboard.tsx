@@ -240,6 +240,9 @@ export default function Dashboard({
                         <StaggerItem index={5} className="order-5">
                             <TopProducts products={topProducts} />
                         </StaggerItem>
+                        <StaggerItem index={4} className="order-4">
+                            <RecentSales sales={recentSales} />
+                        </StaggerItem>
                     </div>
 
                     <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
@@ -250,9 +253,6 @@ export default function Dashboard({
                                 <OverdueCreditsAlert overdue={overdueCredits} href={route('credits.index', { tab: 'overdue' })} />
                                 <ExpiryAlert expiry={expiry} />
                             </AttentionPanel>
-                        </StaggerItem>
-                        <StaggerItem index={4} className="order-4">
-                            <RecentSales sales={recentSales} />
                         </StaggerItem>
                     </div>
                 </div>
