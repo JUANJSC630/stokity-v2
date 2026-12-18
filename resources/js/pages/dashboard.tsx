@@ -207,22 +207,42 @@ export default function Dashboard({
                     <CashStatus cashSession={cashSession} openHref={can('pos.access') ? route('pos.index') : undefined} />
                 </StaggerItem>
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_23rem]">
-                    <StaggerItem index={1} className="order-1 lg:col-start-1">
-                        <RevenueHero
-                            revenueToday={metrics.total_revenue_today}
-                            revenueGrowth={growth.revenue_growth}
-                            creditPaymentsToday={metrics.credit_payments_today ?? 0}
-                            salesToday={metrics.total_sales_today}
-                            averageSale={metrics.average_sale_today}
-                            dailySales={dailySales ?? []}
-                            paymentBreakdown={paymentBreakdown}
-                            onRefresh={refresh}
-                        />
-                    </StaggerItem>
+                {/*
+                  On a phone every card is an item of one column, ordered with order-N so the alerts come right after
+                  the revenue. From lg up each column stacks on its own: a long alert list in the right column must not
+                  stretch the rows of the left one and open gaps between its cards.
+                */}
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start">
+                    <div className="contents lg:col-start-1 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+                        <StaggerItem index={1} className="order-1">
+                            <RevenueHero
+                                revenueToday={metrics.total_revenue_today}
+                                revenueGrowth={growth.revenue_growth}
+                                creditPaymentsToday={metrics.credit_payments_today ?? 0}
+                                salesToday={metrics.total_sales_today}
+                                averageSale={metrics.average_sale_today}
+                                dailySales={dailySales ?? []}
+                                paymentBreakdown={paymentBreakdown}
+                                onRefresh={refresh}
+                            />
+                        </StaggerItem>
 
-                    {/* On a phone these are ordinary items of the grid (so they interleave with the others); from lg up they stack in one right column. */}
-                    <div className="contents lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:flex lg:flex-col lg:gap-5">
+                        <StaggerItem index={3} className="order-3">
+                            <MonthPace
+                                revenue={metrics.total_revenue_month}
+                                sales={metrics.total_sales_month}
+                                averageSale={metrics.average_sale_month}
+                                previous={previousMonth}
+                                financesHref={can('finances.view') ? route('finances.summary') : undefined}
+                            />
+                        </StaggerItem>
+
+                        <StaggerItem index={5} className="order-5">
+                            <TopProducts products={topProducts} />
+                        </StaggerItem>
+                    </div>
+
+                    <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
                         <StaggerItem index={2} className="order-2">
                             <AttentionPanel count={attentionCount}>
                                 <LowStockProducts products={lowStockProducts} />
@@ -235,20 +255,6 @@ export default function Dashboard({
                             <RecentSales sales={recentSales} />
                         </StaggerItem>
                     </div>
-
-                    <StaggerItem index={3} className="order-3 lg:col-start-1">
-                        <MonthPace
-                            revenue={metrics.total_revenue_month}
-                            sales={metrics.total_sales_month}
-                            averageSale={metrics.average_sale_month}
-                            previous={previousMonth}
-                            financesHref={can('finances.view') ? route('finances.summary') : undefined}
-                        />
-                    </StaggerItem>
-
-                    <StaggerItem index={5} className="order-5 lg:col-start-1">
-                        <TopProducts products={topProducts} />
-                    </StaggerItem>
                 </div>
 
                 {canViewBranchSales && salesByBranch.length > 0 && (

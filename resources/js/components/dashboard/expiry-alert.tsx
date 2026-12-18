@@ -26,6 +26,8 @@ export function ExpiryAlert({ expiry }: { expiry?: DashboardExpiry | null }) {
 
     const { summary, next_return } = expiry;
     const total = BANDS.reduce((sum, band) => sum + summary[band].lots, 0);
+    // Only the lots due soon: a green lot two years away is not something to attend today.
+    const urgentUnsold = summary.red.will_not_sell + summary.yellow.will_not_sell;
     if (total === 0) return null;
 
     return (
@@ -61,9 +63,10 @@ export function ExpiryAlert({ expiry }: { expiry?: DashboardExpiry | null }) {
                         <b className="tabular-nums">{summary.returns_due}</b> devoluciones por gestionar
                     </span>
                 )}
-                {summary.will_not_sell > 0 && (
-                    <span>
-                        <b className="tabular-nums">{summary.will_not_sell}</b> no alcanzan a venderse
+                {urgentUnsold > 0 && (
+                    <span className="col-span-2">
+                        <b className="tabular-nums">{urgentUnsold}</b>{' '}
+                        {urgentUnsold === 1 ? 'lote en rojo o amarillo no alcanza' : 'lotes en rojo o amarillo no alcanzan'} a venderse a este ritmo
                     </span>
                 )}
             </span>

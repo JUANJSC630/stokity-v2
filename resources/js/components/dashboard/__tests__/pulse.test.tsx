@@ -121,13 +121,16 @@ describe('MonthPace', () => {
         expect(month).toHaveTextContent('+50%');
         expect(screen.getByRole('img', { name: 'Llevas el 45 % de lo que vendiste todo el mes pasado' })).toBeInTheDocument();
         expect(text(month)).toContain('$ 20.000.000 que vendiste todo el mes pasado');
-        expect(text(month)).toContain('90 transacciones · ticket promedio $ 100.000');
+        expect(text(month)).toContain('90 ventas · ticket promedio $ 100.000 · con abonos y menos devoluciones');
     });
 
-    it('never fills the bar past the whole of last month', () => {
+    it('says the month already beat the whole of last month instead of showing a capped 100 %', () => {
         render(<MonthPace revenue={30000000} sales={1} averageSale={1} previous={{ revenue: 20000000, revenue_same_period: 10000000 }} />);
 
-        expect(screen.getByRole('img', { name: 'Llevas el 100 % de lo que vendiste todo el mes pasado' })).toBeInTheDocument();
+        const month = screen.getByRole('region', { name: 'Este mes' });
+        expect(screen.getByRole('img', { name: 'Ya superaste lo que vendiste todo el mes pasado' })).toBeInTheDocument();
+        expect(text(month)).toContain('Ya superaste los $ 20.000.000 de todo el mes pasado: llevas $ 10.000.000 más');
+        expect(text(month)).not.toContain('100 %');
     });
 
     it('says there is nothing to compare when last month had no sales', () => {
@@ -140,7 +143,7 @@ describe('MonthPace', () => {
 
     it('works without the comparison data and offers finances only when given a link', () => {
         const { unmount } = render(<MonthPace revenue={500000} sales={1} averageSale={500000} />);
-        expect(screen.getByText('1 transacción · ticket promedio $ 500.000 · bruto antes de devoluciones', { exact: false })).toBeInTheDocument();
+        expect(screen.getByText('1 venta · ticket promedio $ 500.000 · con abonos y menos devoluciones', { exact: false })).toBeInTheDocument();
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
         unmount();
 

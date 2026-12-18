@@ -29,9 +29,9 @@ export function TopProducts({ products }: TopProductsProps) {
     const maxQuantity = Math.max(1, ...products.map((product) => product.total_quantity));
 
     return (
-        <Card>
-            <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-1.5 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-none">
+            <CardHeader className="px-4 pt-4 pb-2 md:px-5">
+                <CardTitle className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                     <TrendingUp className="h-3.5 w-3.5 text-emerald-500" />
                     Más Vendidos
                 </CardTitle>
