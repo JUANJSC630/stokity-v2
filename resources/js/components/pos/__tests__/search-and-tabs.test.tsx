@@ -58,6 +58,8 @@ function setup(overrides: Partial<React.ComponentProps<typeof ProductSearchPanel
         selectedCategory: '',
         selectedType: '',
         onSelectAll: vi.fn(),
+        activeIndex: 0,
+        onActiveIndexChange: vi.fn(),
         onSelectServices: vi.fn(),
         onSelectCategory: vi.fn(),
         results: [],
@@ -72,6 +74,7 @@ function setup(overrides: Partial<React.ComponentProps<typeof ProductSearchPanel
 }
 
 beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
     class NoopObserver {
         observe() {}
         unobserve() {}
@@ -140,6 +143,17 @@ describe('ProductSearchPanel', () => {
         fireEvent.click(collar);
 
         expect(props.onAdd).toHaveBeenCalledWith(products[0]);
+    });
+
+    it('highlights the active result and reports the one under the mouse', () => {
+        const props = setup({ query: 'co', results: products, activeIndex: 1 });
+
+        const rows = screen.getAllByRole('button', { name: /^Agregar .* al carrito/ });
+        expect(rows[1]).toHaveAttribute('aria-current', 'true');
+        expect(rows[0]).not.toHaveAttribute('aria-current');
+
+        fireEvent.mouseMove(rows[0]);
+        expect(props.onActiveIndexChange).toHaveBeenCalledWith(0);
     });
 
     it('disables products without stock but keeps services available', () => {

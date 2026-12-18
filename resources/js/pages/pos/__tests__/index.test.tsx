@@ -282,6 +282,22 @@ describe('POS: cart and totals', () => {
         expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toBeInTheDocument();
     });
 
+    it('moves between the results with the arrows and adds the highlighted one with Enter', async () => {
+        renderPos();
+        await search('a');
+        await screen.findByRole('button', { name: /Agregar Aretes dorados/ }, { timeout: 2000 });
+
+        fireEvent.keyDown(window, { key: 'ArrowDown' });
+        fireEvent.keyDown(window, { key: 'ArrowDown' });
+        fireEvent.keyDown(window, { key: 'ArrowUp' });
+        expect(screen.getAllByRole('button', { name: /^Agregar .* al carrito/ })[1]).toHaveAttribute('aria-current', 'true');
+
+        fireEvent.keyDown(window, { key: 'Enter' });
+
+        expect(await screen.findByLabelText(`Cantidad de ${products[1].name}`, undefined, { timeout: 3000 })).toHaveValue(1);
+        expect(screen.queryByLabelText(`Cantidad de ${products[0].name}`)).not.toBeInTheDocument();
+    });
+
     it('adds the scanned product when Enter arrives before the search answers, as barcode scanners do', async () => {
         renderPos();
         await search('COL-001');
