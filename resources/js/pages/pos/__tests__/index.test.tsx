@@ -236,7 +236,7 @@ describe('POS: cart and totals', () => {
         renderPos();
         await addProduct('co', 'Collar de perlas Luna');
 
-        expect(screen.getByLabelText('Cantidad de Collar de perlas Luna')).toHaveValue(1);
+        expect(screen.getByLabelText('Cantidad de Collar de perlas Luna')).toHaveValue('1');
         expect(normalize(submitButton().textContent)).toContain('Cobrar $ 45.000');
         expect(screen.queryByText('Impuesto')).not.toBeInTheDocument();
     });
@@ -259,7 +259,7 @@ describe('POS: cart and totals', () => {
         fireEvent.click(more);
         fireEvent.click(more);
 
-        expect(screen.getByLabelText('Cantidad de Aretes dorados')).toHaveValue(3);
+        expect(screen.getByLabelText('Cantidad de Aretes dorados')).toHaveValue('3');
         expect(more).toBeDisabled();
     });
 
@@ -294,7 +294,7 @@ describe('POS: cart and totals', () => {
 
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        expect(await screen.findByLabelText(`Cantidad de ${products[1].name}`, undefined, { timeout: 3000 })).toHaveValue(1);
+        expect(await screen.findByLabelText(`Cantidad de ${products[1].name}`, undefined, { timeout: 3000 })).toHaveValue('1');
         expect(screen.queryByLabelText(`Cantidad de ${products[0].name}`)).not.toBeInTheDocument();
     });
 
@@ -303,7 +303,7 @@ describe('POS: cart and totals', () => {
         await search('COL-001');
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toHaveValue(1);
+        expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toHaveValue('1');
     });
 
     it('does not add the results of a previous search when Enter comes with a new code', async () => {
@@ -315,7 +315,7 @@ describe('POS: cart and totals', () => {
         await search('ARE-014');
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        expect(await screen.findByLabelText('Cantidad de Aretes dorados', undefined, { timeout: 3000 })).toHaveValue(1);
+        expect(await screen.findByLabelText('Cantidad de Aretes dorados', undefined, { timeout: 3000 })).toHaveValue('1');
         expect(screen.queryByLabelText('Cantidad de Collar de perlas Luna')).not.toBeInTheDocument();
     });
 
@@ -342,13 +342,45 @@ describe('POS: cart and totals', () => {
         expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
     });
 
-    it('keeps typed quantities inside the stock', async () => {
+    it('refuses a typed quantity above the stock and keeps charging the last valid one', async () => {
         renderPos();
         await addProduct('ar', 'Aretes dorados');
+        const box = screen.getByLabelText('Cantidad de Aretes dorados');
 
-        fireEvent.change(screen.getByLabelText('Cantidad de Aretes dorados'), { target: { value: '99' } });
+        fireEvent.focus(box);
+        fireEvent.change(box, { target: { value: '99' } });
 
-        expect(screen.getByLabelText('Cantidad de Aretes dorados')).toHaveValue(3);
+        expect(box).toHaveValue('99');
+        expect(screen.getByRole('alert')).toHaveTextContent('Solo hay 3 disponibles');
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 45.815');
+
+        fireEvent.change(box, { target: { value: '' } });
+        fireEvent.change(box, { target: { value: '2' } });
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 91.630');
+    });
+
+    it('does not charge while a quantity is shown in red', async () => {
+        renderPos();
+        await addProduct('ar', 'Aretes dorados');
+        fireEvent.click(screen.getByRole('button', { name: 'método-efectivo' }));
+        fireEvent.change(receivedInput(), { target: { value: '100000' } });
+        const box = screen.getByLabelText('Cantidad de Aretes dorados');
+
+        fireEvent.focus(box);
+        fireEvent.change(box, { target: { value: '' } });
+        fireEvent.blur(box);
+        fireEvent.click(submitButton());
+
+        expect(toast.error).toHaveBeenCalledWith('Corrige la cantidad marcada en rojo antes de continuar');
+        expect(router.post).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(box, { key: 'Escape' });
+        fireEvent.click(submitButton());
+
+        expect(router.post).toHaveBeenCalledTimes(1);
+        expect((lastPost().data.products as Array<{ quantity: number }>)[0].quantity).toBe(1);
     });
 
     it('asks for the price of a variable-price service, prefilled with the catalog price, and rejects zero', async () => {
