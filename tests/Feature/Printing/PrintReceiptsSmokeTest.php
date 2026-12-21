@@ -220,7 +220,7 @@ describe('receipt text helpers', function () {
 describe('margins and cut of the computer that prints', function () {
     $feeds = fn (string $bytes) => substr_count($bytes, "\x1b\x4a\x18");
 
-    it('prints exactly as before when the computer sends no profile', function () use ($feeds) {
+    it('uses the default margins and cut when the computer sends no profile', function () use ($feeds) {
         $bytes = printedReceipt($this);
 
         expect($feeds($bytes))->toBe(12)
@@ -278,12 +278,13 @@ describe('margins and cut of the computer that prints', function () {
         expect(base64_decode((string) $labels->json('data')))->not->toContain("\x1d\x56");
     });
 
-    it('sends no padding unless the profile asks for it', function () {
-        expect(printedReceipt($this))->not->toStartWith("\x00");
+    it('pads the start with 64 bytes when the computer sends no profile, and not at all when it asks for none', function () {
+        expect(printedReceipt($this))->toStartWith(str_repeat("\x00", 64))
+            ->and(printedReceipt($this, ['pad' => 0]))->not->toStartWith("\x00");
     });
 
     it('starts the ticket with blank bytes the printer can throw away, and changes nothing else', function (int $pad) {
-        $plain = printedReceipt($this);
+        $plain = printedReceipt($this, ['pad' => 0]);
         $padded = printedReceipt($this, ['pad' => $pad]);
 
         expect($padded)->toStartWith(str_repeat("\x00", $pad).substr($plain, 0, 2))
@@ -297,24 +298,24 @@ describe('margins and cut of the computer that prints', function () {
     })->with([
         'too large' => [9999, 256],
         'negative' => [-5, 0],
-        'not a number' => ['abc', 0],
-        'a list instead of a value' => [['64'], 0],
+        'not a number' => ['abc', 64],
+        'a list instead of a value' => [['64'], 64],
         'fractions are cut down' => ['64.9', 64],
     ]);
 
-    it('pads every ticket the till prints', function (string $route) {
+    it('pads every ticket the till prints by default', function (string $route) {
         $parameters = ['print.receipt' => $this->sale, 'print.return-receipt' => $this->return, 'print.credit' => $this->credit, 'print.credit-payment' => $this->payment];
 
-        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route($route, [$parameters[$route], 'pad' => 64, 'width' => 58])));
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route($route, [$parameters[$route], 'width' => 58])));
 
         expect($bytes)->toStartWith(str_repeat("\x00", 64))->and($bytes[64])->not->toBe("\x00");
     })->with(['print.receipt', 'print.return-receipt', 'print.credit', 'print.credit-payment']);
 
-    it('pads the test page and price labels', function () {
-        $page = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['pad' => 64, 'variant' => 'F', 'width' => 58])));
+    it('pads the test page and price labels by default', function () {
+        $page = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['variant' => 'F', 'width' => 58])));
         expect($page)->toStartWith(str_repeat("\x00", 64))->toContain('Prueba de corte: variante F');
 
-        $labels = $this->actingAs($this->admin)->postJson(route('print.labels').'?pad=64', ['product_ids' => [$this->product->id]]);
+        $labels = $this->actingAs($this->admin)->postJson(route('print.labels'), ['product_ids' => [$this->product->id]]);
         expect(base64_decode((string) $labels->json('data')))->toStartWith(str_repeat("\x00", 64));
     });
 
@@ -324,8 +325,8 @@ describe('margins and cut of the computer that prints', function () {
     })->with(['F', 'G']);
 
     it('does not carry the profile of one request over to the next', function () {
-        expect(printedReceipt($this, ['cut' => 'none', 'pad' => 64]))->not->toContain("\x1d\x56")->toStartWith(str_repeat("\x00", 64));
-        expect(printedReceipt($this))->toEndWith("\x1d\x56\x41\x03")->not->toStartWith("\x00");
+        expect(printedReceipt($this, ['cut' => 'none', 'pad' => 0]))->not->toContain("\x1d\x56")->not->toStartWith("\x00");
+        expect(printedReceipt($this))->toEndWith("\x1d\x56\x41\x03")->toStartWith(str_repeat("\x00", 64));
     });
 
     it('names the variant on a calibration page and ignores anything else', function () {

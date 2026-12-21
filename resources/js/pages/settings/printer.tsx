@@ -305,8 +305,8 @@ export default function PrinterSettings() {
                     <SettingsSection title="Calibrar márgenes y corte">
                         <div className="flex flex-col gap-4">
                             <p className="text-sm text-muted-foreground">
-                                Úsalo si el segundo ticket sale sin el encabezado, con la primera línea corrida o con demasiado papel en blanco. Cada
-                                impresora mueve el papel distinto después de cortar.
+                                Los tickets ya salen con un relleno que evita que se pierda el encabezado. Úsalo solo si algún ticket sale sin el
+                                nombre del negocio, con la primera línea cortada o con demasiado papel en blanco.
                             </p>
                             <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
                                 <li>
