@@ -3,6 +3,7 @@ import { ControlPills } from '@/components/products/control-flags';
 import { formatCurrency } from '@/lib/format';
 import type { Product } from '@/types/product';
 import { Minus, Package, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface CartLineItem {
     product: Product;
@@ -14,21 +15,68 @@ interface CartLineProps {
     item: CartLineItem;
     onDecrease: () => void;
     onIncrease: () => void;
-    /** The raw number typed in the quantity box. */
+    /** A valid quantity typed in the quantity box (from 1 up to the sellable stock). */
     onTypeQuantity: (value: number) => void;
     onRemove: () => void;
     /** Optional "presentations" module: the line becomes exactly one box ("better give me the box"). */
     onSellBox?: (units: number) => void;
+    /** Whether the quantity box holds a number the cart can take; false while it shows an error. */
+    onValidityChange?: (valid: boolean) => void;
 }
 
 const STEP =
     'flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted active:bg-muted disabled:opacity-40 md:size-9';
 
+const MAX_DIGITS = 6;
+
+/** Why a typed quantity cannot go to the cart, or null when it can. `max` is null for services, which have no stock. */
+export function quantityError(draft: string, max: number | null): string | null {
+    if (draft === '') return 'Escribe la cantidad';
+    const quantity = Number(draft);
+    if (quantity < 1) return 'La cantidad mínima es 1';
+    if (max !== null && quantity > max) return max === 1 ? 'Solo hay 1 disponible' : `Solo hay ${max} disponibles`;
+    return null;
+}
+
 /** One line of the cart: name and unit price, quantity controls, subtotal and a remove button (no swipe: a stray swipe must not drop a sale item). */
-export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemove, onSellBox }: CartLineProps) {
+export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemove, onSellBox, onValidityChange }: CartLineProps) {
     const { product } = item;
     const isService = product.type === 'servicio';
     const presentations = !isService && onSellBox ? (product.presentations ?? []) : [];
+    const maxQuantity = isService ? null : sellableStock(product);
+
+    // What is typed in the box, even an empty or invalid number, while the cart keeps the last valid one. An invalid number
+    // stays on screen in red after leaving the box, so a click on "Cobrar" never charges something other than what is shown.
+    const [draft, setDraft] = useState<string | null>(null);
+    const error = draft === null ? null : quantityError(draft, maxQuantity);
+    const errorId = `cart-qty-error-${product.id}`;
+
+    const reportValidity = useRef(onValidityChange);
+    reportValidity.current = onValidityChange;
+    useEffect(() => () => reportValidity.current?.(true), []);
+
+    const typeQuantity = (value: string) => {
+        const digits = value.replace(/\D/g, '').slice(0, MAX_DIGITS);
+        setDraft(digits);
+        const nextError = quantityError(digits, maxQuantity);
+        onValidityChange?.(nextError === null);
+        if (nextError === null) onTypeQuantity(Number(digits));
+    };
+
+    /** Back to the quantity in the cart: Escape, or a button that sets the quantity itself. */
+    const discardTyping = () => {
+        setDraft(null);
+        onValidityChange?.(true);
+    };
+
+    const finishTyping = () => {
+        if (error === null) setDraft(null);
+    };
+
+    const fromButton = (action: () => void) => () => {
+        discardTyping();
+        action();
+    };
 
     return (
         <li className="flex flex-col gap-2 px-3 py-3">
@@ -54,27 +102,43 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
             </div>
             <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-1">
-                    <button type="button" onClick={onDecrease} aria-label={`Disminuir cantidad de ${product.name}`} className={STEP}>
+                    <button type="button" onClick={fromButton(onDecrease)} aria-label={`Disminuir cantidad de ${product.name}`} className={STEP}>
                         <Minus className="size-4" aria-hidden="true" />
                     </button>
                     <input
-                        type="number"
+                        type="text"
                         inputMode="numeric"
-                        min={1}
-                        max={isService ? undefined : sellableStock(product)}
-                        value={item.quantity}
-                        onChange={(event) => {
-                            const value = parseInt(event.target.value, 10);
-                            if (!isNaN(value) && value >= 1) onTypeQuantity(value);
+                        autoComplete="off"
+                        value={draft ?? String(item.quantity)}
+                        onChange={(event) => typeQuantity(event.target.value)}
+                        onFocus={(event) => {
+                            setDraft((current) => current ?? String(item.quantity));
+                            event.target.select();
                         }}
-                        onFocus={(event) => event.target.select()}
+                        onBlur={finishTyping}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Escape') {
+                                event.preventDefault();
+                                discardTyping();
+                                event.currentTarget.blur();
+                            } else if (event.key === 'Enter') {
+                                event.preventDefault();
+                                if (error === null) event.currentTarget.blur();
+                            }
+                        }}
                         aria-label={`Cantidad de ${product.name}`}
-                        className="h-11 w-14 rounded-lg border border-border/60 bg-background text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none md:h-9 md:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                        aria-invalid={error !== null}
+                        aria-describedby={error !== null ? errorId : undefined}
+                        className={`h-11 w-16 rounded-lg border bg-background text-center text-base font-semibold tabular-nums focus:ring-2 focus:outline-none md:h-9 md:text-sm ${
+                            error !== null
+                                ? 'border-red-500 text-red-600 focus:ring-red-500 dark:text-red-400'
+                                : 'border-border/60 focus:ring-[var(--brand-primary)]'
+                        }`}
                     />
                     <button
                         type="button"
-                        onClick={onIncrease}
-                        disabled={!isService && item.quantity >= sellableStock(product)}
+                        onClick={fromButton(onIncrease)}
+                        disabled={maxQuantity !== null && item.quantity >= maxQuantity}
                         aria-label={`Aumentar cantidad de ${product.name}`}
                         className={STEP}
                     >
@@ -83,13 +147,18 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                 </div>
                 <span className="text-lg font-bold tabular-nums">{formatCurrency(item.subtotal)}</span>
             </div>
+            {error !== null && (
+                <p id={errorId} role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                    {error}. Corrígela para poder cobrar, o pulsa Esc para dejar {item.quantity}.
+                </p>
+            )}
             {presentations.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                     {presentations.map((presentation) => (
                         <button
                             key={presentation.id}
                             type="button"
-                            onClick={() => onSellBox?.(presentation.units)}
+                            onClick={fromButton(() => onSellBox?.(presentation.units))}
                             disabled={item.quantity === presentation.units || presentation.units > sellableStock(product)}
                             aria-label={`Vender ${presentation.name} (${presentation.units} unidades) de ${product.name} por ${formatCurrency(presentation.units * product.sale_price)}`}
                             className="flex h-11 items-center gap-1 rounded-lg border border-border/60 bg-card px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40 md:h-8"
