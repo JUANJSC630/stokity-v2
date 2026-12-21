@@ -229,6 +229,11 @@ export interface Product {
     status: boolean;
     type: 'producto' | 'servicio';
     variable_price: boolean;
+    /** The promotion of the product (percentage off `sale_price`, last day as `YYYY-MM-DD`). */
+    discount_percent?: number | null;
+    discount_ends_on?: string | null;
+    /** POS only: the list price when `sale_price` already carries the promotion. */
+    list_price?: number | null;
     created_at: string;
     updated_at: string;
     deleted_at: string | null;

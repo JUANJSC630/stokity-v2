@@ -23,10 +23,12 @@ class SalePricingService
     private const FUTURE_DATE_TOLERANCE_MINUTES = 5;
 
     /**
+     * `list_price` is the catalog's list price when the line was sold with the product's promotion, null otherwise.
+     *
      * @param  list<array{id: int|string, quantity: int|string, price: float|int|string}>  $lines
      * @param  array<int, float>  $acceptedPrices  product id => price already saved on the quote being edited
      * @param  string  $errorKeyTemplate  sprintf template of the error key, receives the line index
-     * @return array{lines: list<array{id: int, quantity: int, price: float, subtotal: float}>, net: float, errors: array<string, string>}
+     * @return array{lines: list<array{id: int, quantity: int, price: float, subtotal: float, list_price: float|null}>, net: float, errors: array<string, string>}
      */
     public function priceLines(User $user, array $lines, array $acceptedPrices = [], string $errorKeyTemplate = 'products.%d.price'): array
     {
@@ -56,7 +58,13 @@ class SalePricingService
 
             $subtotal = round($price * $quantity, 2);
             $net += $subtotal;
-            $priced[] = ['id' => $product->id, 'quantity' => $quantity, 'price' => $price, 'subtotal' => $subtotal];
+            $priced[] = [
+                'id' => $product->id,
+                'quantity' => $quantity,
+                'price' => $price,
+                'subtotal' => $subtotal,
+                'list_price' => $this->listPriceIfDiscounted($product, $price),
+            ];
         }
 
         return ['lines' => $priced, 'net' => round($net, 2), 'errors' => $errors];
@@ -130,6 +138,15 @@ class SalePricingService
         }
     }
 
+    private function listPriceIfDiscounted(Product $product, float $price): ?float
+    {
+        if ($product->activeDiscountPercent() <= 0 || abs($price - $product->effectivePrice()) >= self::PRICE_TOLERANCE) {
+            return null;
+        }
+
+        return round((float) $product->sale_price, 2);
+    }
+
     private function resolvePrice(User $user, Product $product, float $requested, ?float $acceptedPrice, ?string &$error): float
     {
         $error = null;
@@ -142,7 +159,7 @@ class SalePricingService
             return $requested;
         }
 
-        $catalogPrice = round((float) $product->sale_price, 2);
+        $catalogPrice = $product->effectivePrice();
 
         if (abs($requested - $catalogPrice) < self::PRICE_TOLERANCE) {
             return $catalogPrice;

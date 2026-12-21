@@ -189,6 +189,8 @@ describe('New product', () => {
             variable_price: false,
             purchase_price: 80000,
             sale_price: 150000,
+            discount_percent: '',
+            discount_ends_on: '',
             tax: 19,
             stock: 12,
             min_stock: 3,
@@ -208,6 +210,36 @@ describe('New product', () => {
             seo_title: '',
             seo_description: '',
         });
+    });
+
+    it('sends the promotion the user types: a percentage and its last day', () => {
+        renderCreate();
+        typeInto('name', 'Bolso de cuero');
+        typeInto('code', 'SKU-9');
+        fireEvent.change(combos()[0], { target: { value: '1' } });
+        fireEvent.change(combos()[1], { target: { value: '2' } });
+        typeInto('sale_price', '150000');
+        typeInto('stock', '12');
+        typeInto('min_stock', '3');
+        typeInto('discount_percent', '10');
+        typeInto('discount_ends_on', '2027-01-31');
+
+        expect(screen.getByText(/Precio con descuento: .*135\.000/)).toBeInTheDocument();
+        submitForm(/Guardar Producto/);
+
+        expect(env.post).toHaveBeenCalledWith(
+            '/products',
+            expect.objectContaining({ forceFormData: true }),
+            expect.objectContaining({ discount_percent: 10, discount_ends_on: '2027-01-31' }),
+        );
+    });
+
+    it('does not offer a promotion on a service priced at each sale', () => {
+        renderCreate();
+        fireEvent.click(screen.getByRole('button', { name: /Servicio/ }));
+        fireEvent.click(screen.getByLabelText(/No — usar el precio base siempre/));
+
+        expect(document.getElementById('discount_percent')).toBeNull();
     });
 
     it('sends the storefront information the user fills in', () => {
@@ -382,6 +414,28 @@ describe('Edit product', () => {
         renderEdit({ image_ok: null });
 
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows the promotion of the product and sends it back changed, or empty when it is removed', () => {
+        renderEdit({ discount_percent: '15.00', discount_ends_on: '2027-02-10' });
+
+        expect(field('discount_percent').value).toBe('15');
+        expect(field('discount_ends_on').value).toBe('2027-02-10');
+
+        typeInto('discount_percent', '20');
+        submitForm('Guardar Cambios');
+        expect(env.post).toHaveBeenLastCalledWith(
+            '/products/9',
+            expect.objectContaining({ forceFormData: true }),
+            expect.objectContaining({ discount_percent: 20, discount_ends_on: '2027-02-10' }),
+        );
+    });
+
+    it('starts without a promotion when the product has none', () => {
+        renderEdit();
+
+        expect(field('discount_percent').value).toBe('');
+        expect(field('discount_ends_on').disabled).toBe(true);
     });
 
     it('saves with a POST to the product that the server reads as PUT, as multipart', () => {

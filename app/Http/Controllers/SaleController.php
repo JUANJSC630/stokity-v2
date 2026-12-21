@@ -219,6 +219,7 @@ class SaleController extends Controller
                         'product_id' => $prod['id'],
                         'quantity' => $prod['quantity'],
                         'price' => $prod['price'],
+                        'list_price' => $prod['list_price'],
                         'purchase_price_snapshot' => $purchasePrices->get($prod['id']),
                         'subtotal' => $prod['subtotal'],
                     ]);
@@ -419,6 +420,7 @@ class SaleController extends Controller
                         'product_id' => $prod['id'],
                         'quantity' => $prod['quantity'],
                         'price' => $prod['price'],
+                        'list_price' => $prod['list_price'],
                         'purchase_price_snapshot' => $purchasePrices->get($prod['id']),
                         'subtotal' => $prod['subtotal'],
                     ]);
@@ -529,6 +531,7 @@ class SaleController extends Controller
                     'product_id' => $prod['id'],
                     'quantity' => $prod['quantity'],
                     'price' => $prod['price'],
+                    'list_price' => $prod['list_price'],
                     'purchase_price_snapshot' => $purchasePrices->get($prod['id']),
                     'subtotal' => $prod['subtotal'],
                 ]);

@@ -3,7 +3,7 @@ import { ImageUpload } from '@/components/image-upload';
 import { ControlFlagsFields, emptyControlFlags, type ControlFlagsData } from '@/components/products/control-flags';
 import { DrugInfoFields, emptyDrugInfo, type DrugInfoData } from '@/components/products/drug-info-fields';
 import { emptyPresentations, PresentationFields, type PresentationData } from '@/components/products/presentation-fields';
-import { MoneyField, NumberField, SwitchRow, TaxField, TypeSwitch } from '@/components/products/product-fields';
+import { MoneyField, NumberField, PromotionFields, SwitchRow, TaxField, TypeSwitch } from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields, type StorefrontInfoData } from '@/components/products/storefront-info-fields';
 import { TagPicker } from '@/components/products/tag-picker';
 import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect } from '@/components/sales/form-fields';
@@ -71,6 +71,8 @@ export default function Create({ categories = [], branches = [], tags = [], user
             variable_price: boolean;
             purchase_price: number;
             sale_price: number;
+            discount_percent: number | '';
+            discount_ends_on: string;
             tax: number;
             stock: number | '';
             min_stock: number | '';
@@ -91,6 +93,8 @@ export default function Create({ categories = [], branches = [], tags = [], user
         variable_price: false,
         purchase_price: 0,
         sale_price: 0,
+        discount_percent: '',
+        discount_ends_on: '',
         tax: defaultTax,
         stock: '',
         min_stock: '',
@@ -366,6 +370,20 @@ export default function Create({ categories = [], branches = [], tags = [], user
                                         form.data.variable_price ? 'Sí — el vendedor ingresa el precio al vender' : 'No — usar el precio base siempre'
                                     }
                                     hint="Activa esto si el precio varía según el trabajo (ej: restauraciones a cotizar)."
+                                />
+                            )}
+                            {!(isService && form.data.variable_price) && (
+                                <PromotionFields
+                                    listPrice={form.data.sale_price}
+                                    percent={form.data.discount_percent}
+                                    endsOn={form.data.discount_ends_on}
+                                    onPercent={(value) => {
+                                        form.setData('discount_percent', value);
+                                        form.clearErrors('discount_percent');
+                                    }}
+                                    onEndsOn={(value) => form.setData('discount_ends_on', value)}
+                                    percentError={form.errors.discount_percent}
+                                    endsOnError={form.errors.discount_ends_on}
                                 />
                             )}
                         </FormPanel>

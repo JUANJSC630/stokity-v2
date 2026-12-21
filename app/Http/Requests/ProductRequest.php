@@ -71,6 +71,8 @@ class ProductRequest extends FormRequest
             'variable_price' => 'boolean',
             'purchase_price' => 'nullable|numeric|min:0',
             'sale_price' => 'required|numeric|min:0',
+            'discount_percent' => 'nullable|numeric|min:0|max:99.99',
+            'discount_ends_on' => 'nullable|date',
             'tax' => 'required|numeric|min:0|max:100',
             'stock' => $this->isMethod('POST') && $this->input('type', 'producto') === 'producto'
                 ? 'required|integer|min:0'
@@ -116,6 +118,8 @@ class ProductRequest extends FormRequest
             'description' => 'descripción',
             'purchase_price' => 'precio de compra',
             'sale_price' => 'precio de venta',
+            'discount_percent' => 'descuento',
+            'discount_ends_on' => 'fecha fin del descuento',
             'tax' => 'impuesto',
             'stock' => 'inventario',
             'min_stock' => 'inventario mínimo',

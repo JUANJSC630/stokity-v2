@@ -4,7 +4,7 @@ import { ControlFlagsFields, emptyControlFlags } from '@/components/products/con
 import { DrugInfoFields, emptyDrugInfo } from '@/components/products/drug-info-fields';
 import { GalleryAltText } from '@/components/products/gallery-alt-text';
 import { emptyPresentations, PresentationFields } from '@/components/products/presentation-fields';
-import { MoneyField, NumberField, SwitchRow, TaxField } from '@/components/products/product-fields';
+import { MoneyField, NumberField, PromotionFields, SwitchRow, TaxField } from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields } from '@/components/products/storefront-info-fields';
 import { TagPicker } from '@/components/products/tag-picker';
 import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect, Section } from '@/components/sales/form-fields';
@@ -130,6 +130,8 @@ export default function EditProduct({
         description: product.description || '',
         purchase_price: Number(product.purchase_price),
         sale_price: Number(product.sale_price),
+        discount_percent: product.discount_percent != null ? Number(product.discount_percent) : ('' as number | ''),
+        discount_ends_on: product.discount_ends_on ? String(product.discount_ends_on).slice(0, 10) : '',
         tax: Number(product.tax || 19),
         min_stock: product.min_stock as number | '',
         category_id: product.category_id,
@@ -387,6 +389,17 @@ export default function EditProduct({
                                             ? 'Activado — el vendedor ingresa el precio en cada venta'
                                             : 'Desactivado — precio fijo'
                                     }
+                                />
+                            )}
+                            {!(isService && form.data.variable_price) && (
+                                <PromotionFields
+                                    listPrice={form.data.sale_price}
+                                    percent={form.data.discount_percent}
+                                    endsOn={form.data.discount_ends_on}
+                                    onPercent={(value) => form.setData('discount_percent', value)}
+                                    onEndsOn={(value) => form.setData('discount_ends_on', value)}
+                                    percentError={form.errors.discount_percent}
+                                    endsOnError={form.errors.discount_ends_on}
                                 />
                             )}
                         </FormPanel>
