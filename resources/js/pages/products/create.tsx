@@ -7,6 +7,7 @@ import { MoneyField, NumberField, PromotionFields, SwitchRow, TaxField, TypeSwit
 import { emptyStorefrontInfo, StorefrontInfoFields, type StorefrontInfoData } from '@/components/products/storefront-info-fields';
 import { TagPicker } from '@/components/products/tag-picker';
 import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect } from '@/components/sales/form-fields';
+import { ScanButton } from '@/components/scanner/scan-button';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -270,6 +271,16 @@ export default function Create({ categories = [], branches = [], tags = [], user
                                         }}
                                         required
                                         className={INPUT_CLASS}
+                                    />
+                                    <ScanButton
+                                        mode="single"
+                                        title="Leer el código del producto"
+                                        label="Leer el código de barras con la cámara"
+                                        onDetect={(code) => {
+                                            form.setData('code', code);
+                                            form.clearErrors('code');
+                                            return { kind: 'ok', text: code };
+                                        }}
                                     />
                                     <Button type="button" variant="outline" onClick={handleGenerateCode} className="h-11 shrink-0 gap-1.5 sm:h-9">
                                         <Sparkles className="size-4" aria-hidden="true" />

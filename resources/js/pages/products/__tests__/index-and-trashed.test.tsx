@@ -16,6 +16,7 @@ const env = vi.hoisted(() => ({
         printLabels: ReturnType<typeof vi.fn>;
     },
     flash: {} as { error?: string },
+    scans: {} as Record<string, (code: string) => unknown>,
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -23,6 +24,12 @@ vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     Link: 'a',
     usePage: vi.fn(() => ({ props: { flash: env.flash, business: { brand_color: '#C4686F' } } })),
+}));
+vi.mock('@/components/scanner/scan-button', () => ({
+    ScanButton: ({ label, onDetect }: { label: string; onDetect: (code: string) => unknown }) => {
+        env.scans[label] = onDetect;
+        return <button type="button">{label}</button>;
+    },
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/use-permissions', () => ({ usePermissions: () => ({ can: (permission: string) => env.granted.includes(permission) }) }));
@@ -230,6 +237,29 @@ describe('Catalog list', () => {
         fireEvent.change(box, { target: { value: 'collar' } });
         fireEvent.submit(box.closest('form') as HTMLFormElement);
         expect(vi.mocked(router.visit).mock.lastCall?.[0]).toBe('/products?search=collar');
+    });
+});
+
+describe('Catalog list: searching with the camera', () => {
+    it('searches for the code read, like typing it', () => {
+        renderIndex([product(1)]);
+        act(() => {
+            vi.advanceTimersByTime(400);
+        });
+        vi.mocked(router.visit).mockClear();
+        expect(screen.getByRole('button', { name: 'Buscar un producto con la cámara' })).toBeInTheDocument();
+
+        let answer: unknown;
+        act(() => {
+            answer = env.scans['Buscar un producto con la cámara']('7701234567890');
+        });
+        expect(screen.getByRole('searchbox')).toHaveValue('7701234567890');
+        act(() => {
+            vi.advanceTimersByTime(350);
+        });
+
+        expect(answer).toEqual({ kind: 'ok', text: '7701234567890' });
+        expect(vi.mocked(router.visit).mock.lastCall?.[0]).toBe('/products?search=7701234567890');
     });
 });
 

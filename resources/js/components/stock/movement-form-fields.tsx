@@ -1,4 +1,7 @@
 import { INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
+import { type ScanResult } from '@/components/scanner/camera-scanner';
+import { ScanButton } from '@/components/scanner/scan-button';
+import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { cn } from '@/lib/utils';
 import { type Product } from '@/types';
 import axios from 'axios';
@@ -151,6 +154,22 @@ export function ProductPicker({ selected, onSelect, onClear, error }: ProductPic
         setShowDropdown(false);
     };
 
+    // A code read by the camera picks the product whose code it is, as typing it and choosing would.
+    const scan = async (code: string): Promise<ScanResult> => {
+        try {
+            const product = await resolveScannedProduct<Product>(
+                code,
+                async (query) => (await axios.get('/api/products/search', { params: { q: query } })).data,
+            );
+            if (!product) return { kind: 'error', text: `No se encontró «${code}»` };
+
+            choose(product);
+            return { kind: 'ok', text: product.name };
+        } catch {
+            return { kind: 'error', text: 'No se pudo buscar el producto. Revisa tu conexión.' };
+        }
+    };
+
     const clear = () => {
         onClear();
         setQuery('');
@@ -181,24 +200,27 @@ export function ProductPicker({ selected, onSelect, onClear, error }: ProductPic
                         </button>
                     </div>
                 ) : (
-                    <div className="relative">
-                        <Search
-                            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                            aria-hidden="true"
-                        />
-                        <input
-                            id="product-search"
-                            ref={inputRef}
-                            placeholder="Buscar por nombre o código..."
-                            className={cn(INPUT_CLASS, 'pr-9 pl-9')}
-                            value={query}
-                            onChange={(event) => handleChange(event.target.value)}
-                            onFocus={() => results.length > 0 && setShowDropdown(true)}
-                            autoComplete="off"
-                        />
-                        {searching && (
-                            <Loader2 className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-                        )}
+                    <div className="flex items-center gap-2">
+                        <div className="relative min-w-0 flex-1">
+                            <Search
+                                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                            <input
+                                id="product-search"
+                                ref={inputRef}
+                                placeholder="Buscar por nombre o código..."
+                                className={cn(INPUT_CLASS, 'pr-9 pl-9')}
+                                value={query}
+                                onChange={(event) => handleChange(event.target.value)}
+                                onFocus={() => results.length > 0 && setShowDropdown(true)}
+                                autoComplete="off"
+                            />
+                            {searching && (
+                                <Loader2 className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+                            )}
+                        </div>
+                        <ScanButton mode="single" onDetect={scan} title="Escanear el producto" label="Escanear el código del producto" />
                     </div>
                 )}
 

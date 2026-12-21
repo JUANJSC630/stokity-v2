@@ -10,6 +10,8 @@ import { MobileTabs } from '@/components/pos/mobile-tabs';
 import { PendingQuotesSheet } from '@/components/pos/pending-quotes-sheet';
 import { PrinterWidget } from '@/components/pos/printer-widget';
 import { ProductSearchPanel } from '@/components/pos/product-search-panel';
+import { type ScanResult } from '@/components/scanner/camera-scanner';
+import { ScanButton } from '@/components/scanner/scan-button';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';
@@ -22,6 +24,7 @@ import { usePrinter } from '@/hooks/use-printer';
 import { useSound } from '@/hooks/use-sound';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
+import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
 import { formatCurrency } from '@/lib/format';
 import { isModalOpen } from '@/lib/modal';
@@ -341,23 +344,24 @@ export default function PosIndex({
 
     const addToCart = useCallback(
         // A product found by a box's barcode (optional "presentations" module) adds the box's units.
-        (product: Product, qty = product.scanned_presentation?.units ?? 1) => {
+        (product: Product, qty = product.scanned_presentation?.units ?? 1): 'added' | 'no-stock' | 'needs-price' => {
             const isService = product.type === 'servicio';
 
             if (!isService && sellableStock(product) <= 0) {
                 playSound('error');
                 toast.error('Sin stock disponible');
-                return;
+                return 'no-stock';
             }
 
             // Services with variable price: show price input modal first
             if (isService && product.variable_price) {
                 setVarPriceProduct(product);
                 setVarPriceValue(product.sale_price);
-                return;
+                return 'needs-price';
             }
 
             addToCartWithPrice(product, qty);
+            return 'added';
         },
         [playSound, addToCartWithPrice],
     );
@@ -617,6 +621,47 @@ export default function PosIndex({
         requireCashSession,
         hasInvalidQuantity,
     ]);
+
+    // --- Camera scanner ---
+    // What the scanner reads goes the same way a hardware scanner's code does, but looked up by its exact code.
+    const cartRef = useRef(cart);
+    useEffect(() => {
+        cartRef.current = cart;
+    });
+
+    const handleCameraScan = useCallback(
+        async (code: string): Promise<ScanResult> => {
+            let product: Product | null;
+            try {
+                product = await resolveScannedProduct<Product>(code, async (query) => {
+                    const res = await fetch(route('api.products.search') + '?' + new URLSearchParams({ q: query }));
+                    if (!res.ok) throw new Error('search');
+                    return res.json();
+                });
+            } catch {
+                playSound('error');
+                return { kind: 'error', text: 'No se pudo buscar el producto. Revisa tu conexión.' };
+            }
+
+            if (!product) {
+                playSound('error');
+                return { kind: 'error', text: `No se encontró «${code}»` };
+            }
+
+            const inCart = cartRef.current.find((item) => item.product.id === product.id)?.quantity ?? 0;
+            if (product.type !== 'servicio' && inCart > 0 && inCart >= sellableStock(product)) {
+                playSound('warning');
+                return { kind: 'error', text: `Stock máximo: ${product.name}` };
+            }
+
+            const outcome = addToCart(product);
+            if (outcome === 'no-stock') return { kind: 'error', text: `Sin stock: ${product.name}` };
+            if (outcome === 'needs-price') return { kind: 'ok', text: `${product.name}: escribe el precio`, close: true };
+
+            return { kind: 'ok', text: `Agregado: ${product.name}` };
+        },
+        [addToCart, playSound],
+    );
 
     // --- Keyboard shortcuts ---
     useEffect(() => {
@@ -1076,6 +1121,16 @@ export default function PosIndex({
                             activeIndex={activeIndex}
                             onActiveIndexChange={setActiveIndex}
                             onAdd={addToCart}
+                            scanner={
+                                <ScanButton
+                                    mode="continuous"
+                                    beep={false}
+                                    onDetect={handleCameraScan}
+                                    title="Escanear productos"
+                                    label="Escanear con la cámara"
+                                    className="h-12 md:h-11"
+                                />
+                            }
                             cartIsEmpty={cart.length === 0}
                             showShortcuts={showShortcuts}
                             onShowShortcuts={setShowShortcuts}
