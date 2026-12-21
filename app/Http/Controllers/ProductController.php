@@ -638,7 +638,8 @@ class ProductController extends Controller
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$q.'%'])
             ->orderBy('name')
             ->limit(50)
-            ->get(['id', 'name', 'code', 'sale_price', 'stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price']);
+            ->get(['id', 'name', 'code', 'sale_price', 'stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price', 'discount_percent', 'discount_ends_on'])
+            ->each->withSalePromotion();
 
         if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
             $this->attachExpiry($products);

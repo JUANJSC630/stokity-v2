@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MoneyField, NumberField, SwitchRow, TaxField, TypeSwitch } from '../product-fields';
+import { MoneyField, NumberField, PromotionFields, SwitchRow, TaxField, TypeSwitch, priceWithDiscount, todayInBogota } from '../product-fields';
 import { ProductCards, ProductTable, priceLabel } from '../product-list';
 import { ProductThumb, StatusPill, StockFigure, TypePill, isLowStock } from '../product-meta';
 
@@ -150,6 +150,78 @@ describe('product list', () => {
 
         expect(screen.queryByText('Sucursal')).not.toBeInTheDocument();
         expect(screen.queryByLabelText(/para imprimir etiqueta/)).not.toBeInTheDocument();
+    });
+});
+
+describe('promotion fields', () => {
+    const promotion = (overrides: Partial<React.ComponentProps<typeof PromotionFields>> = {}) => {
+        const props: React.ComponentProps<typeof PromotionFields> = {
+            listPrice: 50000,
+            percent: '',
+            endsOn: '',
+            onPercent: vi.fn(),
+            onEndsOn: vi.fn(),
+            ...overrides,
+        };
+        render(<PromotionFields {...props} />);
+        return props;
+    };
+
+    it('computes the price with the discount the way the server does', () => {
+        expect(priceWithDiscount(50000, 10)).toBe(45000);
+        expect(priceWithDiscount(100, 33.33)).toBe(66.67);
+        expect(priceWithDiscount(50000, 0)).toBe(50000);
+    });
+
+    it('says nothing and keeps the date closed while there is no percentage', () => {
+        promotion();
+
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(document.getElementById('discount_ends_on')).toBeDisabled();
+    });
+
+    it('reports the percentage as a number, or empty when it is cleared', () => {
+        const { onPercent } = promotion({ percent: 10 });
+
+        fireEvent.change(document.getElementById('discount_percent') as HTMLInputElement, { target: { value: '25.5' } });
+        fireEvent.change(document.getElementById('discount_percent') as HTMLInputElement, { target: { value: '' } });
+
+        expect(onPercent).toHaveBeenNthCalledWith(1, 25.5);
+        expect(onPercent).toHaveBeenNthCalledWith(2, '');
+    });
+
+    it('shows the final price and what is saved', () => {
+        promotion({ percent: 10 });
+
+        expect(screen.getByRole('status')).toHaveTextContent(/Precio con descuento: .*45\.000.* \(ahorra .*5\.000\)/);
+    });
+
+    it('reports the last day of the promotion', () => {
+        const { onEndsOn } = promotion({ percent: 10 });
+
+        fireEvent.change(document.getElementById('discount_ends_on') as HTMLInputElement, { target: { value: '2027-01-15' } });
+
+        expect(onEndsOn).toHaveBeenCalledWith('2027-01-15');
+    });
+
+    it('warns when the last day has already passed and says it sells at the list price', () => {
+        promotion({ percent: 10, endsOn: '2020-01-01' });
+
+        expect(screen.getByRole('status')).toHaveTextContent('Esta promoción ya terminó: se vende al precio de lista.');
+    });
+
+    it('keeps a promotion that ends today, and today is the day in Bogotá', () => {
+        expect(todayInBogota()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        promotion({ percent: 10, endsOn: todayInBogota() });
+
+        expect(screen.getByRole('status')).toHaveTextContent('Precio con descuento');
+    });
+
+    it('shows the errors the server sent', () => {
+        promotion({ percent: 150, percentError: 'El descuento no puede ser mayor que 99,99.', endsOnError: 'Fecha inválida.' });
+
+        expect(screen.getByText('El descuento no puede ser mayor que 99,99.')).toBeInTheDocument();
+        expect(screen.getByText('Fecha inválida.')).toBeInTheDocument();
     });
 });
 

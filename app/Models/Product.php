@@ -22,6 +22,8 @@ use Illuminate\Support\Str;
  * @property float $sale_price
  * @property float $purchase_price
  * @property float $tax
+ * @property float|null $discount_percent
+ * @property \Illuminate\Support\Carbon|null $discount_ends_on
  * @property string|null $image
  * @property string $image_url
  * @property int|null $cover_image_id
@@ -84,6 +86,8 @@ class Product extends Model
         'status',
         'type',
         'variable_price',
+        'discount_percent',
+        'discount_ends_on',
         'show_in_storefront',
         'slug',
         'material',
@@ -112,6 +116,8 @@ class Product extends Model
         'reserved_stock' => 'integer',
         'min_stock' => 'integer',
         'variable_price' => 'boolean',
+        'discount_percent' => 'decimal:2',
+        'discount_ends_on' => 'date:Y-m-d',
         'show_in_storefront' => 'boolean',
         'image_ok' => 'boolean',
         'image_checked_at' => 'datetime',
@@ -340,6 +346,53 @@ class Product extends Model
     public function isService(): bool
     {
         return $this->type === 'servicio';
+    }
+
+    /**
+     * The promotion percentage that applies today (Bogotá), or 0 when there is none: no percentage set,
+     * its last day has passed, or the product is a service priced at each sale.
+     */
+    public function activeDiscountPercent(): float
+    {
+        $percent = (float) $this->discount_percent;
+
+        if ($percent <= 0 || ($this->isService() && $this->variable_price)) {
+            return 0.0;
+        }
+
+        if ($this->discount_ends_on !== null && $this->discount_ends_on->toDateString() < now('America/Bogota')->toDateString()) {
+            return 0.0;
+        }
+
+        return $percent;
+    }
+
+    /**
+     * What the catalog charges today: the list price, less the product's own promotion when it has one.
+     * `sale_price` stays the list price; this is the only place that turns it into the price of a sale line.
+     */
+    public function effectivePrice(): float
+    {
+        $list = round((float) $this->sale_price, 2);
+        $percent = $this->activeDiscountPercent();
+
+        return $percent > 0 ? round($list * (1 - $percent / 100), 2) : $list;
+    }
+
+    /**
+     * Shapes the product for a sale screen (POS, credit sale): `sale_price` becomes what is charged today, and the
+     * list price and the percentage come along so the screen can show "before / now". Never save the model after this.
+     */
+    public function withSalePromotion(): static
+    {
+        $percent = $this->activeDiscountPercent();
+        $list = round((float) $this->sale_price, 2);
+
+        $this->setAttribute('sale_price', $this->effectivePrice());
+        $this->setAttribute('list_price', $percent > 0 ? $list : null);
+        $this->setAttribute('discount_percent', $percent > 0 ? $percent : null);
+
+        return $this;
     }
 
     public function availableStock(): int

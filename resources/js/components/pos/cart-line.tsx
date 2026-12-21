@@ -83,7 +83,13 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
             <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                     <p className="text-[15px] leading-snug font-medium">{product.name}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(product.sale_price)} c/u</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                        {product.list_price != null && <s className="mr-1">{formatCurrency(product.list_price)}</s>}
+                        {formatCurrency(product.sale_price)} c/u
+                        {product.list_price != null && (
+                            <span className="ml-1 font-semibold text-green-700 dark:text-green-400">−{Number(product.discount_percent)} %</span>
+                        )}
+                    </p>
                     <ControlPills control={product.control} className="mt-1" />
                     {product.expiry?.next_batch && (product.expiry.next_band === 'red' || product.expiry.next_band === 'expired') && (
                         <p className={`mt-1 text-xs font-medium ${BAND[product.expiry.next_band].text}`}>

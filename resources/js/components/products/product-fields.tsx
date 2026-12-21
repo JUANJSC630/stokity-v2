@@ -1,6 +1,7 @@
 import { INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Switch } from '@/components/ui/switch';
+import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Package, Wrench } from 'lucide-react';
 import { type ReactNode } from 'react';
@@ -180,5 +181,82 @@ export function NumberField({
             />
             {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </LabeledField>
+    );
+}
+
+/** Today as `YYYY-MM-DD` in Bogotá, the day the server counts a promotion's last day against. */
+export function todayInBogota(): string {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+}
+
+/** What a list price costs with the promotion's percentage off, to the cent, as the server computes it. */
+export function priceWithDiscount(listPrice: number, percent: number): number {
+    return Math.round(listPrice * (1 - percent / 100) * 100) / 100;
+}
+
+interface PromotionFieldsProps {
+    listPrice: number;
+    percent: number | '';
+    endsOn: string;
+    onPercent: (value: number | '') => void;
+    onEndsOn: (value: string) => void;
+    percentError?: string;
+    endsOnError?: string;
+}
+
+/** A promotion of the product: a percentage off the list price, optionally until a last day. The POS applies it on its own. */
+export function PromotionFields({ listPrice, percent, endsOn, onPercent, onEndsOn, percentError, endsOnError }: PromotionFieldsProps) {
+    const active = percent !== '' && percent > 0;
+    const over = active && endsOn !== '' && endsOn < todayInBogota();
+    const final = active ? priceWithDiscount(listPrice, percent) : listPrice;
+
+    return (
+        <>
+            <LabeledField id="discount_percent" label="Descuento (%)" error={percentError}>
+                <div className="relative">
+                    <input
+                        id="discount_percent"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        max="99.99"
+                        placeholder="Sin descuento"
+                        className={cn(INPUT_CLASS, 'pr-8')}
+                        value={percent}
+                        onChange={(event) => onPercent(event.target.value === '' ? '' : Number(event.target.value))}
+                        onFocus={(event) => event.target.select()}
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground">%</span>
+                </div>
+                <p className="text-xs text-muted-foreground">El punto de venta lo aplica solo al vender. Déjalo vacío si no hay promoción.</p>
+            </LabeledField>
+            <LabeledField id="discount_ends_on" label="Descuento hasta (opcional)" error={endsOnError}>
+                <input
+                    id="discount_ends_on"
+                    type="date"
+                    className={INPUT_CLASS}
+                    value={endsOn}
+                    disabled={!active}
+                    onChange={(event) => onEndsOn(event.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">Último día con descuento. Vacío: sin fecha de fin.</p>
+            </LabeledField>
+            {active && (
+                <p
+                    role="status"
+                    className={cn(
+                        'rounded-lg px-3 py-2 text-sm sm:col-span-2',
+                        over
+                            ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'
+                            : 'bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-300',
+                    )}
+                >
+                    {over
+                        ? 'Esta promoción ya terminó: se vende al precio de lista.'
+                        : `Precio con descuento: ${formatCurrency(final)} (ahorra ${formatCurrency(listPrice - final)}).`}
+                </p>
+            )}
+        </>
     );
 }

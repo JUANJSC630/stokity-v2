@@ -25,6 +25,20 @@ function line(overrides: Record<string, unknown> = {}, quantity = 2) {
 }
 
 describe('CartLine', () => {
+    it('shows the list price struck out and the percentage when the product has a promotion', () => {
+        line({ sale_price: 40500, list_price: 45000, discount_percent: 10 });
+
+        expect(screen.getByText(/45\.000/, { selector: 's' })).toBeInTheDocument();
+        expect(screen.getByText('−10 %')).toBeInTheDocument();
+        expect(screen.getByText(/40\.500 c\/u/)).toBeInTheDocument();
+    });
+
+    it('shows no promotion marks without one', () => {
+        line();
+
+        expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    });
+
     it('shows the name, the unit price and the subtotal', () => {
         line();
 

@@ -218,7 +218,7 @@ export function ProductSearchPanel({
                                 data-result-index={index}
                                 aria-current={index === activeIndex ? 'true' : undefined}
                                 disabled={outOfStock}
-                                aria-label={`Agregar ${product.name} al carrito, ${formatPrice(product.sale_price)}`}
+                                aria-label={`Agregar ${product.name} al carrito, ${formatPrice(product.sale_price)}${product.list_price ? `, con ${Number(product.discount_percent)} % de descuento` : ''}`}
                                 className={cn(
                                     'flex min-h-[4.5rem] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 active:bg-muted disabled:opacity-50',
                                     index === activeIndex && 'bg-[var(--brand-primary-soft)]/60',
@@ -254,6 +254,14 @@ export function ProductSearchPanel({
                                     )}
                                 </span>
                                 <span className="flex shrink-0 flex-col items-end gap-1">
+                                    {product.list_price != null && (
+                                        <span className="flex items-center gap-1.5">
+                                            <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-[11px] font-semibold text-green-800 dark:bg-green-950/40 dark:text-green-300">
+                                                −{Number(product.discount_percent)} %
+                                            </span>
+                                            <s className="text-xs text-muted-foreground tabular-nums">{formatPrice(product.list_price)}</s>
+                                        </span>
+                                    )}
                                     <span className="text-base font-bold tabular-nums">
                                         {isService && product.variable_price ? 'A cotizar' : formatPrice(product.sale_price)}
                                     </span>

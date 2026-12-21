@@ -86,6 +86,24 @@ beforeAll(() => {
 beforeEach(() => vi.clearAllMocks());
 
 describe('ProductSearchPanel', () => {
+    it('shows the promotion price with the list price struck out and the percentage', () => {
+        const promo = { ...(products[0] as object), sale_price: 40500, list_price: 45000, discount_percent: 10 };
+        setup({ query: 'col', results: [promo] as never[] });
+
+        expect(
+            screen.getByRole('button', { name: /Agregar Collar de perlas Luna al carrito, .*40\.500, con 10 % de descuento/ }),
+        ).toBeInTheDocument();
+        expect(screen.getByText('−10 %')).toBeInTheDocument();
+        expect(screen.getByText(/45\.000/).tagName).toBe('S');
+    });
+
+    it('shows no promotion marks on a product without one', () => {
+        setup({ query: 'col', results: [products[0]] as never[] });
+
+        expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/45\.000/, { selector: 's' })).not.toBeInTheDocument();
+    });
+
     it('invites to search when nothing was typed and the cart is empty', () => {
         setup();
 

@@ -26,12 +26,14 @@ class SaleProduct extends Model
         'product_id',
         'quantity',
         'price',
+        'list_price',
         'purchase_price_snapshot',
         'subtotal',
     ];
 
     protected $casts = [
         'purchase_price_snapshot' => 'decimal:2',
+        'list_price' => 'decimal:2',
     ];
 
     public function sale(): BelongsTo
