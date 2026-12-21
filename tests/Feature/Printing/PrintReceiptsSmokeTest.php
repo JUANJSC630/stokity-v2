@@ -32,6 +32,12 @@ function printedBytes($response): string
     return $bytes;
 }
 
+/** Prints the sale of the test on 58 mm paper with the given margins and cut of the computer. */
+function printedReceipt(Tests\TestCase $test, array $profile = []): string
+{
+    return printedBytes($test->actingAs($test->admin)->getJson(route('print.receipt', [$test->sale, 'width' => 58] + $profile)));
+}
+
 beforeEach(function () {
     BusinessSetting::factory()->create(['name' => 'Tienda Prueba', 'ticket_config' => ['show_logo' => false]]);
     PaymentMethod::factory()->create(['code' => 'efectivo', 'name' => 'Efectivo', 'is_active' => true]);
@@ -208,5 +214,89 @@ describe('receipt text helpers', function () {
         expect($call('wrapLines', 'Acetaminofén 500 mg tableta recubierta caja por cien unidades', 32, 2))
             ->toBe(['Acetaminofén 500 mg tableta', 'recubierta caja por cien.'])
             ->and($call('wrapLines', 'Gasa', 32, 2))->toBe(['Gasa']);
+    });
+});
+
+describe('margins and cut of the computer that prints', function () {
+    $feeds = fn (string $bytes) => substr_count($bytes, "\x1b\x4a\x18");
+
+    it('prints exactly as before when the computer sends no profile', function () use ($feeds) {
+        $bytes = printedReceipt($this);
+
+        expect($feeds($bytes))->toBe(12)
+            ->and($bytes)->toEndWith("\x1d\x56\x41\x03");
+    });
+
+    it('follows the margins and the cut of the profile', function (array $profile, int $feedCount, string $ending) use ($feeds) {
+        $bytes = printedReceipt($this, $profile);
+
+        expect($feeds($bytes))->toBe($feedCount);
+        $ending === '' ? expect($bytes)->not->toContain("\x1d\x56") : expect($bytes)->toEndWith($ending);
+    })->with([
+        'cut in place' => [['top' => 2, 'feed' => 3, 'cut' => 'in_place'], 5, "\x1d\x56\x01"],
+        'no cut' => [['top' => 4, 'feed' => 10, 'cut' => 'none'], 14, ''],
+        'only the feed of the printer' => [['top' => 4, 'feed' => 0, 'cut' => 'to_blade'], 4, "\x1d\x56\x41\x03"],
+        'more margin on top' => [['top' => 8, 'feed' => 8, 'cut' => 'to_blade'], 16, "\x1d\x56\x41\x03"],
+        'no margins at all' => [['top' => 0, 'feed' => 0, 'cut' => 'none'], 0, ''],
+    ]);
+
+    it('keeps the margins within limits and ignores what is not valid', function (array $profile, int $feedCount, string $ending) use ($feeds) {
+        $bytes = printedReceipt($this, $profile);
+
+        expect($feeds($bytes))->toBe($feedCount)->and($bytes)->toEndWith($ending);
+    })->with([
+        'too large' => [['top' => 99, 'feed' => 99], 32, "\x1d\x56\x41\x03"],
+        'negative' => [['top' => -5, 'feed' => -1], 0, "\x1d\x56\x41\x03"],
+        'not a number' => [['top' => 'abc', 'feed' => '1; DROP'], 12, "\x1d\x56\x41\x03"],
+        'unknown cut' => [['cut' => 'laser'], 12, "\x1d\x56\x41\x03"],
+        'a list instead of a value' => [['top' => ['4'], 'cut' => ['none']], 12, "\x1d\x56\x41\x03"],
+        'fractions are cut down' => [['top' => '2.9', 'feed' => '1.2'], 3, "\x1d\x56\x41\x03"],
+    ]);
+
+    it('applies to every ticket the till prints', function (string $route) use ($feeds) {
+        $parameters = ['print.receipt' => $this->sale, 'print.return-receipt' => $this->return, 'print.credit' => $this->credit, 'print.credit-payment' => $this->payment];
+        $profile = ['top' => 1, 'feed' => 2, 'cut' => 'none', 'width' => 58];
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route($route, [$parameters[$route], ...$profile])));
+
+        expect($feeds($bytes))->toBe(3)->and($bytes)->not->toContain("\x1d\x56");
+    })->with(['print.receipt', 'print.return-receipt', 'print.credit', 'print.credit-payment']);
+
+    it('ends a credit ticket like any other when the computer sends no profile', function (string $route) use ($feeds) {
+        $parameters = ['print.credit' => $this->credit, 'print.credit-payment' => $this->payment];
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route($route, $parameters[$route])));
+
+        expect($feeds($bytes))->toBe(12)->and($bytes)->toEndWith("\x1d\x56\x41\x03");
+    })->with(['print.credit', 'print.credit-payment']);
+
+    it('applies to the test page and to price labels', function () use ($feeds) {
+        $page = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['top' => 1, 'feed' => 2, 'cut' => 'in_place', 'width' => 58])));
+        expect($feeds($page))->toBe(3)->and($page)->toEndWith("\x1d\x56\x01");
+
+        $labels = $this->actingAs($this->admin)->postJson(route('print.labels').'?cut=none', ['product_ids' => [$this->product->id]]);
+        expect(base64_decode((string) $labels->json('data')))->not->toContain("\x1d\x56");
+    });
+
+    it('does not carry the profile of one request over to the next', function () {
+        expect(printedReceipt($this, ['cut' => 'none']))->not->toContain("\x1d\x56");
+        expect(printedReceipt($this))->toEndWith("\x1d\x56\x41\x03");
+    });
+
+    it('names the variant on a calibration page and ignores anything else', function () {
+        $named = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['variant' => 'C', 'width' => 58])));
+        expect($named)->toContain('Prueba de corte: variante C')->not->toContain('Prueba de impresora');
+
+        foreach (['Z', 'c', 'CC', 'A B', '<b>', ['A']] as $invalid) {
+            $plain = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['variant' => $invalid, 'width' => 58])));
+            expect($plain)->toContain('Prueba de impresora')->not->toContain('variante');
+        }
+    });
+
+    it('prints the date of the test page inside the 32 columns of 58 mm paper', function () {
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['width' => 58])));
+
+        preg_match('/Fecha: [^\n]*\n/', $bytes, $line);
+        expect(strlen(rtrim($line[0])))->toBeLessThanOrEqual(32);
     });
 });

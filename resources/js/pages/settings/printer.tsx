@@ -5,6 +5,7 @@ import { Switch } from '@/components/ui/switch';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { CALIBRATION_VARIANTS, sameProfile, type CalibrationVariant } from '@/lib/print-profile';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
@@ -85,6 +86,7 @@ const steps = [
 export default function PrinterSettings() {
     const printer = usePrinter();
     const [testing, setTesting] = useState(false);
+    const [calibrating, setCalibrating] = useState<CalibrationVariant['id'] | null>(null);
 
     const handleTestPrint = async () => {
         setTesting(true);
@@ -96,6 +98,23 @@ export default function PrinterSettings() {
         } finally {
             setTesting(false);
         }
+    };
+
+    const handleCalibrate = async (variant: CalibrationVariant) => {
+        setCalibrating(variant.id);
+        try {
+            await printer.printCalibration(variant);
+            toast.success(`Variante ${variant.id} enviada: salen 2 tickets seguidos. Revisa que el segundo traiga «Stokity POS» completo.`);
+        } catch (err) {
+            toast.error('Error: ' + (err instanceof Error ? err.message : 'Error desconocido'));
+        } finally {
+            setCalibrating(null);
+        }
+    };
+
+    const saveVariant = (variant: CalibrationVariant) => {
+        printer.setPrintProfile(variant.profile);
+        toast.success(`Variante ${variant.id} guardada para este computador.`);
     };
 
     const statusBadge = () => {
@@ -281,6 +300,76 @@ export default function PrinterSettings() {
                         )}
                     </div>
                 </SettingsSection>
+
+                {printer.status === 'connected' && printer.selectedPrinter && (
+                    <SettingsSection title="Calibrar márgenes y corte">
+                        <div className="flex flex-col gap-4">
+                            <p className="text-sm text-muted-foreground">
+                                Úsalo si el segundo ticket sale sin el encabezado, con la primera línea corrida o con demasiado papel en blanco. Cada
+                                impresora mueve el papel distinto después de cortar.
+                            </p>
+                            <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
+                                <li>
+                                    Pulsa <strong>Imprimir 2 seguidos</strong> en una variante.
+                                </li>
+                                <li>
+                                    Mira los dos tickets. En la variante buena, los dos muestran «Stokity POS» y «variante» completos y el corte queda
+                                    limpio.
+                                </li>
+                                <li>
+                                    Pulsa <strong>Usar esta</strong> en la variante buena.
+                                </li>
+                            </ol>
+                            <ul className="flex flex-col gap-3">
+                                {CALIBRATION_VARIANTS.map((variant) => {
+                                    const inUse = sameProfile(printer.printProfile, variant.profile);
+                                    return (
+                                        <li
+                                            key={variant.id}
+                                            className="flex flex-col gap-3 rounded-xl border border-border/60 p-4 sm:flex-row sm:items-center"
+                                        >
+                                            <div className="min-w-0 flex-1 space-y-0.5">
+                                                <p className="flex items-center gap-2 text-sm font-medium">
+                                                    Variante {variant.id}: {variant.title}
+                                                    {inUse && (
+                                                        <Badge className="bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400">
+                                                            En uso
+                                                        </Badge>
+                                                    )}
+                                                </p>
+                                                <p className="text-xs text-muted-foreground">{variant.description}</p>
+                                            </div>
+                                            <div className="flex flex-wrap gap-2">
+                                                <button
+                                                    type="button"
+                                                    className={actionButton}
+                                                    aria-label={`Imprimir 2 seguidos de la variante ${variant.id}`}
+                                                    onClick={() => handleCalibrate(variant)}
+                                                    disabled={calibrating !== null}
+                                                >
+                                                    <Printer className="size-3.5" aria-hidden="true" />
+                                                    {calibrating === variant.id ? 'Imprimiendo…' : 'Imprimir 2 seguidos'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={actionButton}
+                                                    aria-label={`Usar la variante ${variant.id}`}
+                                                    onClick={() => saveVariant(variant)}
+                                                    disabled={inUse}
+                                                >
+                                                    Usar esta
+                                                </button>
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                            <p className="text-xs text-muted-foreground">
+                                Se guarda solo en este computador y se usa en todos los tickets: ventas, devoluciones, caja, créditos y etiquetas.
+                            </p>
+                        </div>
+                    </SettingsSection>
+                )}
 
                 <SettingsSection title="Certificado de seguridad">
                     <div className="flex flex-col gap-3">

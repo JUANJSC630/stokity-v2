@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
+use App\Services\Printing\PrintProfile;
 use App\Services\RemoteImageFetcher;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -21,6 +22,9 @@ use Mike42\Escpos\Printer;
 
 class PrintController extends Controller
 {
+    /** Margins and cut of the computer that asks (see PrintProfile); set at the start of every action. */
+    private ?PrintProfile $profile = null;
+
     /**
      * Serve the QZ Tray public certificate.
      * This endpoint is public — QZ Tray needs it to verify the server signature.
@@ -69,6 +73,7 @@ class PrintController extends Controller
      */
     public function receipt(Request $request, Sale $sale)
     {
+        $this->profile = PrintProfile::fromRequest($request);
         $user = Auth::user();
         abort_if($user->isRestrictedToOwnBranch() && $sale->branch_id !== $user->branch_id, 403, 'No tienes acceso a este recibo.');
 
@@ -105,6 +110,7 @@ class PrintController extends Controller
      */
     public function labels(Request $request)
     {
+        $this->profile = PrintProfile::fromRequest($request);
         $user = Auth::user();
 
         $validated = $request->validate([
@@ -155,6 +161,7 @@ class PrintController extends Controller
      */
     public function cashSessionReport(Request $request, CashSession $session)
     {
+        $this->profile = PrintProfile::fromRequest($request);
         $user = Auth::user();
         abort_if($user->isRestrictedToOwnBranch() && $session->branch_id !== $user->branch_id, 403, 'No tienes acceso a este reporte de caja.');
         abort_if(! $user->can('cash_sessions.view_all') && $session->opened_by_user_id !== $user->id, 403, 'No tienes acceso a este reporte de caja.');
@@ -305,7 +312,7 @@ class PrintController extends Controller
             $p->text("Documento de uso interno\n");
             $p->text('Impreso: '.$printedAt."\n");
             $this->feedPastDeadZone($p);
-            $p->cut();
+            $this->cutPaper($p);
         } finally {
             $bytes = $connector->getData();
             $printer->close();
@@ -319,6 +326,7 @@ class PrintController extends Controller
      */
     public function returnReceipt(Request $request, SaleReturn $saleReturn)
     {
+        $this->profile = PrintProfile::fromRequest($request);
         $saleReturn->load(['sale.branch', 'sale.client', 'sale.seller', 'sale.saleProducts', 'products']);
 
         $user = Auth::user();
@@ -446,11 +454,16 @@ class PrintController extends Controller
      */
     public function test(Request $request)
     {
+        $this->profile = PrintProfile::fromRequest($request);
         $business = BusinessSetting::getSettings();
         $config = $business->getTicketConfig();
         $cfg = array_merge(BusinessSetting::TICKET_DEFAULTS, $config);
         $paperWidth = (int) $request->query('width', $cfg['paper_width']);
         $charsPerLine = $paperWidth >= 80 ? 48 : 32;
+
+        // A calibration page says which variant of margins and cut it was printed with.
+        $variant = $request->query('variant');
+        $variant = is_string($variant) && in_array($variant, ['A', 'B', 'C', 'D', 'E'], true) ? $variant : null;
 
         $sep = str_repeat('-', $charsPerLine);
         $sep2 = str_repeat('=', $charsPerLine);
@@ -466,16 +479,12 @@ class PrintController extends Controller
             $p->setTextSize(1, 1);
             $p->setJustification(Printer::JUSTIFY_CENTER);
 
-            // Small top margin (same as printBusinessHeader)
-            $conn = $p->getPrintConnector();
-            for ($i = 0; $i < 4; $i++) {
-                $conn->write("\x1b\x4a\x18"); // ESC J 24
-            }
+            $this->feedUnits($p, $this->profile()->topUnits);
 
             $p->setTextSize(2, 2);
             $p->text("Stokity POS\n");
             $p->setTextSize(1, 1);
-            $p->text("Prueba de impresora\n");
+            $p->text($variant !== null ? "Prueba de corte: variante {$variant}\n" : "Prueba de impresora\n");
             $p->text($sep2."\n");
             $p->setJustification(Printer::JUSTIFY_LEFT);
             $p->text("Ancho: {$paperWidth} mm   Cols: {$charsPerLine}\n");
@@ -488,7 +497,7 @@ class PrintController extends Controller
             $p->setEmphasis(false);
             $p->text($sep2."\n");
             $this->feedPastDeadZone($p);
-            $p->cut();
+            $this->cutPaper($p);
         } finally {
             $bytes = $connector->getData();
             $printer->close();
@@ -507,6 +516,7 @@ class PrintController extends Controller
      */
     public function testTemplate(Request $request)
     {
+        $this->profile = PrintProfile::fromRequest($request);
         $business = BusinessSetting::getSettings();
         $dbConfig = $business->getTicketConfig();
 
@@ -711,18 +721,9 @@ class PrintController extends Controller
         $p->setTextSize(1, 1);
         $p->setJustification(Printer::JUSTIFY_CENTER);
 
-        // Small top margin: 4 × ESC J 24 = 96 dots ≈ 12mm.
-        // This bridges any gap between the previous receipt's bottom feed and
-        // the dead zone (distance between print head and cutter blade, ~20-25mm
-        // on typical 58mm printers). Combined with the ~24mm bottom feed from
-        // feedPastDeadZone() at the end of the previous receipt, this gives
-        // ~36mm of total clearance — enough for any thermal printer.
-        // For the first receipt of the day (no previous bottom feed), this 12mm
-        // ensures at least partial coverage of the dead zone.
-        $conn = $p->getPrintConnector();
-        for ($i = 0; $i < 4; $i++) {
-            $conn->write("\x1b\x4a\x18"); // ESC J 24
-        }
+        // Top margin of the profile (12 mm by default). It bridges the gap between the previous
+        // ticket's bottom feed and the dead zone between the print head and the cutter blade.
+        $this->feedUnits($p, $this->profile()->topUnits);
 
         // Logo (optional)
         if (! empty($cfg['show_logo']) && $biz->logo) {
@@ -849,7 +850,7 @@ class PrintController extends Controller
         }
 
         $this->feedPastDeadZone($p);
-        $p->cut();
+        $this->cutPaper($p);
     }
 
     /**
@@ -870,10 +871,31 @@ class PrintController extends Controller
      */
     private function feedPastDeadZone(Printer $p): void
     {
-        $conn = $p->getPrintConnector();
-        for ($i = 0; $i < 8; $i++) {
-            $conn->write("\x1b\x4a\x18"); // ESC J 24 = 24 dots per command
+        $this->feedUnits($p, $this->profile()->feedUnits);
+    }
+
+    /** Feeds the paper $units × ESC J 24 (24 dots each, about 3 mm), which is also what keeps the logo bands gap-free. */
+    private function feedUnits(Printer $p, int $units): void
+    {
+        $connector = $p->getPrintConnector();
+        for ($i = 0; $i < $units; $i++) {
+            $connector->write("\x1b\x4a\x18");
         }
+    }
+
+    /** Ends the ticket the way the printer's profile says: feed to the blade and cut, cut in place, or leave it to tear. */
+    private function cutPaper(Printer $p): void
+    {
+        match ($this->profile()->cut) {
+            PrintProfile::CUT_NONE => null,
+            PrintProfile::CUT_IN_PLACE => $p->getPrintConnector()->write("\x1d\x56\x01"),
+            default => $p->cut(),
+        };
+    }
+
+    private function profile(): PrintProfile
+    {
+        return $this->profile ??= new PrintProfile;
     }
 
     /**
@@ -908,7 +930,7 @@ class PrintController extends Controller
 
         $p->setJustification(Printer::JUSTIFY_LEFT);
         $this->feedPastDeadZone($p);
-        $p->cut();
+        $this->cutPaper($p);
     }
 
     /**
@@ -1440,6 +1462,7 @@ class PrintController extends Controller
      */
     public function creditReceipt(Request $request, CreditSale $credit)
     {
+        $this->profile = PrintProfile::fromRequest($request);
         $user = Auth::user();
         abort_if($user->isRestrictedToOwnBranch() && $credit->branch_id !== $user->branch_id, 403);
 
@@ -1542,8 +1565,8 @@ class PrintController extends Controller
             $p->text("\n");
             $p->setJustification(Printer::JUSTIFY_CENTER);
             $p->text("Gracias por su compra\n");
-            $p->feed(3);
-            $p->cut();
+            $this->feedPastDeadZone($p);
+            $this->cutPaper($p);
         } finally {
             $bytes = $connector->getData();
             $p->close();
@@ -1560,6 +1583,7 @@ class PrintController extends Controller
      */
     public function creditPaymentReceipt(Request $request, CreditPayment $payment)
     {
+        $this->profile = PrintProfile::fromRequest($request);
         $payment->load(['creditSale.client', 'creditSale.branch', 'registeredBy']);
         $credit = $payment->creditSale;
 
@@ -1645,8 +1669,8 @@ class PrintController extends Controller
             }
 
             $p->text("Gracias por su abono\n");
-            $p->feed(3);
-            $p->cut();
+            $this->feedPastDeadZone($p);
+            $this->cutPaper($p);
         } finally {
             $bytes = $connector->getData();
             $p->close();

@@ -7,6 +7,8 @@
  * Download: https://qz.io/download/
  */
 
+import { DEFAULT_PRINT_PROFILE, printProfileQuery, type CalibrationVariant, type PrintProfile } from '@/lib/print-profile';
+
 // Lazy import — qz-tray ships as a plain JS module (no TS types)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _qz: any = null;
@@ -119,86 +121,45 @@ export async function printBase64(printerName: string, base64Data: string): Prom
     }
 }
 
-// ── ESC/POS helpers ───────────────────────────────────────────────────────────
-
-function encodeText(text: string): number[] {
-    return Array.from(new TextEncoder().encode(text));
-}
-
-function buildTestTicket(paperWidth: 58 | 80): string {
-    const cols = paperWidth >= 80 ? 48 : 32;
-    const sep = '='.repeat(cols);
-    const line = '-'.repeat(cols);
-
-    const bytes: number[] = [];
-
-    const w = (...b: number[]) => bytes.push(...b);
-    const t = (text: string) => bytes.push(...encodeText(text));
-
-    // Do NOT send ESC @ (0x1b 0x40) — it retracts paper on thermal printers.
-
-    // ESC 2: reset line spacing to default (previous job may have left it tiny)
-    w(0x1b, 0x32);
-
-    // Small top margin: 4 × ESC J 24 = 96 dots ≈ 12mm
-    for (let i = 0; i < 4; i++) {
-        w(0x1b, 0x4a, 0x18);
-    }
-
-    // Center alignment
-    w(0x1b, 0x61, 0x01);
-    // Double height + width
-    w(0x1d, 0x21, 0x11);
-    t('Stokity POS\n');
-    // Normal size
-    w(0x1d, 0x21, 0x00);
-    t('Prueba de impresora\n');
-    t(sep + '\n');
-
-    // Left alignment
-    w(0x1b, 0x61, 0x00);
-    t(`Ancho: ${paperWidth} mm   Cols: ${cols}\n`);
-    t(`Fecha: ${new Date().toLocaleString('es-CO')}\n`);
-    t(line + '\n');
-
-    // Center + bold
-    w(0x1b, 0x61, 0x01);
-    w(0x1b, 0x45, 0x01);
-    t('Si ves este recibo,\n');
-    t('la impresora funciona!\n');
-    // Bold off
-    w(0x1b, 0x45, 0x00);
-    t(sep + '\n');
-
-    // Dead zone feed: 8 × ESC J 24 = 192 dots ≈ 24mm — pushes all content
-    // past the cutter blade so the next receipt starts with no top margin.
-    for (let i = 0; i < 8; i++) {
-        w(0x1b, 0x4a, 0x18); // ESC J 24
-    }
-    // Partial cut
-    w(0x1d, 0x56, 0x41, 0x00);
-
-    // Convert to base64
-    let binary = '';
-    bytes.forEach((b) => (binary += String.fromCharCode(b)));
-    return btoa(binary);
+/**
+ * Fetch the test page from the server (it is built like every ticket, with the same margins and cut)
+ * and send it to the printer.
+ */
+export async function printTest(printerName: string, paperWidth: 58 | 80 = 80, profile: PrintProfile = DEFAULT_PRINT_PROFILE): Promise<void> {
+    await printBase64(printerName, await fetchTestPage(paperWidth, profile));
 }
 
 /**
- * Print a test page to verify printer connectivity.
- * Bytes are generated locally — no backend call needed.
+ * Print the same calibration page several times in a row with the margins and cut of one variant.
+ * The loss of the first lines shows from the second ticket on, so one print is not enough to judge.
  */
-export async function printTest(printerName: string, paperWidth: 58 | 80 = 80): Promise<void> {
-    const base64 = buildTestTicket(paperWidth);
-    await printBase64(printerName, base64);
+export async function printCalibration(printerName: string, paperWidth: 58 | 80, variant: CalibrationVariant, copies = 2): Promise<void> {
+    const data = await fetchTestPage(paperWidth, variant.profile, variant.id);
+    for (let copy = 0; copy < copies; copy++) {
+        await printBase64(printerName, data);
+    }
+}
+
+async function fetchTestPage(paperWidth: number, profile: PrintProfile, variant?: string): Promise<string> {
+    const query = `width=${paperWidth}&${printProfileQuery(profile)}${variant ? `&variant=${variant}` : ''}`;
+    const res = await fetch(`/print/test?${query}`, {
+        cache: 'no-cache',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    });
+
+    if (!res.ok) {
+        throw new Error(`Test page fetch failed: ${res.status}`);
+    }
+
+    return ((await res.json()) as { data: string }).data;
 }
 
 /**
  * Fetch ESC/POS receipt bytes from the server and send to printer.
  */
-export async function printReceipt(saleId: number, printerName: string): Promise<void> {
+export async function printReceipt(saleId: number, printerName: string, profile: PrintProfile = DEFAULT_PRINT_PROFILE): Promise<void> {
     // paper_width is read from ticket_config in DB — single source of truth.
-    const res = await fetch(`/print/receipt/${saleId}`, {
+    const res = await fetch(`/print/receipt/${saleId}?${printProfileQuery(profile)}`, {
         cache: 'no-cache',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
     });
@@ -214,8 +175,8 @@ export async function printReceipt(saleId: number, printerName: string): Promise
 /**
  * Fetch ESC/POS cash session arqueo report from the server and send to printer.
  */
-export async function printCashSession(sessionId: number, printerName: string): Promise<void> {
-    const res = await fetch(`/print/cash-session/${sessionId}`, {
+export async function printCashSession(sessionId: number, printerName: string, profile: PrintProfile = DEFAULT_PRINT_PROFILE): Promise<void> {
+    const res = await fetch(`/print/cash-session/${sessionId}?${printProfileQuery(profile)}`, {
         cache: 'no-cache',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
     });
@@ -231,8 +192,8 @@ export async function printCashSession(sessionId: number, printerName: string): 
 /**
  * Fetch ESC/POS return receipt bytes from the server and send to printer.
  */
-export async function printReturn(saleReturnId: number, printerName: string): Promise<void> {
-    const res = await fetch(`/print/return-receipt/${saleReturnId}`, {
+export async function printReturn(saleReturnId: number, printerName: string, profile: PrintProfile = DEFAULT_PRINT_PROFILE): Promise<void> {
+    const res = await fetch(`/print/return-receipt/${saleReturnId}?${printProfileQuery(profile)}`, {
         cache: 'no-cache',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
     });
@@ -265,8 +226,12 @@ function readXsrfToken(): string {
  * than productIds.length: the server silently drops any product outside
  * the caller's branch/tenant instead of failing the whole batch.
  */
-export async function printLabels(productIds: number[], printerName: string): Promise<{ printedCount: number }> {
-    const res = await fetch('/print/labels', {
+export async function printLabels(
+    productIds: number[],
+    printerName: string,
+    profile: PrintProfile = DEFAULT_PRINT_PROFILE,
+): Promise<{ printedCount: number }> {
+    const res = await fetch(`/print/labels?${printProfileQuery(profile)}`, {
         method: 'POST',
         cache: 'no-cache',
         headers: {
