@@ -1,0 +1,88 @@
+/** Cut of a ticket: the printer feeds to the blade and cuts, cuts where the paper stands, or leaves it to tear. */
+export type CutMode = 'to_blade' | 'in_place' | 'none';
+
+/**
+ * How a printer wants the paper moved around each ticket. It is kept per computer (the printer is
+ * the computer's) and sent with every print request; the server turns it into the feed and cut bytes.
+ */
+export interface PrintProfile {
+    /** Blank paper before the first line, in feeds of about 3 mm. */
+    top: number;
+    /** Paper fed after the last line, in feeds of about 3 mm. */
+    feed: number;
+    cut: CutMode;
+}
+
+export const MAX_PROFILE_UNITS = 16;
+
+const CUT_MODES: readonly CutMode[] = ['to_blade', 'in_place', 'none'];
+
+/** What every ticket used before profiles existed: 12 mm on top, 24 mm after, and the printer's own feed to the blade. */
+export const DEFAULT_PRINT_PROFILE: PrintProfile = { top: 4, feed: 8, cut: 'to_blade' };
+
+export interface CalibrationVariant {
+    id: 'A' | 'B' | 'C' | 'D' | 'E';
+    title: string;
+    description: string;
+    profile: PrintProfile;
+}
+
+/** The ways to try when the second ticket in a row loses its first lines: each one moves or cuts the paper differently. */
+export const CALIBRATION_VARIANTS: readonly CalibrationVariant[] = [
+    {
+        id: 'A',
+        title: 'Actual',
+        description: 'Avanza 24 mm y la impresora avanza hasta la cuchilla antes de cortar.',
+        profile: DEFAULT_PRINT_PROFILE,
+    },
+    {
+        id: 'B',
+        title: 'Cortar sin avanzar más',
+        description: 'Avanza 24 mm y corta ahí mismo, sin que la impresora avance otra vez.',
+        profile: { top: 4, feed: 8, cut: 'in_place' },
+    },
+    {
+        id: 'C',
+        title: 'Solo el avance de la impresora',
+        description: 'No avanza por su cuenta: deja que la impresora avance hasta la cuchilla y corte.',
+        profile: { top: 4, feed: 0, cut: 'to_blade' },
+    },
+    {
+        id: 'D',
+        title: 'Más margen arriba',
+        description: 'Deja 24 mm en blanco antes de la primera línea, por si la impresora retrocede el papel.',
+        profile: { top: 8, feed: 8, cut: 'to_blade' },
+    },
+    {
+        id: 'E',
+        title: 'Sin corte automático',
+        description: 'No corta: avanza el papel y lo rompes a mano. Sirve para saber si el corte es la causa.',
+        profile: { top: 4, feed: 10, cut: 'none' },
+    },
+];
+
+export function printProfileQuery(profile: PrintProfile): string {
+    return `top=${profile.top}&feed=${profile.feed}&cut=${profile.cut}`;
+}
+
+export function sameProfile(a: PrintProfile, b: PrintProfile): boolean {
+    return a.top === b.top && a.feed === b.feed && a.cut === b.cut;
+}
+
+function isUnits(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_PROFILE_UNITS;
+}
+
+/** Reads a saved profile; anything missing, damaged or out of range gives the default instead of a broken ticket. */
+export function parsePrintProfile(raw: string | null): PrintProfile {
+    if (!raw) return DEFAULT_PRINT_PROFILE;
+    try {
+        const value = JSON.parse(raw) as Partial<PrintProfile> | null;
+        if (value && isUnits(value.top) && isUnits(value.feed) && CUT_MODES.includes(value.cut as CutMode)) {
+            return { top: value.top, feed: value.feed, cut: value.cut as CutMode };
+        }
+    } catch {
+        // damaged value: fall through to the default
+    }
+    return DEFAULT_PRINT_PROFILE;
+}

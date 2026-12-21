@@ -1,4 +1,5 @@
 /** Characterization tests for the business, printer and ticket template settings pages: pin today's behavior before the redesign. */
+import { DEFAULT_PRINT_PROFILE } from '@/lib/print-profile';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import toast from 'react-hot-toast';
@@ -70,9 +71,12 @@ const makePrinter = (overrides: Record<string, unknown> = {}) => ({
     selectedPrinter: '',
     paperWidth: 80,
     autoPrint: true,
+    printProfile: DEFAULT_PRINT_PROFILE,
     setSelectedPrinter: vi.fn(),
     setPaperWidth: vi.fn(),
     setAutoPrint: vi.fn(),
+    setPrintProfile: vi.fn(),
+    printCalibration: vi.fn(async () => {}),
     connect: vi.fn(async () => {}),
     disconnect: vi.fn(async () => {}),
     printTest: vi.fn(async () => {}),
@@ -311,11 +315,84 @@ describe('Printer settings', () => {
         render(<PrinterSettings />);
 
         expect(screen.getByRole('link', { name: /Descargar certificado/ })).toHaveAttribute('href', '/qz/certificate/download');
-        const steps = screen.getAllByRole('listitem');
+        const steps = within(screen.getByText('Descargar e instalar QZ Tray').closest('ol') as HTMLElement).getAllByRole('listitem');
         expect(steps.length).toBe(5);
         expect(within(steps[0]).getByText('Descargar e instalar QZ Tray').className).toContain('line-through');
         expect(within(steps[4]).getByText('¡Listo! Conecta y selecciona tu impresora').className).toContain('line-through');
         expect(within(steps[1]).getByText('Descargar el certificado de Stokity').className).not.toContain('line-through');
+    });
+});
+
+describe('Printer calibration', () => {
+    const connected = (overrides: Record<string, unknown> = {}) =>
+        makePrinter({ status: 'connected', printers: ['POS-58'], selectedPrinter: 'POS-58', paperWidth: 58, ...overrides });
+    const heading = () => screen.queryByText('Calibrar márgenes y corte');
+
+    it('appears only when a printer is connected and selected', () => {
+        env.printer = makePrinter({ status: 'idle' });
+        const { unmount } = render(<PrinterSettings />);
+        expect(heading()).not.toBeInTheDocument();
+        unmount();
+
+        env.printer = makePrinter({ status: 'connected', printers: ['POS-58'], selectedPrinter: '' });
+        const second = render(<PrinterSettings />);
+        expect(heading()).not.toBeInTheDocument();
+        second.unmount();
+
+        env.printer = connected();
+        render(<PrinterSettings />);
+        expect(heading()).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /^Imprimir 2 seguidos de la variante/ })).toHaveLength(5);
+    });
+
+    it('prints the chosen variant twice in a row and says what to look at', async () => {
+        const printer = connected();
+        env.printer = printer;
+        render(<PrinterSettings />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir 2 seguidos de la variante B' }));
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Variante B enviada: salen 2 tickets seguidos')));
+        expect(printer.printCalibration).toHaveBeenCalledTimes(1);
+        expect(printer.printCalibration).toHaveBeenCalledWith(expect.objectContaining({ id: 'B', profile: { top: 4, feed: 8, cut: 'in_place' } }));
+    });
+
+    it('reports a calibration print that failed', async () => {
+        env.printer = connected({ printCalibration: vi.fn(async () => Promise.reject(new Error('QZ Tray no está conectado'))) });
+        render(<PrinterSettings />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir 2 seguidos de la variante A' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Error: QZ Tray no está conectado'));
+    });
+
+    it('keeps the other variants from printing while one is on its way', async () => {
+        let finish: () => void = () => {};
+        env.printer = connected({ printCalibration: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) });
+        render(<PrinterSettings />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir 2 seguidos de la variante C' }));
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Imprimir 2 seguidos de la variante C' })).toHaveTextContent('Imprimiendo…'));
+        expect(screen.getByRole('button', { name: 'Imprimir 2 seguidos de la variante D' })).toBeDisabled();
+
+        finish();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Imprimir 2 seguidos de la variante D' })).toBeEnabled());
+    });
+
+    it('marks the variant in use and saves another one for this computer', () => {
+        const printer = connected({ printProfile: { top: 4, feed: 8, cut: 'to_blade' } });
+        env.printer = printer;
+        render(<PrinterSettings />);
+
+        expect(screen.getAllByText('En uso')).toHaveLength(1);
+        expect(screen.getByRole('button', { name: 'Usar la variante A' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Usar la variante D' })).toBeEnabled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Usar la variante D' }));
+
+        expect(printer.setPrintProfile).toHaveBeenCalledWith({ top: 8, feed: 8, cut: 'to_blade' });
+        expect(toast.success).toHaveBeenCalledWith('Variante D guardada para este computador.');
     });
 });
 
