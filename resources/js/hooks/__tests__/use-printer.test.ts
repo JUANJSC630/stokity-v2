@@ -127,7 +127,7 @@ describe('usePrinter', () => {
         });
 
         it('loads the profile saved on this computer and sends it with every ticket', async () => {
-            const saved = { top: 8, feed: 8, cut: 'in_place' };
+            const saved = { top: 8, feed: 8, cut: 'in_place', pad: 64 };
             localStorage.setItem('stokity_print_profile', JSON.stringify(saved));
             const { result } = await connectWith();
 

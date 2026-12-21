@@ -342,7 +342,7 @@ describe('Printer calibration', () => {
         env.printer = connected();
         render(<PrinterSettings />);
         expect(heading()).toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: /^Imprimir 2 seguidos de la variante/ })).toHaveLength(5);
+        expect(screen.getAllByRole('button', { name: /^Imprimir 2 seguidos de la variante/ })).toHaveLength(7);
     });
 
     it('prints the chosen variant twice in a row and says what to look at', async () => {
@@ -354,7 +354,9 @@ describe('Printer calibration', () => {
 
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Variante B enviada: salen 2 tickets seguidos')));
         expect(printer.printCalibration).toHaveBeenCalledTimes(1);
-        expect(printer.printCalibration).toHaveBeenCalledWith(expect.objectContaining({ id: 'B', profile: { top: 4, feed: 8, cut: 'in_place' } }));
+        expect(printer.printCalibration).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'B', profile: { top: 4, feed: 8, cut: 'in_place', pad: 0 } }),
+        );
     });
 
     it('reports a calibration print that failed', async () => {
@@ -381,7 +383,7 @@ describe('Printer calibration', () => {
     });
 
     it('marks the variant in use and saves another one for this computer', () => {
-        const printer = connected({ printProfile: { top: 4, feed: 8, cut: 'to_blade' } });
+        const printer = connected({ printProfile: { top: 4, feed: 8, cut: 'to_blade', pad: 0 } });
         env.printer = printer;
         render(<PrinterSettings />);
 
@@ -391,7 +393,7 @@ describe('Printer calibration', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Usar la variante D' }));
 
-        expect(printer.setPrintProfile).toHaveBeenCalledWith({ top: 8, feed: 8, cut: 'to_blade' });
+        expect(printer.setPrintProfile).toHaveBeenCalledWith({ top: 8, feed: 8, cut: 'to_blade', pad: 0 });
         expect(toast.success).toHaveBeenCalledWith('Variante D guardada para este computador.');
     });
 });

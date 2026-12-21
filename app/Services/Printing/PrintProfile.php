@@ -10,6 +10,9 @@ use Illuminate\Http\Request;
  * cut and lose the first lines of the next ticket), so each computer keeps its own profile and
  * sends it with every print request. Without one, the defaults below are what every ticket used
  * until now, so a computer that never calibrates prints exactly as before.
+ *
+ * `padBytes` covers a printer that throws away the first packet (64 bytes) of every job: the ticket
+ * starts with that many NUL bytes, which ESC/POS ignores, so what is thrown away is only padding.
  */
 final class PrintProfile
 {
@@ -27,13 +30,17 @@ final class PrintProfile
     /** A unit is one ESC J 24 feed: 24 dots, about 3 mm at 203 DPI. */
     public const MAX_UNITS = 16;
 
+    /** Most blank bytes a ticket may start with. */
+    public const MAX_PAD_BYTES = 256;
+
     public function __construct(
         public readonly int $topUnits = 4,
         public readonly int $feedUnits = 8,
         public readonly string $cut = self::CUT_TO_BLADE,
+        public readonly int $padBytes = 0,
     ) {}
 
-    /** Reads `top`, `feed` and `cut` from the query or the body; anything missing or invalid keeps its default. */
+    /** Reads `top`, `feed`, `cut` and `pad` from the query or the body; anything missing or invalid keeps its default. */
     public static function fromRequest(Request $request): self
     {
         $default = new self;
@@ -43,15 +50,16 @@ final class PrintProfile
             topUnits: self::units($request->input('top'), $default->topUnits),
             feedUnits: self::units($request->input('feed'), $default->feedUnits),
             cut: is_string($cut) && in_array($cut, self::CUTS, true) ? $cut : $default->cut,
+            padBytes: self::units($request->input('pad'), $default->padBytes, self::MAX_PAD_BYTES),
         );
     }
 
-    private static function units(mixed $value, int $default): int
+    private static function units(mixed $value, int $default, int $max = self::MAX_UNITS): int
     {
         if (! is_numeric($value)) {
             return $default;
         }
 
-        return max(0, min(self::MAX_UNITS, (int) $value));
+        return max(0, min($max, (int) $value));
     }
 }
