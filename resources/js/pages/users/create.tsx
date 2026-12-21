@@ -38,6 +38,7 @@ export default function CreateUser({ branches, roles }: Props) {
         password: string;
         password_confirmation: string;
         status: boolean;
+        earns_commission: boolean;
         photo: File | null;
     }>({
         name: '',
@@ -47,6 +48,7 @@ export default function CreateUser({ branches, roles }: Props) {
         password: '',
         password_confirmation: '',
         status: true,
+        earns_commission: false,
         photo: null,
     });
 

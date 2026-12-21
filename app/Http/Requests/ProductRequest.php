@@ -73,6 +73,7 @@ class ProductRequest extends FormRequest
             'sale_price' => 'required|numeric|min:0',
             'discount_percent' => 'nullable|numeric|min:0|max:99.99',
             'discount_ends_on' => 'nullable|date',
+            'commission_percent' => 'nullable|numeric|min:0|max:100',
             'tax' => 'required|numeric|min:0|max:100',
             'stock' => $this->isMethod('POST') && $this->input('type', 'producto') === 'producto'
                 ? 'required|integer|min:0'
@@ -120,6 +121,7 @@ class ProductRequest extends FormRequest
             'sale_price' => 'precio de venta',
             'discount_percent' => 'descuento',
             'discount_ends_on' => 'fecha fin del descuento',
+            'commission_percent' => 'comisión',
             'tax' => 'impuesto',
             'stock' => 'inventario',
             'min_stock' => 'inventario mínimo',

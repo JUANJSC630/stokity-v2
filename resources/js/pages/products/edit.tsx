@@ -4,7 +4,7 @@ import { ControlFlagsFields, emptyControlFlags } from '@/components/products/con
 import { DrugInfoFields, emptyDrugInfo } from '@/components/products/drug-info-fields';
 import { GalleryAltText } from '@/components/products/gallery-alt-text';
 import { emptyPresentations, PresentationFields } from '@/components/products/presentation-fields';
-import { MoneyField, NumberField, PromotionFields, SwitchRow, TaxField } from '@/components/products/product-fields';
+import { CommissionField, MoneyField, NumberField, PromotionFields, SwitchRow, TaxField } from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields } from '@/components/products/storefront-info-fields';
 import { TagPicker } from '@/components/products/tag-picker';
 import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect, Section } from '@/components/sales/form-fields';
@@ -133,6 +133,7 @@ export default function EditProduct({
         sale_price: Number(product.sale_price),
         discount_percent: product.discount_percent != null ? Number(product.discount_percent) : ('' as number | ''),
         discount_ends_on: product.discount_ends_on ? String(product.discount_ends_on).slice(0, 10) : '',
+        commission_percent: product.commission_percent != null ? Number(product.commission_percent) : ('' as number | ''),
         tax: Number(product.tax || 19),
         min_stock: product.min_stock as number | '',
         category_id: product.category_id,
@@ -411,6 +412,17 @@ export default function EditProduct({
                                     onEndsOn={(value) => form.setData('discount_ends_on', value)}
                                     percentError={form.errors.discount_percent}
                                     endsOnError={form.errors.discount_ends_on}
+                                />
+                            )}
+                            {moduleEnabled('commissions') && (
+                                <CommissionField
+                                    value={form.data.commission_percent}
+                                    tax={Number(form.data.tax)}
+                                    onChange={(value) => {
+                                        form.setData('commission_percent', value);
+                                        form.clearErrors('commission_percent');
+                                    }}
+                                    error={form.errors.commission_percent}
                                 />
                             )}
                         </FormPanel>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Services\Commissions\CommissionService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $product_id
  * @property int $quantity
  * @property float $price
+ * @property float|null $list_price
  * @property float $subtotal
+ * @property float|null $commission_percent
+ * @property float|null $commission_amount
  * @property \App\Models\Sale $sale
  * @property \App\Models\Product|null $product
  */
@@ -21,12 +25,34 @@ class SaleProduct extends Model
 {
     use BelongsToTenant, HasFactory;
 
+    /**
+     * Every path that sells (POS, quotes completed, credit sales) creates its lines here, so the commission of a
+     * line is worked out in this one place, with the business module off it costs nothing.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (SaleProduct $line) {
+            if ($line->commission_amount !== null) {
+                return;
+            }
+
+            $snapshot = app(CommissionService::class)->snapshot($line);
+
+            if ($snapshot !== null) {
+                $line->commission_percent = $snapshot['percent'];
+                $line->commission_amount = $snapshot['amount'];
+            }
+        });
+    }
+
     protected $fillable = [
         'sale_id',
         'product_id',
         'quantity',
         'price',
         'list_price',
+        'commission_percent',
+        'commission_amount',
         'purchase_price_snapshot',
         'subtotal',
     ];
@@ -34,6 +60,8 @@ class SaleProduct extends Model
     protected $casts = [
         'purchase_price_snapshot' => 'decimal:2',
         'list_price' => 'decimal:2',
+        'commission_percent' => 'decimal:2',
+        'commission_amount' => 'decimal:2',
     ];
 
     public function sale(): BelongsTo

@@ -204,6 +204,8 @@ class DefaultRoleProvisioner
             'settings.appearance.update', 'settings.printer.manage',
             'settings.roles.manage', 'settings.modules.manage',
             'sales.view_deleted', 'sales.update', 'sales.delete', 'sales.view_audit', 'reports.branches.view',
+            // What each seller earns is the administrator's to see (and to share from the role editor).
+            'commissions.view', 'commissions.view_own',
             'cash_sessions.view_all',
             'dashboard.low_stock.view', 'dashboard.branch_sales.view',
             'clients.wholesale.manage',
@@ -237,8 +239,9 @@ class DefaultRoleProvisioner
             'credits.view', 'credits.create', 'credits.register_payment', 'credits.view_receivables',
             'cash_sessions.view', 'cash_sessions.open', 'cash_sessions.close', 'cash_sessions.movements',
             'payment_methods.view',
-            // Optional module — hidden and denied while the tenant has it off.
+            // Optional modules — hidden and denied while the tenant has them off.
             'batches.view',
+            'commissions.view_own',
         ];
     }
 }

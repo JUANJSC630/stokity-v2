@@ -13,6 +13,7 @@ const env = vi.hoisted(() => ({
     post: vi.fn(),
     flash: {} as { error?: string },
     scans: {} as Record<string, (code: string) => unknown>,
+    features: [] as string[],
     lastData: {} as Record<string, unknown>,
     hasWebStore: true,
 }));
@@ -29,6 +30,7 @@ vi.mock('@inertiajs/react', async () => {
                 business: { brand_color: '#C4686F' },
                 auth: { permissions: ['products.update'] },
                 hasWebStore: env.hasWebStore,
+                features: env.features,
             },
         }),
         useForm: (initial: Record<string, unknown>) => {
@@ -116,6 +118,7 @@ beforeAll(() => {
 beforeEach(() => {
     vi.clearAllMocks();
     env.flash = {};
+    env.features = [];
     Cookies.remove('stokity_product_tax');
 });
 
@@ -198,6 +201,7 @@ describe('New product', () => {
             sale_price: 150000,
             discount_percent: '',
             discount_ends_on: '',
+            commission_percent: '',
             tax: 19,
             stock: 12,
             min_stock: 3,
@@ -320,6 +324,84 @@ describe('Product forms without a web store', () => {
         expect(screen.queryByText('Etiquetas')).not.toBeInTheDocument();
         expect(screen.queryByText('Ley 1480', { exact: false })).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Material')).not.toBeInTheDocument();
+    });
+});
+
+describe('Product forms: commission', () => {
+    it('has no commission field without the module', () => {
+        renderCreate();
+
+        expect(document.getElementById('commission_percent')).toBeNull();
+    });
+
+    it('offers it with the module, empty for a new product, and sends what was typed', () => {
+        env.features = ['commissions'];
+        renderCreate();
+        expect(field('commission_percent').value).toBe('');
+
+        typeInto('name', 'Bolso');
+        typeInto('code', 'SKU-1');
+        fireEvent.change(combos()[0], { target: { value: '1' } });
+        fireEvent.change(combos()[1], { target: { value: '2' } });
+        typeInto('sale_price', '1000');
+        typeInto('stock', '1');
+        typeInto('min_stock', '1');
+        typeInto('commission_percent', '10');
+        submitForm(/Guardar Producto/);
+
+        expect(env.post).toHaveBeenCalledWith('/products', expect.anything(), expect.objectContaining({ commission_percent: 10 }));
+    });
+
+    it('warns that a product with tax earns no commission, and says how to fix it', () => {
+        env.features = ['commissions'];
+        renderCreate();
+
+        expect(screen.getByText(/lleva IVA, así que no genera comisión/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Sin IVA (0%)' }));
+
+        expect(screen.queryByText(/lleva IVA, así que no genera comisión/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Se calcula sobre el precio de lista/)).toBeInTheDocument();
+    });
+
+    it('shows the commission of a product being edited and sends it changed or empty', () => {
+        env.features = ['commissions'];
+        render(
+            <Tooltip.Provider>
+                <EditProduct
+                    product={
+                        {
+                            id: 9,
+                            name: 'Bolso',
+                            code: 'SKU-9',
+                            description: '',
+                            purchase_price: '1',
+                            sale_price: '2',
+                            tax: 0,
+                            stock: 1,
+                            min_stock: 1,
+                            status: true,
+                            type: 'producto',
+                            variable_price: false,
+                            commission_percent: '7.50',
+                            category_id: 1,
+                            branch_id: 1,
+                            suppliers: [],
+                        } as never
+                    }
+                    categories={categories as never}
+                    branches={branches as never}
+                    suppliers={[] as never}
+                    tags={[] as never}
+                    userBranchId={null}
+                />
+            </Tooltip.Provider>,
+        );
+
+        expect(field('commission_percent').value).toBe('7.5');
+        typeInto('commission_percent', '');
+        submitForm('Guardar Cambios');
+
+        expect(env.post).toHaveBeenLastCalledWith('/products/9', expect.anything(), expect.objectContaining({ commission_percent: '' }));
     });
 });
 
