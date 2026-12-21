@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CartLine } from '../cart-line';
+import { CartLine, quantityError } from '../cart-line';
 import { CashTender } from '../cash-tender';
 
 const product = (overrides: Record<string, unknown> = {}) => ({
@@ -15,7 +15,7 @@ const product = (overrides: Record<string, unknown> = {}) => ({
 });
 
 function line(overrides: Record<string, unknown> = {}, quantity = 2) {
-    const handlers = { onDecrease: vi.fn(), onIncrease: vi.fn(), onTypeQuantity: vi.fn(), onRemove: vi.fn() };
+    const handlers = { onDecrease: vi.fn(), onIncrease: vi.fn(), onTypeQuantity: vi.fn(), onRemove: vi.fn(), onValidityChange: vi.fn() };
     render(
         <ul>
             <CartLine item={{ product: product(overrides) as never, quantity, subtotal: quantity * 45000 }} {...handlers} />
@@ -49,6 +49,7 @@ describe('CartLine', () => {
         const handlers = line();
         const box = screen.getByLabelText('Cantidad de Collar Luna');
 
+        fireEvent.focus(box);
         fireEvent.change(box, { target: { value: '4' } });
         fireEvent.change(box, { target: { value: '0' } });
         fireEvent.change(box, { target: { value: '' } });
@@ -170,5 +171,124 @@ describe('CashTender', () => {
         tender({ total: 0, amountPaid: 10000 });
 
         expect(screen.queryByText('Cambio:')).not.toBeInTheDocument();
+    });
+});
+
+describe('CartLine quantity box', () => {
+    const box = () => screen.getByLabelText('Cantidad de Collar Luna');
+
+    it('can be emptied while typing a new number, and only the finished number reaches the cart', () => {
+        const handlers = line({ stock: 50 }, 4);
+
+        fireEvent.focus(box());
+        fireEvent.change(box(), { target: { value: '' } });
+        expect(box()).toHaveValue('');
+        expect(box()).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('alert')).toHaveTextContent('Escribe la cantidad. Corrígela para poder cobrar, o pulsa Esc para dejar 4.');
+        expect(handlers.onValidityChange).toHaveBeenLastCalledWith(false);
+
+        fireEvent.change(box(), { target: { value: '1' } });
+        fireEvent.change(box(), { target: { value: '12' } });
+
+        expect(box()).toHaveValue('12');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(handlers.onTypeQuantity).toHaveBeenNthCalledWith(1, 1);
+        expect(handlers.onTypeQuantity).toHaveBeenNthCalledWith(2, 12);
+        expect(handlers.onValidityChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('refuses more than the stock with a message instead of silently cutting it', () => {
+        const handlers = line({ stock: 5 }, 4);
+
+        fireEvent.focus(box());
+        fireEvent.change(box(), { target: { value: '40' } });
+
+        expect(box()).toHaveValue('40');
+        expect(screen.getByRole('alert')).toHaveTextContent('Solo hay 5 disponibles. Corrígela para poder cobrar, o pulsa Esc para dejar 4.');
+        expect(handlers.onTypeQuantity).not.toHaveBeenCalled();
+        expect(handlers.onValidityChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('keeps an invalid quantity in red after leaving the box, so a click elsewhere never changes it silently', () => {
+        const handlers = line({ stock: 5 }, 4);
+
+        fireEvent.focus(box());
+        fireEvent.change(box(), { target: { value: '9' } });
+        fireEvent.blur(box());
+        fireEvent.focus(box());
+
+        expect(box()).toHaveValue('9');
+        expect(screen.getByRole('alert')).toHaveTextContent('Solo hay 5 disponibles');
+        expect(handlers.onValidityChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('goes back to the quantity in the cart with Escape', () => {
+        const handlers = line({ stock: 5 }, 4);
+
+        box().focus();
+        fireEvent.focus(box());
+        fireEvent.change(box(), { target: { value: '' } });
+        fireEvent.keyDown(box(), { key: 'Escape' });
+
+        expect(box()).toHaveValue('4');
+        expect(box()).not.toHaveFocus();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(handlers.onValidityChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('drops what was typed when a button sets the quantity', () => {
+        const handlers = line({ stock: 5 }, 4);
+
+        fireEvent.focus(box());
+        fireEvent.change(box(), { target: { value: '' } });
+        fireEvent.click(screen.getByLabelText('Disminuir cantidad de Collar Luna'));
+
+        expect(handlers.onDecrease).toHaveBeenCalledTimes(1);
+        expect(box()).toHaveValue('4');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(handlers.onValidityChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('keeps only digits', () => {
+        const handlers = line({ stock: 50 }, 2);
+
+        fireEvent.focus(box());
+        fireEvent.change(box(), { target: { value: '1a2-' } });
+
+        expect(box()).toHaveValue('12');
+        expect(handlers.onTypeQuantity).toHaveBeenLastCalledWith(12);
+    });
+
+    it('lets a service take any quantity', () => {
+        const handlers = line({ type: 'servicio', stock: 0 }, 1);
+
+        fireEvent.focus(box());
+        fireEvent.change(box(), { target: { value: '250' } });
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(handlers.onTypeQuantity).toHaveBeenLastCalledWith(250);
+    });
+
+    it('finishes with Enter only when the quantity is valid', () => {
+        line({ stock: 5 }, 3);
+
+        box().focus();
+        fireEvent.focus(box());
+        fireEvent.change(box(), { target: { value: '' } });
+        fireEvent.keyDown(box(), { key: 'Enter' });
+        expect(box()).toHaveFocus();
+
+        fireEvent.change(box(), { target: { value: '5' } });
+        fireEvent.keyDown(box(), { key: 'Enter' });
+        expect(box()).not.toHaveFocus();
+    });
+
+    it('explains each invalid quantity', () => {
+        expect(quantityError('', 5)).toBe('Escribe la cantidad');
+        expect(quantityError('0', 5)).toBe('La cantidad mínima es 1');
+        expect(quantityError('6', 5)).toBe('Solo hay 5 disponibles');
+        expect(quantityError('2', 1)).toBe('Solo hay 1 disponible');
+        expect(quantityError('5', 5)).toBeNull();
+        expect(quantityError('999', null)).toBeNull();
     });
 });

@@ -129,6 +129,8 @@ export default function PosIndex({
 
     // --- State ---
     const [cart, setCart] = useState<CartItem[]>([]);
+    // Cart lines whose quantity box shows an error: the cart still holds their last valid quantity, so nothing can be charged or saved.
+    const [invalidQuantityIds, setInvalidQuantityIds] = useState<ReadonlySet<number>>(() => new Set());
     const [clientId, setClientId] = useState(defaultClientId);
     const [paymentMethod, setPaymentMethod] = useState('');
     // Lazy-initialized from the default client so a wholesale client that
@@ -370,6 +372,25 @@ export default function PosIndex({
 
     const removeFromCart = (productId: number) => setCart((prev) => prev.filter((i) => i.product.id !== productId));
 
+    const setQuantityValidity = useCallback((productId: number, valid: boolean) => {
+        setInvalidQuantityIds((prev) => {
+            if (valid !== prev.has(productId)) return prev;
+            const next = new Set(prev);
+            if (valid) next.delete(productId);
+            else next.add(productId);
+            return next;
+        });
+    }, []);
+
+    const hasInvalidQuantity = cart.some((i) => invalidQuantityIds.has(i.product.id));
+
+    /** True (and says why) when a quantity box still shows an error, so what is charged is never different from what is on screen. */
+    const blockOnInvalidQuantity = () => {
+        if (!hasInvalidQuantity) return false;
+        toast.error('Corrige la cantidad marcada en rojo antes de continuar');
+        return true;
+    };
+
     // --- Cash session handlers ---
     function handleOpenSession(e: React.FormEvent) {
         e.preventDefault();
@@ -424,6 +445,7 @@ export default function PosIndex({
             toast.error('Agrega al menos un producto');
             return;
         }
+        if (blockOnInvalidQuantity()) return;
         if (!paymentMethod) {
             toast.error('Selecciona un método de pago');
             return;
@@ -593,6 +615,7 @@ export default function PosIndex({
         clientId,
         currentSession,
         requireCashSession,
+        hasInvalidQuantity,
     ]);
 
     // --- Keyboard shortcuts ---
@@ -806,6 +829,7 @@ export default function PosIndex({
             toast.error('Agrega al menos un producto');
             return;
         }
+        if (blockOnInvalidQuantity()) return;
 
         const resetCart = () => {
             setCart([]);
@@ -892,6 +916,7 @@ export default function PosIndex({
 
     function handleCreditSubmit() {
         if (cart.length === 0) return;
+        if (blockOnInvalidQuantity()) return;
         if (!clientId || clientId === defaultClientId) {
             toast.error('Selecciona un cliente para registrar un crédito');
             return;
@@ -1155,6 +1180,7 @@ export default function PosIndex({
                                                 }
                                                 onRemove={() => removeFromCart(item.product.id)}
                                                 onSellBox={(units) => updateQty(item.product.id, Math.min(units, sellableStock(item.product)))}
+                                                onValidityChange={(valid) => setQuantityValidity(item.product.id, valid)}
                                             />
                                         ))}
                                     </ul>
