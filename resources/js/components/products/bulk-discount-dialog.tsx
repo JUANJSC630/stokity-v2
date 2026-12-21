@@ -25,12 +25,24 @@ interface BulkDiscountDialogProps {
     filterLabel: string;
     busy: boolean;
     onSubmit: (submit: BulkDiscountSubmit) => void;
+    /** What is being set: a promotion (with a last day) or the sellers' commission (no date). */
+    kind?: 'discount' | 'commission';
 }
 
 const plural = (count: number) => `${count} ${count === 1 ? 'artículo' : 'artículos'}`;
 
 /** Puts one promotion on many products at once, or takes it off. It asks once more before changing anything. */
-export function BulkDiscountDialog({ open, onOpenChange, selectedCount, filteredTotal, filterLabel, busy, onSubmit }: BulkDiscountDialogProps) {
+export function BulkDiscountDialog({
+    open,
+    onOpenChange,
+    selectedCount,
+    filteredTotal,
+    filterLabel,
+    busy,
+    onSubmit,
+    kind = 'discount',
+}: BulkDiscountDialogProps) {
+    const commission = kind === 'commission';
     const [scope, setScope] = useState<DiscountScope>(selectedCount > 0 ? 'selected' : 'filtered');
     const [percent, setPercent] = useState<number | ''>('');
     const [endsOn, setEndsOn] = useState('');
@@ -54,8 +66,8 @@ export function BulkDiscountDialog({ open, onOpenChange, selectedCount, filtered
     const target = scope === 'selected' ? selectedCount : filteredTotal;
 
     const askToApply = () => {
-        if (percent === '' || percent <= 0 || percent >= 100) {
-            setError('Escribe un descuento mayor que 0 y menor que 100.');
+        if (percent === '' || percent <= 0 || (commission ? percent > 100 : percent >= 100)) {
+            setError(commission ? 'Escribe una comisión mayor que 0 y hasta 100.' : 'Escribe un descuento mayor que 0 y menor que 100.');
             return;
         }
         setError('');
@@ -73,18 +85,24 @@ export function BulkDiscountDialog({ open, onOpenChange, selectedCount, filtered
         onSubmit({
             scope,
             percent: removing ? null : (percent as number),
-            endsOn: removing || endsOn === '' ? null : endsOn,
+            endsOn: removing || commission || endsOn === '' ? null : endsOn,
         });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{step === 'confirm' ? 'Confirma el cambio' : 'Descuento a varios productos'}</DialogTitle>
+                    <DialogTitle>
+                        {step === 'confirm' ? 'Confirma el cambio' : commission ? 'Comisión a varios productos' : 'Descuento a varios productos'}
+                    </DialogTitle>
                     <DialogDescription>
-                        {step === 'confirm'
-                            ? 'Revisa antes de aplicar. El descuento se aplica solo en el punto de venta y se puede quitar cuando quieras.'
-                            : 'El punto de venta aplica el descuento al vender. Los servicios de precio variable no se tocan.'}
+                        {commission
+                            ? step === 'confirm'
+                                ? 'Revisa antes de aplicar. La comisión se calcula al vender: las ventas que ya hiciste no cambian.'
+                                : 'Es lo que gana el vendedor por cada venta, sobre el precio de lista. Solo la genera un producto sin IVA.'
+                            : step === 'confirm'
+                              ? 'Revisa antes de aplicar. El descuento se aplica solo en el punto de venta y se puede quitar cuando quieras.'
+                              : 'El punto de venta aplica el descuento al vender. Los servicios de precio variable no se tocan.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -126,7 +144,7 @@ export function BulkDiscountDialog({ open, onOpenChange, selectedCount, filtered
                             <p className="text-xs text-muted-foreground">Filtro actual: {filterLabel}.</p>
                         </fieldset>
 
-                        <LabeledField id="bulk_discount_percent" label="Descuento (%)" error={error}>
+                        <LabeledField id="bulk_discount_percent" label={commission ? 'Comisión (%)' : 'Descuento (%)'} error={error}>
                             <div className="relative">
                                 <input
                                     id="bulk_discount_percent"
@@ -134,7 +152,7 @@ export function BulkDiscountDialog({ open, onOpenChange, selectedCount, filtered
                                     inputMode="decimal"
                                     step="0.01"
                                     min="0"
-                                    max="99.99"
+                                    max={commission ? '100' : '99.99'}
                                     placeholder="Ej: 10"
                                     className={cn(INPUT_CLASS, 'pr-8')}
                                     value={percent}
@@ -148,22 +166,28 @@ export function BulkDiscountDialog({ open, onOpenChange, selectedCount, filtered
                             </div>
                         </LabeledField>
 
-                        <LabeledField id="bulk_discount_ends_on" label="Descuento hasta (opcional)">
-                            <input
-                                id="bulk_discount_ends_on"
-                                type="date"
-                                className={INPUT_CLASS}
-                                value={endsOn}
-                                onChange={(event) => setEndsOn(event.target.value)}
-                            />
-                            <p className="text-xs text-muted-foreground">Último día con descuento. Vacío: sin fecha de fin.</p>
-                        </LabeledField>
+                        {!commission && (
+                            <LabeledField id="bulk_discount_ends_on" label="Descuento hasta (opcional)">
+                                <input
+                                    id="bulk_discount_ends_on"
+                                    type="date"
+                                    className={INPUT_CLASS}
+                                    value={endsOn}
+                                    onChange={(event) => setEndsOn(event.target.value)}
+                                />
+                                <p className="text-xs text-muted-foreground">Último día con descuento. Vacío: sin fecha de fin.</p>
+                            </LabeledField>
+                        )}
                     </div>
                 ) : (
                     <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm">
-                        {removing
-                            ? `Se quitará el descuento de ${plural(target)}.`
-                            : `Se aplicará ${percent} % de descuento${endsOn ? ` hasta el ${formatDateOnly(endsOn)}` : ''} a ${plural(target)}.`}
+                        {commission
+                            ? removing
+                                ? `Se quitará la comisión de ${plural(target)}.`
+                                : `Se pondrá ${percent} % de comisión a ${plural(target)}.`
+                            : removing
+                              ? `Se quitará el descuento de ${plural(target)}.`
+                              : `Se aplicará ${percent} % de descuento${endsOn ? ` hasta el ${formatDateOnly(endsOn)}` : ''} a ${plural(target)}.`}
                         <span className="mt-1 block text-xs text-muted-foreground">
                             Filtro: {scope === 'filtered' ? filterLabel : 'los marcados en la lista'}.
                         </span>
@@ -177,10 +201,10 @@ export function BulkDiscountDialog({ open, onOpenChange, selectedCount, filtered
                                 Cancelar
                             </Button>
                             <Button type="button" variant="outline" disabled={target === 0} onClick={askToRemove}>
-                                Quitar descuento
+                                {commission ? 'Quitar comisión' : 'Quitar descuento'}
                             </Button>
                             <Button type="button" disabled={target === 0} onClick={askToApply}>
-                                Aplicar descuento
+                                {commission ? 'Aplicar comisión' : 'Aplicar descuento'}
                             </Button>
                         </>
                     ) : (

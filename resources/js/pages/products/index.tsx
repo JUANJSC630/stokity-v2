@@ -17,7 +17,7 @@ import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type Branch, type BreadcrumbItem, type Category, type Product, type ProductTag } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { Package, Percent, Plus, Printer, Tag, Trash2, X } from 'lucide-react';
+import { HandCoins, Package, Percent, Plus, Printer, Tag, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 
@@ -84,6 +84,8 @@ export default function Products({
     const [taggingBusy, setTaggingBusy] = useState(false);
     const [discountOpen, setDiscountOpen] = useState(false);
     const [discountBusy, setDiscountBusy] = useState(false);
+    const [commissionOpen, setCommissionOpen] = useState(false);
+    const [commissionBusy, setCommissionBusy] = useState(false);
     const printer = usePrinter();
 
     // Drop any selected id that's no longer in the visible page (new
@@ -104,6 +106,7 @@ export default function Products({
     const hasWebStore = useWebStore();
     const { moduleEnabled } = useModules();
     const hasControls = moduleEnabled('controlled_drugs');
+    const hasCommissions = moduleEnabled('commissions');
     const hasExpiry = moduleEnabled('batches.expiry_alerts');
     // branches.view: only Administrador holds it among the default roles —
     // matches the previous admin-only branch column/filter exactly.
@@ -245,6 +248,29 @@ export default function Products({
         );
     };
 
+    const handleBulkCommission = ({ scope, percent }: BulkDiscountSubmit) => {
+        setCommissionBusy(true);
+        router.post(
+            '/products/bulk-commission',
+            {
+                scope,
+                product_ids: scope === 'selected' ? Array.from(selectedIds) : undefined,
+                filters:
+                    scope === 'filtered' ? Object.fromEntries(Object.entries(filters).filter(([, value]) => value && value !== 'all')) : undefined,
+                commission_percent: percent,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSelectedIds(new Set());
+                    setCommissionOpen(false);
+                },
+                onError: (errors) => toast.error(Object.values(errors)[0] ?? 'No se pudo cambiar la comisión'),
+                onFinish: () => setCommissionBusy(false),
+            },
+        );
+    };
+
     const refresh = useCallback(
         () =>
             new Promise<void>((resolve) => {
@@ -276,6 +302,18 @@ export default function Products({
                 busy={discountBusy}
                 onSubmit={handleBulkDiscount}
             />
+            {hasCommissions && (
+                <BulkDiscountDialog
+                    kind="commission"
+                    open={commissionOpen}
+                    onOpenChange={setCommissionOpen}
+                    selectedCount={selectedIds.size}
+                    filteredTotal={products.total}
+                    filterLabel={describeFilters(filters, categories, branches)}
+                    busy={commissionBusy}
+                    onSubmit={handleBulkCommission}
+                />
+            )}
 
             <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 lg:p-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -316,6 +354,17 @@ export default function Products({
                                 <Percent className="size-4" aria-hidden="true" />
                                 <span className="hidden sm:inline">Descuentos</span>
                                 <span className="sr-only sm:hidden">Descuentos</span>
+                            </button>
+                        )}
+                        {hasCommissions && can('products.update') && (
+                            <button
+                                type="button"
+                                onClick={() => setCommissionOpen(true)}
+                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
+                            >
+                                <HandCoins className="size-4" aria-hidden="true" />
+                                <span className="hidden sm:inline">Comisiones</span>
+                                <span className="sr-only sm:hidden">Comisiones</span>
                             </button>
                         )}
                         {canCreate && (
@@ -552,6 +601,16 @@ export default function Products({
                                 >
                                     <Percent className="size-4" aria-hidden="true" />
                                     Descuento ({selectedIds.size})
+                                </button>
+                            )}
+                            {hasCommissions && can('products.update') && (
+                                <button
+                                    type="button"
+                                    onClick={() => setCommissionOpen(true)}
+                                    className="flex h-11 items-center gap-2 rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted sm:h-10"
+                                >
+                                    <HandCoins className="size-4" aria-hidden="true" />
+                                    Comisión ({selectedIds.size})
                                 </button>
                             )}
                             <button

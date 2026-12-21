@@ -17,13 +17,14 @@ const env = vi.hoisted(() => ({
     },
     flash: {} as { error?: string },
     scans: {} as Record<string, (code: string) => unknown>,
+    features: [] as string[],
 }));
 
 vi.mock('@inertiajs/react', () => ({
     router: { visit: vi.fn(), put: vi.fn(), delete: vi.fn(), post: vi.fn() },
     Head: () => null,
     Link: 'a',
-    usePage: vi.fn(() => ({ props: { flash: env.flash, business: { brand_color: '#C4686F' } } })),
+    usePage: vi.fn(() => ({ props: { flash: env.flash, business: { brand_color: '#C4686F' }, features: env.features } })),
 }));
 vi.mock('@/components/scanner/scan-button', () => ({
     ScanButton: ({ label, onDetect }: { label: string; onDetect: (code: string) => unknown }) => {
@@ -111,6 +112,7 @@ beforeEach(() => {
     env.wide = true;
     env.granted = [];
     env.flash = {};
+    env.features = [];
     env.printer = { status: 'idle', selectedPrinter: '', printLabels: vi.fn() };
 });
 
@@ -414,6 +416,80 @@ describe('Catalog list: discounts', () => {
         act(() => options.onSuccess());
         expect(screen.queryByRole('region', { name: 'Selección' })).not.toBeInTheDocument();
         expect(screen.queryByText('Confirma el cambio')).not.toBeInTheDocument();
+    });
+});
+
+describe('Catalog list: commissions', () => {
+    it('offers no commission action without the module', () => {
+        env.granted = ['products.update'];
+        renderIndex([product(1)]);
+
+        expect(screen.queryByRole('button', { name: /Comisiones/ })).not.toBeInTheDocument();
+    });
+
+    it('offers it with the module only to who may update products', () => {
+        env.features = ['commissions'];
+        renderIndex([product(1)]);
+        expect(screen.queryByRole('button', { name: /Comisiones/ })).not.toBeInTheDocument();
+
+        env.granted = ['products.update'];
+        renderIndex([product(1)]);
+        expect(screen.getAllByRole('button', { name: /Comisiones/ }).length).toBeGreaterThan(0);
+    });
+
+    it('puts a commission on every article of the filter the list shows', () => {
+        env.features = ['commissions'];
+        env.granted = ['products.update'];
+        renderIndex([product(1), product(2)], { category: '1', status: 'all', branch: 'all', type: 'all', search: '' });
+
+        fireEvent.click(screen.getByRole('button', { name: /Comisiones/ }));
+        expect(screen.getByText('Comisión a varios productos')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(router.post).toHaveBeenCalledWith(
+            '/products/bulk-commission',
+            { scope: 'filtered', product_ids: undefined, filters: { category: '1' }, commission_percent: 10 },
+            expect.objectContaining({ preserveScroll: true }),
+        );
+    });
+
+    it('puts it on the ticked articles from the selection bar, and clears the selection when it is done', () => {
+        env.features = ['commissions'];
+        env.granted = ['products.update', 'products.create'];
+        renderIndex([product(1), product(2)]);
+
+        fireEvent.click(screen.getByLabelText('Seleccionar Producto 2 para imprimir etiqueta'));
+        fireEvent.click(screen.getByRole('button', { name: /Comisión \(1\)/ }));
+        fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '5' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(router.post).toHaveBeenCalledWith(
+            '/products/bulk-commission',
+            { scope: 'selected', product_ids: [2], filters: undefined, commission_percent: 5 },
+            expect.anything(),
+        );
+        const options = (router.post as ReturnType<typeof vi.fn>).mock.calls[0][2];
+        act(() => options.onSuccess());
+        expect(screen.queryByRole('region', { name: 'Selección' })).not.toBeInTheDocument();
+    });
+
+    it('says why the server refused', () => {
+        env.features = ['commissions'];
+        env.granted = ['products.update'];
+        renderIndex([product(1)]);
+        fireEvent.click(screen.getByRole('button', { name: /Comisiones/ }));
+        fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '5' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        const options = (router.post as ReturnType<typeof vi.fn>).mock.calls[0][2];
+        act(() => options.onError({ scope: 'No hay productos a los que ponerles la comisión.' }));
+        act(() => options.onFinish());
+
+        expect(toast.error).toHaveBeenCalledWith('No hay productos a los que ponerles la comisión.');
     });
 });
 

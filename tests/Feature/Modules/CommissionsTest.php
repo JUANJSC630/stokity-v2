@@ -509,3 +509,143 @@ describe('the fields', function () {
         expect(User::allTenants()->findOrFail($seller->id)->earns_commission)->toBeTrue();
     });
 });
+
+describe('the commission of many products at once', function () {
+    function commBulk(array $payload, User $as)
+    {
+        return test()->actingAs($as)->post(route('products.bulk-commission'), $payload);
+    }
+
+    function commOf(Product $product): ?float
+    {
+        $percent = Product::allTenants()->findOrFail($product->id)->commission_percent;
+
+        return $percent === null ? null : (float) $percent;
+    }
+
+    /** @return array{world: array, aspirin: Product, ibuprofen: Product, shampoo: Product, other: Product} */
+    function commCatalog(string $name, array $features = ['commissions' => true]): array
+    {
+        $world = commWorld($name, $features);
+        $care = app(TenantManager::class)->runAs($world['tenant'], fn () => Category::factory()->create());
+        $otherBranch = app(TenantManager::class)->runAs($world['tenant'], fn () => Branch::factory()->create());
+
+        return [
+            'world' => $world,
+            'aspirin' => commProduct($world, ['name' => 'Aspirina', 'commission_percent' => null]),
+            'ibuprofen' => commProduct($world, ['name' => 'Ibuprofeno', 'commission_percent' => null]),
+            'shampoo' => commProduct($world, ['name' => 'Champú', 'commission_percent' => null, 'tax' => 19, 'category_id' => $care->id]),
+            'other' => commProduct($world, ['name' => 'De otra sede', 'commission_percent' => null, 'branch_id' => $otherBranch->id]),
+        ];
+    }
+
+    it('puts the percentage on the products ticked, and only on them', function () {
+        $c = commCatalog('Masiva Marcados');
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$c['aspirin']->id, $c['ibuprofen']->id], 'commission_percent' => 10], $c['world']['admin'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Comisión de 10 % puesta a 2 productos');
+
+        expect(commOf($c['aspirin']))->toBe(10.0)->and(commOf($c['ibuprofen']))->toBe(10.0)->and(commOf($c['shampoo']))->toBeNull();
+    });
+
+    it('puts it on every product of a category, the way the catalog filters', function () {
+        $c = commCatalog('Masiva Categoria');
+
+        commBulk(['scope' => 'filtered', 'filters' => ['category' => $c['world']['category']->id], 'commission_percent' => 10], $c['world']['admin'])->assertSessionHasNoErrors();
+
+        expect(commOf($c['aspirin']))->toBe(10.0)->and(commOf($c['ibuprofen']))->toBe(10.0)->and(commOf($c['shampoo']))->toBeNull();
+    });
+
+    it('says how many of the products carry tax, since those earn nothing', function () {
+        $c = commCatalog('Masiva Con IVA');
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$c['aspirin']->id, $c['shampoo']->id], 'commission_percent' => 10], $c['world']['admin'])
+            ->assertSessionHas('success', 'Comisión de 10 % puesta a 2 productos. 1 lleva IVA y no la generará hasta que les pongas «Sin IVA»');
+    });
+
+    it('takes the commission off, with an empty or zero percentage', function (mixed $percent) {
+        $c = commCatalog('Masiva Quitar '.uniqid());
+        Product::allTenants()->whereIn('id', [$c['aspirin']->id, $c['ibuprofen']->id])->update(['commission_percent' => 10]);
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$c['aspirin']->id], 'commission_percent' => $percent], $c['world']['admin'])
+            ->assertSessionHas('success', 'Comisión quitada de 1 producto');
+
+        expect(commOf($c['aspirin']))->toBeNull()->and(commOf($c['ibuprofen']))->toBe(10.0);
+    })->with([null, 0, '0']);
+
+    it('keeps the decimals', function () {
+        $c = commCatalog('Masiva Decimales');
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$c['aspirin']->id], 'commission_percent' => 7.5], $c['world']['admin'])->assertSessionHas('success', 'Comisión de 7,5 % puesta a 1 producto');
+
+        expect(commOf($c['aspirin']))->toBe(7.5);
+    });
+
+    it('also reaches a service priced at each sale, which can earn commission', function () {
+        $c = commCatalog('Masiva Servicio');
+        $service = commProduct($c['world'], ['type' => 'servicio', 'variable_price' => true, 'commission_percent' => null]);
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$service->id], 'commission_percent' => 15], $c['world']['admin'])->assertSessionHasNoErrors();
+
+        expect(commOf($service))->toBe(15.0);
+    });
+
+    it('rejects a percentage that is not valid and changes nothing', function (mixed $percent) {
+        $c = commCatalog('Masiva Invalida '.uniqid());
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$c['aspirin']->id], 'commission_percent' => $percent], $c['world']['admin'])->assertSessionHasErrors('commission_percent');
+
+        expect(commOf($c['aspirin']))->toBeNull();
+    })->with([101, -1, 'abc']);
+
+    it('rejects an empty selection and a filter that matches nothing', function () {
+        $c = commCatalog('Masiva Vacia');
+
+        commBulk(['scope' => 'selected', 'product_ids' => [], 'commission_percent' => 10], $c['world']['admin'])->assertSessionHasErrors('product_ids');
+        commBulk(['scope' => 'filtered', 'filters' => ['search' => 'zzzz'], 'commission_percent' => 10], $c['world']['admin'])->assertSessionHasErrors('scope');
+    });
+
+    it('is not found without the module, and changes nothing', function () {
+        $c = commCatalog('Masiva Apagada', features: []);
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$c['aspirin']->id], 'commission_percent' => 10], $c['world']['admin'])->assertNotFound();
+
+        expect(commOf($c['aspirin']))->toBeNull();
+    });
+
+    it('is not for a seller', function () {
+        $c = commCatalog('Masiva Vendedor');
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$c['aspirin']->id], 'commission_percent' => 10], commSeller($c['world']))->assertForbidden();
+
+        expect(commOf($c['aspirin']))->toBeNull();
+    });
+
+    it('keeps a branch manager to the products of their own branch', function () {
+        $c = commCatalog('Masiva Sede');
+        $manager = commSeller($c['world'], 'Encargada', role: DefaultRoleProvisioner::ENCARGADO);
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$c['aspirin']->id, $c['other']->id], 'commission_percent' => 10], $manager)->assertForbidden();
+        commBulk(['scope' => 'filtered', 'filters' => ['branch' => $c['other']->branch_id], 'commission_percent' => 10], $manager);
+
+        expect(commOf($c['other']))->toBeNull()->and(commOf($c['aspirin']))->toBe(10.0);
+    });
+
+    it('rejects ids of another business', function () {
+        $mine = commCatalog('Masiva Mia');
+        $theirs = commCatalog('Masiva Ajena');
+
+        commBulk(['scope' => 'selected', 'product_ids' => [$theirs['aspirin']->id], 'commission_percent' => 10], $mine['world']['admin'])->assertSessionHasErrors('product_ids.0');
+
+        expect(commOf($theirs['aspirin']))->toBeNull();
+    });
+
+    it('leaves the bulk discount working as before', function () {
+        $c = commCatalog('Masiva Descuento');
+
+        test()->actingAs($c['world']['admin'])->post(route('products.bulk-discount'), ['scope' => 'selected', 'product_ids' => [$c['aspirin']->id], 'discount_percent' => 10])->assertSessionHasNoErrors();
+
+        expect((float) Product::allTenants()->findOrFail($c['aspirin']->id)->discount_percent)->toBe(10.0);
+    });
+});
