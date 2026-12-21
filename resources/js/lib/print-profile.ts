@@ -20,8 +20,13 @@ export const MAX_PAD_BYTES = 256;
 
 const CUT_MODES: readonly CutMode[] = ['to_blade', 'in_place', 'none'];
 
-/** What every ticket used before profiles existed: 12 mm on top, 24 mm after, and the printer's own feed to the blade. */
-export const DEFAULT_PRINT_PROFILE: PrintProfile = { top: 4, feed: 8, cut: 'to_blade', pad: 0 };
+export const DEFAULT_PAD_BYTES = 64;
+
+/**
+ * What a computer prints with until it is calibrated: 12 mm on top, 24 mm after, the printer's own feed to
+ * the blade and 64 blank bytes first, because the printers seen so far throw away the first packet of every job.
+ */
+export const DEFAULT_PRINT_PROFILE: PrintProfile = { top: 4, feed: 8, cut: 'to_blade', pad: DEFAULT_PAD_BYTES };
 
 export interface CalibrationVariant {
     id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
@@ -34,9 +39,9 @@ export interface CalibrationVariant {
 export const CALIBRATION_VARIANTS: readonly CalibrationVariant[] = [
     {
         id: 'A',
-        title: 'Actual',
-        description: 'Avanza 24 mm y la impresora avanza hasta la cuchilla antes de cortar.',
-        profile: DEFAULT_PRINT_PROFILE,
+        title: 'Sin relleno',
+        description: 'Como se imprimía antes: sin bytes en blanco al inicio, avanza 24 mm y la impresora avanza hasta la cuchilla antes de cortar.',
+        profile: { top: 4, feed: 8, cut: 'to_blade', pad: 0 },
     },
     {
         id: 'B',
@@ -65,8 +70,8 @@ export const CALIBRATION_VARIANTS: readonly CalibrationVariant[] = [
     {
         id: 'F',
         title: 'Relleno de 64 bytes',
-        description: 'Envía 64 bytes en blanco antes del ticket, por si la impresora descarta el primer paquete de cada impresión.',
-        profile: { top: 4, feed: 8, cut: 'to_blade', pad: 64 },
+        description: 'Lo normal: envía 64 bytes en blanco antes del ticket, porque la impresora descarta el primer paquete de cada impresión.',
+        profile: DEFAULT_PRINT_PROFILE,
     },
     {
         id: 'G',
@@ -93,8 +98,8 @@ export function parsePrintProfile(raw: string | null): PrintProfile {
     if (!raw) return DEFAULT_PRINT_PROFILE;
     try {
         const value = JSON.parse(raw) as Partial<PrintProfile> | null;
-        // A profile saved before `pad` existed has none: it keeps its margins and sends no padding.
-        const pad = value?.pad === undefined ? 0 : value.pad;
+        // A profile saved before `pad` existed has none: it keeps its margins and gets the default padding.
+        const pad = value?.pad === undefined ? DEFAULT_PAD_BYTES : value.pad;
         if (value && isUnits(value.top) && isUnits(value.feed) && CUT_MODES.includes(value.cut as CutMode) && isUnits(pad, MAX_PAD_BYTES)) {
             return { top: value.top, feed: value.feed, cut: value.cut as CutMode, pad };
         }
