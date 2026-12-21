@@ -463,7 +463,7 @@ class PrintController extends Controller
 
         // A calibration page says which variant of margins and cut it was printed with.
         $variant = $request->query('variant');
-        $variant = is_string($variant) && in_array($variant, ['A', 'B', 'C', 'D', 'E'], true) ? $variant : null;
+        $variant = is_string($variant) && in_array($variant, ['A', 'B', 'C', 'D', 'E', 'F', 'G'], true) ? $variant : null;
 
         $sep = str_repeat('-', $charsPerLine);
         $sep2 = str_repeat('=', $charsPerLine);
@@ -702,6 +702,10 @@ class PrintController extends Controller
     {
         $printer = new Printer($connector);
         $connector->clear();
+
+        if ($this->profile()->padBytes > 0) {
+            $connector->write(str_repeat("\x00", $this->profile()->padBytes));
+        }
 
         return $printer;
     }

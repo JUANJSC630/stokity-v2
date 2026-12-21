@@ -11,17 +11,20 @@ export interface PrintProfile {
     /** Paper fed after the last line, in feeds of about 3 mm. */
     feed: number;
     cut: CutMode;
+    /** Blank (NUL) bytes sent before the ticket, for printers that throw away the first packet of every job. */
+    pad: number;
 }
 
 export const MAX_PROFILE_UNITS = 16;
+export const MAX_PAD_BYTES = 256;
 
 const CUT_MODES: readonly CutMode[] = ['to_blade', 'in_place', 'none'];
 
 /** What every ticket used before profiles existed: 12 mm on top, 24 mm after, and the printer's own feed to the blade. */
-export const DEFAULT_PRINT_PROFILE: PrintProfile = { top: 4, feed: 8, cut: 'to_blade' };
+export const DEFAULT_PRINT_PROFILE: PrintProfile = { top: 4, feed: 8, cut: 'to_blade', pad: 0 };
 
 export interface CalibrationVariant {
-    id: 'A' | 'B' | 'C' | 'D' | 'E';
+    id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
     title: string;
     description: string;
     profile: PrintProfile;
@@ -39,38 +42,50 @@ export const CALIBRATION_VARIANTS: readonly CalibrationVariant[] = [
         id: 'B',
         title: 'Cortar sin avanzar más',
         description: 'Avanza 24 mm y corta ahí mismo, sin que la impresora avance otra vez.',
-        profile: { top: 4, feed: 8, cut: 'in_place' },
+        profile: { top: 4, feed: 8, cut: 'in_place', pad: 0 },
     },
     {
         id: 'C',
         title: 'Solo el avance de la impresora',
         description: 'No avanza por su cuenta: deja que la impresora avance hasta la cuchilla y corte.',
-        profile: { top: 4, feed: 0, cut: 'to_blade' },
+        profile: { top: 4, feed: 0, cut: 'to_blade', pad: 0 },
     },
     {
         id: 'D',
         title: 'Más margen arriba',
         description: 'Deja 24 mm en blanco antes de la primera línea, por si la impresora retrocede el papel.',
-        profile: { top: 8, feed: 8, cut: 'to_blade' },
+        profile: { top: 8, feed: 8, cut: 'to_blade', pad: 0 },
     },
     {
         id: 'E',
         title: 'Sin corte automático',
         description: 'No corta: avanza el papel y lo rompes a mano. Sirve para saber si el corte es la causa.',
-        profile: { top: 4, feed: 10, cut: 'none' },
+        profile: { top: 4, feed: 10, cut: 'none', pad: 0 },
+    },
+    {
+        id: 'F',
+        title: 'Relleno de 64 bytes',
+        description: 'Envía 64 bytes en blanco antes del ticket, por si la impresora descarta el primer paquete de cada impresión.',
+        profile: { top: 4, feed: 8, cut: 'to_blade', pad: 64 },
+    },
+    {
+        id: 'G',
+        title: 'Relleno de 128 bytes',
+        description: 'Igual que la F con 128 bytes en blanco, por si la impresora descarta más de un paquete.',
+        profile: { top: 4, feed: 8, cut: 'to_blade', pad: 128 },
     },
 ];
 
 export function printProfileQuery(profile: PrintProfile): string {
-    return `top=${profile.top}&feed=${profile.feed}&cut=${profile.cut}`;
+    return `top=${profile.top}&feed=${profile.feed}&cut=${profile.cut}&pad=${profile.pad}`;
 }
 
 export function sameProfile(a: PrintProfile, b: PrintProfile): boolean {
-    return a.top === b.top && a.feed === b.feed && a.cut === b.cut;
+    return a.top === b.top && a.feed === b.feed && a.cut === b.cut && a.pad === b.pad;
 }
 
-function isUnits(value: unknown): value is number {
-    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_PROFILE_UNITS;
+function isUnits(value: unknown, max = MAX_PROFILE_UNITS): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
 }
 
 /** Reads a saved profile; anything missing, damaged or out of range gives the default instead of a broken ticket. */
@@ -78,8 +93,10 @@ export function parsePrintProfile(raw: string | null): PrintProfile {
     if (!raw) return DEFAULT_PRINT_PROFILE;
     try {
         const value = JSON.parse(raw) as Partial<PrintProfile> | null;
-        if (value && isUnits(value.top) && isUnits(value.feed) && CUT_MODES.includes(value.cut as CutMode)) {
-            return { top: value.top, feed: value.feed, cut: value.cut as CutMode };
+        // A profile saved before `pad` existed has none: it keeps its margins and sends no padding.
+        const pad = value?.pad === undefined ? 0 : value.pad;
+        if (value && isUnits(value.top) && isUnits(value.feed) && CUT_MODES.includes(value.cut as CutMode) && isUnits(pad, MAX_PAD_BYTES)) {
+            return { top: value.top, feed: value.feed, cut: value.cut as CutMode, pad };
         }
     } catch {
         // damaged value: fall through to the default

@@ -104,7 +104,7 @@ export default function PrinterSettings() {
         setCalibrating(variant.id);
         try {
             await printer.printCalibration(variant);
-            toast.success(`Variante ${variant.id} enviada: salen 2 tickets seguidos. Revisa que el segundo traiga «Stokity POS» completo.`);
+            toast.success(`Variante ${variant.id} enviada: salen 2 tickets seguidos. Revisa que los dos traigan «Stokity POS» completo.`);
         } catch (err) {
             toast.error('Error: ' + (err instanceof Error ? err.message : 'Error desconocido'));
         } finally {
