@@ -5,7 +5,7 @@ import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/types/product';
 import { ImageOff, Keyboard, Plus, Search, ShoppingCart, X } from 'lucide-react';
-import { type RefObject, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 
 interface Category {
     id: number;
@@ -32,6 +32,8 @@ interface ProductSearchPanelProps {
     cartIsEmpty: boolean;
     showShortcuts: boolean;
     onShowShortcuts: (show: boolean) => void;
+    /** The camera button, drawn beside the search box when the device has a camera. */
+    scanner?: ReactNode;
 }
 
 const CHIP = 'flex h-10 shrink-0 items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:h-8 sm:px-3';
@@ -68,6 +70,7 @@ export function ProductSearchPanel({
     cartIsEmpty,
     showShortcuts,
     onShowShortcuts,
+    scanner,
 }: ProductSearchPanelProps) {
     const onBrand = useOnBrandColor();
     const hasFilter = selectedType !== '' || selectedCategory !== '';
@@ -82,31 +85,36 @@ export function ProductSearchPanel({
     return (
         <>
             <div className="border-b border-border/60 p-3">
-                <div className="relative">
-                    <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                    <input
-                        ref={searchRef}
-                        type="search"
-                        inputMode="search"
-                        enterKeyHint="search"
-                        autoComplete="off"
-                        aria-label="Buscar producto"
-                        placeholder="Buscar producto por nombre o código... ( / )"
-                        value={query}
-                        onChange={(event) => onQueryChange(event.target.value)}
-                        className="h-12 w-full rounded-xl border border-border/60 bg-card pr-24 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none md:h-11 [&::-webkit-search-cancel-button]:hidden"
-                    />
-                    {searching && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--brand-primary)]">Buscando...</span>}
-                    {!searching && query && (
-                        <button
-                            type="button"
-                            aria-label="Borrar búsqueda"
-                            onClick={() => onQueryChange('')}
-                            className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
-                        >
-                            <X className="size-4" aria-hidden="true" />
-                        </button>
-                    )}
+                <div className="flex items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                        <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                        <input
+                            ref={searchRef}
+                            type="search"
+                            inputMode="search"
+                            enterKeyHint="search"
+                            autoComplete="off"
+                            aria-label="Buscar producto"
+                            placeholder="Buscar producto por nombre o código... ( / )"
+                            value={query}
+                            onChange={(event) => onQueryChange(event.target.value)}
+                            className="h-12 w-full rounded-xl border border-border/60 bg-card pr-24 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none md:h-11 [&::-webkit-search-cancel-button]:hidden"
+                        />
+                        {searching && (
+                            <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--brand-primary)]">Buscando...</span>
+                        )}
+                        {!searching && query && (
+                            <button
+                                type="button"
+                                aria-label="Borrar búsqueda"
+                                onClick={() => onQueryChange('')}
+                                className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+                            >
+                                <X className="size-4" aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                    {scanner}
                 </div>
 
                 {categories.length > 0 && (

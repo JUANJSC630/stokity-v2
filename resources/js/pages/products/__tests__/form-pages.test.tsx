@@ -12,6 +12,7 @@ import EditProduct from '../edit';
 const env = vi.hoisted(() => ({
     post: vi.fn(),
     flash: {} as { error?: string },
+    scans: {} as Record<string, (code: string) => unknown>,
     lastData: {} as Record<string, unknown>,
     hasWebStore: true,
 }));
@@ -47,6 +48,12 @@ vi.mock('@inertiajs/react', async () => {
         },
     };
 });
+vi.mock('@/components/scanner/scan-button', () => ({
+    ScanButton: ({ label, onDetect }: { label: string; onDetect: (code: string) => unknown }) => {
+        env.scans[label] = onDetect;
+        return <button type="button">{label}</button>;
+    },
+}));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/use-scroll-to-error', () => ({ useScrollToError: vi.fn() }));
 vi.mock('@/lib/image-upload', async (importOriginal) => ({
@@ -313,6 +320,76 @@ describe('Product forms without a web store', () => {
         expect(screen.queryByText('Etiquetas')).not.toBeInTheDocument();
         expect(screen.queryByText('Ley 1480', { exact: false })).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Material')).not.toBeInTheDocument();
+    });
+});
+
+describe('Product forms: reading the code with the camera', () => {
+    const LABEL = 'Leer el código de barras con la cámara';
+    const scan = (code: string) => {
+        let answer: unknown;
+        act(() => {
+            answer = env.scans[LABEL](code);
+        });
+        return answer;
+    };
+
+    it('puts the code read into the new product, as if typed', () => {
+        renderCreate();
+        expect(screen.getByRole('button', { name: LABEL })).toBeInTheDocument();
+
+        const answer = scan('7701234567890');
+
+        expect(field('code').value).toBe('7701234567890');
+        expect(answer).toEqual({ kind: 'ok', text: '7701234567890' });
+    });
+
+    it('replaces a code typed before, and the form sends the code read', () => {
+        renderCreate();
+        typeInto('code', 'A MANO');
+
+        scan('7709990001112');
+        typeInto('name', 'Bolso');
+        typeInto('sale_price', '1000');
+        submitForm(/Guardar Producto/);
+
+        expect(env.post).toHaveBeenCalledWith('/products', expect.anything(), expect.objectContaining({ code: '7709990001112' }));
+    });
+
+    it('puts the code read into the product that is being edited', () => {
+        render(
+            <Tooltip.Provider>
+                <EditProduct
+                    product={
+                        {
+                            id: 9,
+                            name: 'Bolso',
+                            code: 'VIEJO',
+                            description: '',
+                            purchase_price: '1',
+                            sale_price: '2',
+                            tax: 19,
+                            stock: 1,
+                            min_stock: 1,
+                            status: true,
+                            type: 'producto',
+                            variable_price: false,
+                            category_id: 1,
+                            branch_id: 1,
+                            suppliers: [],
+                        } as never
+                    }
+                    categories={categories as never}
+                    branches={branches as never}
+                    suppliers={[] as never}
+                    tags={[] as never}
+                    userBranchId={null}
+                />
+            </Tooltip.Provider>,
+        );
+
+        scan('7701112223334');
+
+        expect(field('code').value).toBe('7701112223334');
     });
 });
 
