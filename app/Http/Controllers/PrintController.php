@@ -6,9 +6,11 @@ use App\Models\BusinessSetting;
 use App\Models\CashSession;
 use App\Models\CreditPayment;
 use App\Models\CreditSale;
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleReturn;
+use App\Models\SaleReturnProduct;
 use App\Services\RemoteImageFetcher;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -71,6 +73,10 @@ class PrintController extends Controller
         abort_if($user->isRestrictedToOwnBranch() && $sale->branch_id !== $user->branch_id, 403, 'No tienes acceso a este recibo.');
 
         $sale->load(['branch', 'client', 'seller', 'saleProducts.product']);
+        $returned = (float) SaleReturnProduct::query()
+            ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_products.sale_return_id')
+            ->where('sale_returns.sale_id', $sale->id)
+            ->sum('sale_return_products.refund_amount');
 
         $business = BusinessSetting::getSettings();
         $config = $business->getTicketConfig();
@@ -81,7 +87,7 @@ class PrintController extends Controller
         $printer = $this->createPrinter($connector);
 
         try {
-            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config);
+            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned);
         } finally {
             $bytes = $connector->getData();
             $printer->close();
@@ -389,27 +395,6 @@ class PrintController extends Controller
             $p->text($sep."\n");
 
             // ── Products ─────────────────────────────────────────────────────
-            if ($charsPerLine < 40) {
-                $qtyW = 4;
-                $priceW = 8;
-                $subW = 8;
-            } else {
-                $qtyW = 5;
-                $priceW = 10;
-                $subW = 10;
-            }
-            $nameW = $charsPerLine - $qtyW - $priceW - $subW - ($charsPerLine < 40 ? 2 : 3);
-
-            $p->setEmphasis(true);
-            $p->text(
-                str_pad('Producto', $nameW)
-                .str_pad('Cant', $qtyW, ' ', STR_PAD_LEFT)
-                .str_pad('Precio', $priceW, ' ', STR_PAD_LEFT)
-                .str_pad('Total', $subW, ' ', STR_PAD_LEFT)."\n"
-            );
-            $p->setEmphasis(false);
-            $p->text($sep."\n");
-
             // What the customer got back, as stored with the return (taxes and the sale discount included).
             // Old returns without it fall back to the price of the sale plus the product's tax.
             $refunded = 0;
@@ -421,12 +406,7 @@ class PrintController extends Controller
                     : (float) ($saleLine->price ?? 0) * $qty * (1 + ($product->tax ?? 0) / 100);
                 $refunded += $lineTotal;
 
-                $p->text(
-                    str_pad($this->truncate($product->name, $nameW), $nameW)
-                    .str_pad(number_format($qty), $qtyW, ' ', STR_PAD_LEFT)
-                    .str_pad($this->formatMoney($qty > 0 ? $lineTotal / $qty : 0), $priceW, ' ', STR_PAD_LEFT)
-                    .str_pad($this->formatMoney($lineTotal), $subW, ' ', STR_PAD_LEFT)."\n"
-                );
+                $this->printItemLine($p, $product->name, $qty, $qty > 0 ? $lineTotal / $qty : 0, $lineTotal, $charsPerLine);
             }
 
             $p->text($sep."\n");
@@ -667,33 +647,7 @@ class PrintController extends Controller
         $p->text($sep."\n");
 
         // ── Products ─────────────────────────────────────────────────────────
-        if ($cols < 40) {
-            $qtyW = 4;
-            $priceW = 8;
-            $subW = 8;
-        } else {
-            $qtyW = 5;
-            $priceW = 10;
-            $subW = 10;
-        }
-        $nameW = $cols - $qtyW - $priceW - $subW - ($cols < 40 ? 2 : 3);
-
-        $p->setEmphasis(true);
-        $p->text(
-            str_pad('Producto', $nameW)
-            .str_pad('Cant', $qtyW, ' ', STR_PAD_LEFT)
-            .str_pad('Precio', $priceW, ' ', STR_PAD_LEFT)
-            .str_pad('Total', $subW, ' ', STR_PAD_LEFT)."\n"
-        );
-        $p->setEmphasis(false);
-        $p->text($sep."\n");
-
-        $p->text(
-            str_pad($this->truncate('Chocolate Bon Bon', $nameW), $nameW)
-            .str_pad('1', $qtyW, ' ', STR_PAD_LEFT)
-            .str_pad($this->formatMoney(7500), $priceW, ' ', STR_PAD_LEFT)
-            .str_pad($this->formatMoney(7500), $subW, ' ', STR_PAD_LEFT)."\n"
-        );
+        $this->printItemLine($p, 'Chocolate Bon Bon', 1, 7500, 7500, $cols);
 
         $p->text($sep."\n");
 
@@ -776,13 +730,18 @@ class PrintController extends Controller
         }
 
         // Business name
+        // Wrapped, not cut: at double size a 58 mm line holds only 16 letters.
         if ($cfg['header_size'] === 'large') {
             $p->setTextSize(2, 2);
-            $p->text($this->truncate($biz->name, (int) ($cols / 2))."\n");
+            foreach ($this->wrapLines($this->stripControlBytes($biz->name), intdiv($cols, 2), 2) as $line) {
+                $p->text($line."\n");
+            }
             $p->setTextSize(1, 1);
         } else {
             $p->setEmphasis(true);
-            $p->text($this->truncate($biz->name, $cols)."\n");
+            foreach ($this->wrapLines($this->stripControlBytes($biz->name), $cols, 2) as $line) {
+                $p->text($line."\n");
+            }
             $p->setEmphasis(false);
         }
 
@@ -967,8 +926,10 @@ class PrintController extends Controller
 
     /**
      * Generate a complete sale receipt on the given Printer.
+     *
+     * @param  float  $returned  money given back on the sale's returns, printed on a reprint
      */
-    private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = []): void
+    private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = [], float $returned = 0.0): void
     {
         $cfg = array_merge(BusinessSetting::TICKET_DEFAULTS, $config);
 
@@ -1019,41 +980,14 @@ class PrintController extends Controller
         $p->text($sep."\n");
 
         // ── Products ─────────────────────────────────────────────────────────
-        if ($cols < 40) {
-            $qtyW = 4;
-            $priceW = 8;
-            $subW = 8;
-            $nameW = $cols - $qtyW - $priceW - $subW - 2;
-        } else {
-            $qtyW = 5;
-            $priceW = 10;
-            $subW = 10;
-            $nameW = $cols - $qtyW - $priceW - $subW - 3;
-        }
-
-        $p->setEmphasis(true);
-        $p->text(
-            str_pad('Producto', $nameW)
-            .str_pad('Cant', $qtyW, ' ', STR_PAD_LEFT)
-            .str_pad('Precio', $priceW, ' ', STR_PAD_LEFT)
-            .str_pad('Total', $subW, ' ', STR_PAD_LEFT)
-            ."\n"
-        );
-        $p->setEmphasis(false);
-        $p->text($sep."\n");
-
         foreach ($sale->saleProducts as $item) {
-            $name = $this->truncate($item->product?->name ?? 'Producto', $nameW); // @phpstan-ignore nullsafe.neverNull
-            $qty = number_format($item->quantity);
-            $pri = $this->formatMoney($item->price);
-            $sub = $this->formatMoney($item->subtotal ?? ($item->price * $item->quantity));
-
-            $p->text(
-                str_pad($name, $nameW)
-                .str_pad($qty, $qtyW, ' ', STR_PAD_LEFT)
-                .str_pad($pri, $priceW, ' ', STR_PAD_LEFT)
-                .str_pad($sub, $subW, ' ', STR_PAD_LEFT)
-                ."\n"
+            $this->printItemLine(
+                $p,
+                $item->product?->name ?? 'Producto', // @phpstan-ignore nullsafe.neverNull
+                (int) $item->quantity,
+                (float) $item->price,
+                (float) ($item->subtotal ?? ($item->price * $item->quantity)),
+                $cols,
             );
         }
 
@@ -1081,14 +1015,16 @@ class PrintController extends Controller
         $this->printTotalRow($p, 'TOTAL:', $this->formatMoney($sale->total), $cols);
         $p->setTextSize(1, 1);
         $p->setEmphasis(false);
+
+        // A reprint after a return says what was given back and what the sale is worth now.
+        if ($returned > 0) {
+            $this->printTotalRow($p, 'Devuelto:', '- '.$this->formatMoney($returned), $cols);
+            $this->printTotalRow($p, 'Neto:', $this->formatMoney((float) $sale->total - $returned), $cols);
+        }
         $p->text($sep."\n");
 
         // ── Payment info ─────────────────────────────────────────────────────
-        $payLabel = $sale->payment_method ?? '';
-        $payNames = ['cash' => 'Efectivo', 'nequi' => 'Nequi', 'card' => 'Tarjeta'];
-        $payLabel = $payNames[strtolower($payLabel)] ?? ucfirst($payLabel);
-
-        $this->printTotalRow($p, 'Metodo pago:', $payLabel, $cols);
+        $this->printTotalRow($p, 'Método pago:', $this->paymentMethodName($sale->payment_method ?? ''), $cols);
 
         if (strtolower($sale->payment_method ?? '') === 'cash' && (float) $sale->amount_paid > 0) {
             $recLabel = $cols < 40 ? 'Efectivo:' : 'Efectivo recibido:';
@@ -1267,15 +1203,117 @@ class PrintController extends Controller
         }
     }
 
+    /**
+     * A label on the left and its value on the right edge. The value always fits whole: a long
+     * amount takes room from the label, never from the line.
+     */
     private function printTotalRow(Printer $p, string $label, string $value, int $cols): void
     {
-        $valueW = $cols >= 40 ? 18 : 13;
-        $labelW = $cols - $valueW;
+        $valueW = max($cols >= 40 ? 18 : 13, mb_strlen($value) + 1);
+        $labelW = max(0, $cols - $valueW);
         $p->text(
-            str_pad($label, $labelW)
-            .str_pad($value, $valueW, ' ', STR_PAD_LEFT)
+            $this->padTo($this->truncate($label, $labelW), $labelW)
+            .$this->padTo($value, $cols - $labelW, STR_PAD_LEFT)
             ."\n"
         );
+    }
+
+    /**
+     * One product: its whole name (wrapped over up to two lines), then "quantity x unit price"
+     * with the line total on the right. A long amount drops to its own line instead of
+     * pushing the columns out of place.
+     */
+    private function printItemLine(Printer $p, string $name, int $quantity, float $unitPrice, float $total, int $cols): void
+    {
+        foreach ($this->wrapLines($this->stripControlBytes($name), $cols, 2) as $line) {
+            $p->text($line."\n");
+        }
+
+        $detail = '  '.number_format($quantity, 0, ',', '.').' x '.$this->formatMoney($unitPrice);
+        $amount = $this->formatMoney($total);
+        if (mb_strlen($detail) + 1 + mb_strlen($amount) > $cols) {
+            $p->text($detail."\n");
+            $p->text($this->padTo($amount, $cols, STR_PAD_LEFT)."\n");
+
+            return;
+        }
+        $p->text($this->padTo($detail, $cols - mb_strlen($amount)).$amount."\n");
+    }
+
+    /**
+     * Word-wraps text to the paper width, counting letters rather than bytes. A text longer
+     * than $maxLines ends with a period on the last line (no "…": cheap printers lack it).
+     *
+     * @return list<string>
+     */
+    private function wrapLines(string $text, int $cols, int $maxLines): array
+    {
+        $lines = [];
+        $current = '';
+        foreach (preg_split('/\s+/u', trim($text)) ?: [] as $word) {
+            while (mb_strlen($word) > $cols) {
+                if ($current !== '') {
+                    $lines[] = $current;
+                    $current = '';
+                }
+                $lines[] = mb_substr($word, 0, $cols);
+                $word = mb_substr($word, $cols);
+            }
+            if ($current === '') {
+                $current = $word;
+            } elseif (mb_strlen($current) + 1 + mb_strlen($word) <= $cols) {
+                $current .= ' '.$word;
+            } else {
+                $lines[] = $current;
+                $current = $word;
+            }
+        }
+        if ($current !== '') {
+            $lines[] = $current;
+        }
+
+        if (count($lines) > $maxLines) {
+            $lines = array_slice($lines, 0, $maxLines);
+            $last = $lines[$maxLines - 1];
+            $lines[$maxLines - 1] = mb_strlen($last) < $cols ? $last.'.' : mb_substr($last, 0, $cols - 1).'.';
+        }
+
+        return $lines;
+    }
+
+    /** str_pad counts bytes, so "Acetaminofén" would come out one space short: this counts letters. */
+    private function padTo(string $text, int $width, int $type = STR_PAD_RIGHT): string
+    {
+        $missing = $width - mb_strlen($text);
+        if ($missing <= 0) {
+            return $text;
+        }
+
+        return $type === STR_PAD_LEFT ? str_repeat(' ', $missing).$text : $text.str_repeat(' ', $missing);
+    }
+
+    /** The name the business gave the payment method, never its internal code ("bank_transfer"). */
+    private function paymentMethodName(?string $code): string
+    {
+        $code = trim((string) $code);
+        if ($code === '') {
+            return '';
+        }
+
+        $name = PaymentMethod::withTrashed()->where('code', $code)->value('name');
+        if (is_string($name) && $name !== '') {
+            return $name;
+        }
+
+        return match (strtolower($code)) {
+            'cash', 'efectivo' => 'Efectivo',
+            'nequi' => 'Nequi',
+            'daviplata' => 'DaviPlata',
+            'card', 'credit_card' => 'Tarjeta de crédito',
+            'debit_card' => 'Tarjeta débito',
+            'bank_transfer', 'transfer', 'transferencia' => 'Transferencia',
+            default => ucfirst(str_replace('_', ' ', $code)),
+        };
     }
 
     private function formatMoney(float|string $value): string
@@ -1580,7 +1618,7 @@ class PrintController extends Controller
             $p->text(str_pad('ABONO:', $cols - strlen($amtStr)).$amtStr."\n");
             $p->setEmphasis(false);
 
-            $p->text(str_pad('Método:', $cols - strlen($payment->payment_method)).$payment->payment_method."\n");
+            $this->printTotalRow($p, 'Método:', $this->paymentMethodName($payment->payment_method), $cols);
 
             $p->text($sep."\n");
 

@@ -108,6 +108,26 @@ function fmt(n: number) {
 }
 
 // ── Shared preview sub-components ─────────────────────────────────────────────
+
+/** Same layout as the printed ticket: the whole name, then "quantity x price" with the line total on the right. */
+function PreviewItems({ products }: { products: Array<{ name: string; qty: number; price: number; subtotal: number }> }) {
+    const mono: React.CSSProperties = { fontFamily: "'Courier New', Courier, monospace", fontSize: '12px' };
+    return (
+        <>
+            {products.map((p, i) => (
+                <div key={i} style={mono}>
+                    <div style={{ overflowWrap: 'anywhere' }}>{p.name}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                        <span style={{ paddingLeft: '2ch' }}>
+                            {p.qty} x {fmt(p.price)}
+                        </span>
+                        <span>{fmt(p.subtotal)}</span>
+                    </div>
+                </div>
+            ))}
+        </>
+    );
+}
 function Sep({ double = false, chars }: { double?: boolean; chars: number }) {
     return (
         <div
@@ -263,31 +283,7 @@ function SaleTicketPreview({ config, business }: { config: TicketConfig; busines
             <Sep chars={chars} />
 
             {/* Products table */}
-            <div
-                style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr auto auto auto',
-                    gap: '0 8px',
-                    fontWeight: 'bold',
-                    ...mono,
-                    borderBottom: '1px dashed #999',
-                    paddingBottom: '3px',
-                    marginBottom: '3px',
-                }}
-            >
-                <span>Producto</span>
-                <span style={{ textAlign: 'right' }}>Cant</span>
-                <span style={{ textAlign: 'right' }}>Precio</span>
-                <span style={{ textAlign: 'right' }}>Total</span>
-            </div>
-            {SAMPLE_SALE.products.map((p, i) => (
-                <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '0 8px', ...mono }}>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
-                    <span style={{ textAlign: 'right' }}>{p.qty}</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(p.price)}</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(p.subtotal)}</span>
-                </div>
-            ))}
+            <PreviewItems products={SAMPLE_SALE.products} />
             <Sep chars={chars} />
 
             {/* Totals */}
@@ -315,7 +311,7 @@ function SaleTicketPreview({ config, business }: { config: TicketConfig; busines
             <Sep chars={chars} />
 
             {/* Payment */}
-            <Row label="Metodo pago:" value={SAMPLE_SALE.payment} />
+            <Row label="Método pago:" value={SAMPLE_SALE.payment} />
             <Row label="Efectivo:" value={fmt(SAMPLE_SALE.amount_paid)} />
             <Row label="Cambio:" value={fmt(SAMPLE_SALE.change)} />
 
@@ -390,31 +386,7 @@ function ReturnTicketPreview({ config, business }: { config: TicketConfig; busin
             <Sep chars={chars} />
 
             {/* Products table */}
-            <div
-                style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr auto auto auto',
-                    gap: '0 8px',
-                    fontWeight: 'bold',
-                    ...mono,
-                    borderBottom: '1px dashed #999',
-                    paddingBottom: '3px',
-                    marginBottom: '3px',
-                }}
-            >
-                <span>Producto</span>
-                <span style={{ textAlign: 'right' }}>Cant</span>
-                <span style={{ textAlign: 'right' }}>Precio</span>
-                <span style={{ textAlign: 'right' }}>Total</span>
-            </div>
-            {SAMPLE_RETURN.products.map((p, i) => (
-                <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '0 8px', ...mono }}>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
-                    <span style={{ textAlign: 'right' }}>1</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(p.price)}</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(p.subtotal)}</span>
-                </div>
-            ))}
+            <PreviewItems products={SAMPLE_RETURN.products} />
             <Sep chars={chars} />
 
             {/* Totals */}

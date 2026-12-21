@@ -123,3 +123,90 @@ it('answers 401 to guests', function () {
 
     $this->getJson(route('print.receipt', $this->sale))->assertUnauthorized();
 });
+
+describe('the sale receipt reads well on 58 mm paper', function () {
+    it('prints the whole product name and puts quantity, price and total on the next line', function () {
+        $this->product->update(['name' => 'Amoxicilina 500 mg capsula dura caja x 50 unidades']);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        expect($bytes)
+            ->toContain("Amoxicilina 500 mg capsula dura\n")
+            ->toContain("caja x 50 unidades\n")
+            ->toContain(str_pad('  2 x $50.000', 32 - strlen('$100.000')).'$100.000'."\n");
+    });
+
+    it('moves a long amount to its own line instead of pushing the columns', function () {
+        $this->sale->saleProducts()->firstOrFail()->update(['quantity' => 1000, 'price' => 1250000, 'subtotal' => 1250000000]);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        expect($bytes)
+            ->toContain("  1.000 x \$1.250.000\n")
+            ->toContain(str_pad('$1.250.000.000', 32, ' ', STR_PAD_LEFT)."\n");
+    });
+
+    it('names the payment method as the business does, not by its code', function () {
+        PaymentMethod::factory()->create(['code' => 'bank_transfer', 'name' => 'Transferencia Bancaria', 'is_active' => true]);
+        $this->sale->update(['payment_method' => 'bank_transfer']);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 80])));
+
+        expect($bytes)->toContain('Transferencia Bancaria')->not->toContain('Bank_transfer')->not->toContain('bank_transfer');
+    });
+
+    it('says on a reprint what was given back and what the sale is worth now', function () {
+        $this->return->lines()->update(['refund_amount' => 50000]);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        expect($bytes)
+            ->toContain(str_pad('Devuelto:', 32 - strlen('- $50.000')).'- $50.000'."\n")
+            ->toContain(str_pad('Neto:', 32 - strlen('$50.000')).'$50.000'."\n");
+    });
+
+    it('prints no return lines for a sale without returns', function () {
+        $this->return->lines()->delete();
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        expect($bytes)->not->toContain('Devuelto:')->not->toContain('Neto:');
+    });
+
+    it('uses the same two lines per product on the return receipt', function () {
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.return-receipt', [$this->return, 'width' => 58])));
+
+        expect($bytes)->toContain("Camiseta Azul\n")->toContain('  1 x $50.000');
+    });
+
+    it('wraps a long business name instead of cutting it', function () {
+        // Without a tenant in context the receipt uses the default settings, named after the app.
+        config(['app.name' => 'Drogueria Santa Maria del Rosario']);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        expect($bytes)->toContain("Drogueria Santa\n")->toContain("Maria del.\n");
+    });
+
+    it('names the method of a credit payment instead of its code', function () {
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.credit-payment', [$this->payment, 'width' => 58])));
+
+        expect($bytes)->toContain('Efectivo')->not->toContain(' efectivo');
+    });
+});
+
+describe('receipt text helpers', function () {
+    $call = fn (string $method, ...$arguments) => (fn () => $this->{$method}(...$arguments))->call(new App\Http\Controllers\PrintController);
+
+    it('pads by letters, so accented words keep the columns aligned', function () use ($call) {
+        expect(mb_strlen($call('padTo', 'Acetaminofén', 20)))->toBe(20)
+            ->and($call('padTo', 'Niño', 6, STR_PAD_LEFT))->toBe('  Niño')
+            ->and($call('padTo', 'demasiado largo', 5))->toBe('demasiado largo');
+    });
+
+    it('wraps a name by words over two lines and marks what does not fit', function () use ($call) {
+        expect($call('wrapLines', 'Acetaminofén 500 mg tableta recubierta caja por cien unidades', 32, 2))
+            ->toBe(['Acetaminofén 500 mg tableta', 'recubierta caja por cien.'])
+            ->and($call('wrapLines', 'Gasa', 32, 2))->toBe(['Gasa']);
+    });
+});
