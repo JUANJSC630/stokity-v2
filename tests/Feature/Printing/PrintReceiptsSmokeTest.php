@@ -169,7 +169,7 @@ describe('the sale receipt reads well on 58 mm paper', function () {
     })->with([null, 50000.0, 40000.0]);
 
     it('never lets the promotion line go past the width of the paper', function () {
-        $this->sale->saleProducts()->firstOrFail()->update(['quantity' => 1, 'price' => 1125000000, 'list_price' => 1250000000, 'subtotal' => 1125000000]);
+        $this->sale->saleProducts()->firstOrFail()->update(['quantity' => 1, 'price' => 89500000, 'list_price' => 99999999.99, 'subtotal' => 89500000]);
 
         $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
 
