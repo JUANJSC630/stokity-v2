@@ -582,11 +582,11 @@ class PrintController extends Controller
         $sale->branch = (object) ['name' => 'Sucursal Principal'];
 
         $sale->saleProducts = collect([
-            (object) ['quantity' => 2, 'price' => 7500, 'subtotal' => 15000,
+            (object) ['quantity' => 2, 'price' => 7500, 'list_price' => null, 'subtotal' => 15000,
                 'product' => (object) ['name' => 'Chocolate Bon Bon']],
-            (object) ['quantity' => 1, 'price' => 5000, 'subtotal' => 5000,
+            (object) ['quantity' => 1, 'price' => 5000, 'list_price' => 6250, 'subtotal' => 5000,
                 'product' => (object) ['name' => 'Gaseosa 2L']],
-            (object) ['quantity' => 3, 'price' => 1500, 'subtotal' => 4500,
+            (object) ['quantity' => 3, 'price' => 1500, 'list_price' => null, 'subtotal' => 4500,
                 'product' => (object) ['name' => 'Chicle Trident Pack']],
         ]);
 
@@ -1014,6 +1014,7 @@ class PrintController extends Controller
                 (float) $item->price,
                 (float) ($item->subtotal ?? ($item->price * $item->quantity)),
                 $cols,
+                $item->list_price !== null ? (float) $item->list_price : null,
             );
         }
 
@@ -1249,7 +1250,7 @@ class PrintController extends Controller
      * with the line total on the right. A long amount drops to its own line instead of
      * pushing the columns out of place.
      */
-    private function printItemLine(Printer $p, string $name, int $quantity, float $unitPrice, float $total, int $cols): void
+    private function printItemLine(Printer $p, string $name, int $quantity, float $unitPrice, float $total, int $cols, ?float $listPrice = null): void
     {
         foreach ($this->wrapLines($this->stripControlBytes($name), $cols, 2) as $line) {
             $p->text($line."\n");
@@ -1260,10 +1261,14 @@ class PrintController extends Controller
         if (mb_strlen($detail) + 1 + mb_strlen($amount) > $cols) {
             $p->text($detail."\n");
             $p->text($this->padTo($amount, $cols, STR_PAD_LEFT)."\n");
-
-            return;
+        } else {
+            $p->text($this->padTo($detail, $cols - mb_strlen($amount)).$amount."\n");
         }
-        $p->text($this->padTo($detail, $cols - mb_strlen($amount)).$amount."\n");
+
+        if ($listPrice !== null && $listPrice > $unitPrice && $unitPrice >= 0) {
+            $percent = rtrim(rtrim(number_format((1 - $unitPrice / $listPrice) * 100, 1, ',', '.'), '0'), ',');
+            $p->text($this->truncate("  Dcto {$percent} % (antes ".$this->formatMoney($listPrice).')', $cols)."\n");
+        }
     }
 
     /**

@@ -447,7 +447,15 @@ export default function Show({
                                                                 <span className="text-muted-foreground/40">—</span>
                                                             )}
                                                         </td>
-                                                        <td className="px-4 py-3 text-right text-sm tabular-nums">{formatCurrency(sp.price)}</td>
+                                                        <td className="px-4 py-3 text-right text-sm tabular-nums">
+                                                            {formatCurrency(sp.price)}
+                                                            {sp.list_price != null && Number(sp.list_price) > Number(sp.price) && (
+                                                                <span className="block text-xs text-muted-foreground">
+                                                                    <s>{formatCurrency(sp.list_price)}</s> · −
+                                                                    {Math.round((1 - Number(sp.price) / Number(sp.list_price)) * 1000) / 10} %
+                                                                </span>
+                                                            )}
+                                                        </td>
                                                         <td className="px-4 py-3 text-right text-sm text-muted-foreground tabular-nums">
                                                             {sp.product?.tax
                                                                 ? `${formatCurrency((sp.product.tax * sp.price * sp.quantity) / 100)} (${sp.product.tax}%)`
@@ -483,6 +491,13 @@ export default function Show({
                                             </div>
                                             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                                                 {sp.quantity} × {formatCurrency(sp.price)}
+                                                {sp.list_price != null && Number(sp.list_price) > Number(sp.price) && (
+                                                    <>
+                                                        {' '}
+                                                        · <s>{formatCurrency(sp.list_price)}</s> −
+                                                        {Math.round((1 - Number(sp.price) / Number(sp.list_price)) * 1000) / 10} %
+                                                    </>
+                                                )}
                                             </p>
                                             {returned > 0 && (
                                                 <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">Devuelto: {returned} uds</p>

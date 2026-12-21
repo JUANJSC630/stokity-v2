@@ -18,6 +18,7 @@ class SaleProductResource extends JsonResource
             'product_id' => $this->product_id,
             'quantity' => $this->quantity,
             'price' => $this->price,
+            'list_price' => $this->list_price,
             'subtotal' => $this->subtotal,
             'product' => $this->whenLoaded('product'),
         ];

@@ -101,6 +101,20 @@ describe('Sales show', () => {
         expect(screen.getAllByText('2 × $ 45.000').length).toBeGreaterThan(0);
     });
 
+    it('shows the list price struck out and the percentage of a product sold with its promotion', () => {
+        renderShow({ saleProducts: [{ ...products[0], price: 40500, list_price: 45000 }, products[1]] });
+
+        expect(screen.getAllByText(/45\.000/, { selector: 's' }).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/−\s*10\s*%/).length).toBeGreaterThan(0);
+        expect(screen.queryAllByText(/38\.500/, { selector: 's' })).toHaveLength(0);
+    });
+
+    it('shows no promotion marks for a sale without list prices', () => {
+        renderShow();
+
+        expect(document.querySelectorAll('s')).toHaveLength(0);
+    });
+
     it('breaks the amount down with discount, cash paid and change', () => {
         renderShow();
 

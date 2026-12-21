@@ -1,5 +1,6 @@
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
+import { BulkDiscountDialog, type BulkDiscountSubmit, describeFilters } from '@/components/products/bulk-discount-dialog';
 import { ProductCards, ProductTable } from '@/components/products/product-list';
 import { SELECT_TRIGGER } from '@/components/sales/form-fields';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
@@ -16,7 +17,7 @@ import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type Branch, type BreadcrumbItem, type Category, type Product, type ProductTag } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { Package, Plus, Printer, Tag, Trash2, X } from 'lucide-react';
+import { Package, Percent, Plus, Printer, Tag, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 
@@ -81,6 +82,8 @@ export default function Products({
     const [printingLabels, setPrintingLabels] = useState(false);
     const [bulkTagId, setBulkTagId] = useState('');
     const [taggingBusy, setTaggingBusy] = useState(false);
+    const [discountOpen, setDiscountOpen] = useState(false);
+    const [discountBusy, setDiscountBusy] = useState(false);
     const printer = usePrinter();
 
     // Drop any selected id that's no longer in the visible page (new
@@ -217,6 +220,31 @@ export default function Products({
         );
     };
 
+    const handleBulkDiscount = ({ scope, percent, endsOn }: BulkDiscountSubmit) => {
+        setDiscountBusy(true);
+        router.post(
+            '/products/bulk-discount',
+            {
+                scope,
+                product_ids: scope === 'selected' ? Array.from(selectedIds) : undefined,
+                // What the server is showing, without the "all" and empty values of the filter boxes.
+                filters:
+                    scope === 'filtered' ? Object.fromEntries(Object.entries(filters).filter(([, value]) => value && value !== 'all')) : undefined,
+                discount_percent: percent,
+                discount_ends_on: endsOn,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSelectedIds(new Set());
+                    setDiscountOpen(false);
+                },
+                onError: (errors) => toast.error(Object.values(errors)[0] ?? 'No se pudo cambiar el descuento'),
+                onFinish: () => setDiscountBusy(false),
+            },
+        );
+    };
+
     const refresh = useCallback(
         () =>
             new Promise<void>((resolve) => {
@@ -238,6 +266,16 @@ export default function Products({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Catálogo" />
+
+            <BulkDiscountDialog
+                open={discountOpen}
+                onOpenChange={setDiscountOpen}
+                selectedCount={selectedIds.size}
+                filteredTotal={products.total}
+                filterLabel={describeFilters(filters, categories, branches)}
+                busy={discountBusy}
+                onSubmit={handleBulkDiscount}
+            />
 
             <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 lg:p-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -268,6 +306,17 @@ export default function Products({
                                 <span className="hidden sm:inline">Etiquetas</span>
                                 <span className="sr-only sm:hidden">Etiquetas</span>
                             </Link>
+                        )}
+                        {can('products.update') && (
+                            <button
+                                type="button"
+                                onClick={() => setDiscountOpen(true)}
+                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
+                            >
+                                <Percent className="size-4" aria-hidden="true" />
+                                <span className="hidden sm:inline">Descuentos</span>
+                                <span className="sr-only sm:hidden">Descuentos</span>
+                            </button>
                         )}
                         {canCreate && (
                             <Link
@@ -492,6 +541,16 @@ export default function Products({
                                         Quitar
                                     </button>
                                 </div>
+                            )}
+                            {can('products.update') && (
+                                <button
+                                    type="button"
+                                    onClick={() => setDiscountOpen(true)}
+                                    className="flex h-11 items-center gap-2 rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted sm:h-10"
+                                >
+                                    <Percent className="size-4" aria-hidden="true" />
+                                    Descuento ({selectedIds.size})
+                                </button>
                             )}
                             <button
                                 type="button"

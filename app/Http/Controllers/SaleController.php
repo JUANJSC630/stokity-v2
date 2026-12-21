@@ -777,6 +777,7 @@ class SaleController extends Controller
                 'product_id' => $sp->product_id,
                 'quantity' => $sp->quantity,
                 'price' => $sp->price,
+                'list_price' => $sp->list_price,
                 'subtotal' => $sp->subtotal,
                 'product' => $sp->product ? [
                     'id' => $sp->product->id,

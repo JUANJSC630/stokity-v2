@@ -352,6 +352,8 @@ export interface SaleProduct {
     product_id: number;
     quantity: number;
     price: number;
+    /** The list price at the time of the sale when the product was sold with its promotion. */
+    list_price?: number | null;
     subtotal: number;
     product?: Product | null;
 }
