@@ -19,7 +19,7 @@ const env = vi.hoisted(() => ({
 }));
 
 vi.mock('@inertiajs/react', () => ({
-    router: { visit: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    router: { visit: vi.fn(), put: vi.fn(), delete: vi.fn(), post: vi.fn() },
     Head: () => null,
     Link: 'a',
     usePage: vi.fn(() => ({ props: { flash: env.flash, business: { brand_color: '#C4686F' } } })),
@@ -315,6 +315,75 @@ describe('Catalog list: labels', () => {
         rerender(<ProductsIndex products={paginated([product(2)])} categories={categories as never} branches={branches as never} filters={{}} />);
 
         expect(screen.queryByRole('button', { name: /Imprimir etiquetas/ })).not.toBeInTheDocument();
+    });
+});
+
+describe('Catalog list: discounts', () => {
+    it('offers the discount only with permission to update products', () => {
+        renderIndex([product(1)]);
+        expect(screen.queryByRole('button', { name: /Descuentos/ })).not.toBeInTheDocument();
+
+        env.granted = ['products.update'];
+        renderIndex([product(1)]);
+        expect(screen.getAllByRole('button', { name: /Descuentos/ }).length).toBeGreaterThan(0);
+    });
+
+    it('applies a discount to every article of the filter the list shows, without the "all" filters', () => {
+        env.granted = ['products.update'];
+        renderIndex([product(1), product(2)], { category: '1', status: 'all', branch: 'all', type: 'all', search: '' });
+
+        fireEvent.click(screen.getByRole('button', { name: /Descuentos/ }));
+        expect(screen.getByText('Filtro actual: categoría Bolsos.')).toBeInTheDocument();
+        expect(screen.getByLabelText('Todos los 2 artículos del filtro actual')).toBeChecked();
+
+        fireEvent.change(screen.getByLabelText('Descuento (%)'), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar descuento' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(router.post).toHaveBeenCalledWith(
+            '/products/bulk-discount',
+            { scope: 'filtered', product_ids: undefined, filters: { category: '1' }, discount_percent: 10, discount_ends_on: null },
+            expect.objectContaining({ preserveScroll: true }),
+        );
+    });
+
+    it('applies it to the ticked articles from the selection bar', () => {
+        env.granted = ['products.update', 'products.create'];
+        renderIndex([product(1), product(2)]);
+
+        fireEvent.click(screen.getByLabelText('Seleccionar Producto 2 para imprimir etiqueta'));
+        fireEvent.click(screen.getByRole('button', { name: /Descuento \(1\)/ }));
+
+        expect(screen.getByLabelText('Los 1 artículo marcados en la lista')).toBeChecked();
+        fireEvent.change(screen.getByLabelText('Descuento (%)'), { target: { value: '20' } });
+        fireEvent.change(screen.getByLabelText('Descuento hasta (opcional)'), { target: { value: '2027-02-01' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar descuento' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(router.post).toHaveBeenCalledWith(
+            '/products/bulk-discount',
+            { scope: 'selected', product_ids: [2], filters: undefined, discount_percent: 20, discount_ends_on: '2027-02-01' },
+            expect.anything(),
+        );
+    });
+
+    it('clears the selection and closes when the server accepts, and says why when it refuses', () => {
+        env.granted = ['products.update', 'products.create'];
+        renderIndex([product(1)]);
+        fireEvent.click(screen.getByLabelText('Seleccionar Producto 1 para imprimir etiqueta'));
+        fireEvent.click(screen.getByRole('button', { name: /Descuento \(1\)/ }));
+        fireEvent.change(screen.getByLabelText('Descuento (%)'), { target: { value: '5' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar descuento' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        const options = (router.post as ReturnType<typeof vi.fn>).mock.calls[0][2];
+        act(() => options.onError({ scope: 'No hay productos a los que aplicar el descuento.' }));
+        expect(toast.error).toHaveBeenCalledWith('No hay productos a los que aplicar el descuento.');
+        act(() => options.onFinish());
+
+        act(() => options.onSuccess());
+        expect(screen.queryByRole('region', { name: 'Selección' })).not.toBeInTheDocument();
+        expect(screen.queryByText('Confirma el cambio')).not.toBeInTheDocument();
     });
 });
 

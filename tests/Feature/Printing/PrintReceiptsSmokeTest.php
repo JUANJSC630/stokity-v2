@@ -142,6 +142,49 @@ describe('the sale receipt reads well on 58 mm paper', function () {
             ->toContain(str_pad('  2 x $50.000', 32 - strlen('$100.000')).'$100.000'."\n");
     });
 
+    it('says what was saved on a product sold with its promotion', function () {
+        $this->sale->saleProducts()->firstOrFail()->update(['price' => 45000, 'list_price' => 50000, 'subtotal' => 90000]);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        expect($bytes)
+            ->toContain(str_pad('  2 x $45.000', 32 - strlen('$90.000')).'$90.000'."\n")
+            ->toContain("  Dcto 10 % (antes \$50.000)\n");
+    });
+
+    it('keeps the decimals of the percentage', function () {
+        $this->sale->saleProducts()->firstOrFail()->update(['price' => 44750, 'list_price' => 50000, 'subtotal' => 89500]);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        expect($bytes)->toContain("  Dcto 10,5 % (antes \$50.000)\n");
+    });
+
+    it('prints nothing about a promotion when there was none or the list price is not higher', function (?float $listPrice) {
+        $this->sale->saleProducts()->firstOrFail()->update(['list_price' => $listPrice]);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        expect($bytes)->not->toContain('Dcto');
+    })->with([null, 50000.0, 40000.0]);
+
+    it('never lets the promotion line go past the width of the paper', function () {
+        $this->sale->saleProducts()->firstOrFail()->update(['quantity' => 1, 'price' => 89500000, 'list_price' => 99999999.99, 'subtotal' => 89500000]);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
+
+        preg_match('/^  Dcto[^\n]*$/m', $bytes, $line);
+        expect($line)->not->toBeEmpty()->and(mb_strlen($line[0]))->toBeLessThanOrEqual(32);
+    });
+
+    it('prints the promotion line on 80 mm paper too', function () {
+        $this->sale->saleProducts()->firstOrFail()->update(['price' => 45000, 'list_price' => 50000, 'subtotal' => 90000]);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 80])));
+
+        expect($bytes)->toContain("  Dcto 10 % (antes \$50.000)\n");
+    });
+
     it('moves a long amount to its own line instead of pushing the columns', function () {
         $this->sale->saleProducts()->firstOrFail()->update(['quantity' => 1000, 'price' => 1250000, 'subtotal' => 1250000000]);
 

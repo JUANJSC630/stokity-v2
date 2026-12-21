@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\BulkProductDiscountRequest;
 use App\Http\Requests\ProductRequest;
 use App\Models\Branch;
 use App\Models\Category;
@@ -9,6 +10,7 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductTag;
 use App\Models\Supplier;
+use App\Models\User;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchLedger;
 use App\Services\Batches\ExpiryReport;
@@ -18,12 +20,14 @@ use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
 use App\Services\PresentationService;
 use App\Services\StockMovementService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -42,20 +46,15 @@ class ProductController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request)
+    /**
+     * The filters of the catalog list. The bulk actions use the same ones, so "every product of this
+     * filter" means the same thing on the screen and on the server.
+     *
+     * @param  Builder<Product>  $query
+     */
+    private function applyCatalogFilters(Builder $query, Request $request, User $user): void
     {
-        $query = Product::query();
-
-        $with = ['branch', 'category', 'tags:product_tags.id,product_tags.name'];
-
-        if ($this->controls->enabled()) {
-            $with[] = ControlledDrugService::RELATION;
-        }
-
-        $query->with($with);
-
         // Filtrar por sucursal del usuario si no es administrador
-        $user = Auth::user();
         if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
             $query->where('branch_id', $user->branch_id);
         }
@@ -96,6 +95,22 @@ class ProductController extends Controller
         if ($this->expiry->enabled() && in_array($request->input('expiry'), ExpiryTrafficLight::BANDS, true)) {
             $query->whereIn('products.id', $this->expiryReport->productIdsInBand($request->input('expiry')));
         }
+    }
+
+    public function index(Request $request)
+    {
+        $query = Product::query();
+
+        $with = ['branch', 'category', 'tags:product_tags.id,product_tags.name'];
+
+        if ($this->controls->enabled()) {
+            $with[] = ControlledDrugService::RELATION;
+        }
+
+        $query->with($with);
+
+        $user = Auth::user();
+        $this->applyCatalogFilters($query, $request, $user);
 
         $products = $query->orderBy('created_at', 'desc')
             ->paginate(10)
@@ -584,6 +599,70 @@ class ProductController extends Controller
 
         return redirect()->back()
             ->with('success', 'Stock actualizado correctamente');
+    }
+
+    /**
+     * Puts the same promotion on many products at once, or takes it off. The scope is either the ids
+     * that were ticked or every product of the filter the list is showing (the list pages by 10, so
+     * ticking 100 products one by one is not an option). Services priced at each sale never take one.
+     */
+    public function bulkDiscount(BulkProductDiscountRequest $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $query = Product::query();
+        if ($request->input('scope') === 'selected') {
+            $ids = array_map('intval', $request->input('product_ids', []));
+            $query->whereIn('products.id', $ids);
+
+            if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
+                abort_if(
+                    Product::query()->whereIn('id', $ids)->where('branch_id', '!=', $user->branch_id)->exists(),
+                    403,
+                    'Solo puedes cambiar productos de tu sucursal.',
+                );
+            }
+        } else {
+            // A filter left empty is the same as no filter, as in a real list request.
+            $filters = array_filter($request->input('filters', []), fn ($value) => $value !== null && $value !== '');
+            $this->applyCatalogFilters($query, new Request($filters), $user);
+        }
+
+        $matching = $query->pluck('products.id');
+
+        $eligible = Product::query()
+            ->whereIn('id', $matching)
+            ->whereNot(fn ($q) => $q->where('type', 'servicio')->where('variable_price', true))
+            ->pluck('id');
+
+        if ($eligible->isEmpty()) {
+            throw ValidationException::withMessages(['scope' => 'No hay productos a los que aplicar el descuento.']);
+        }
+
+        $percent = round((float) $request->input('discount_percent', 0), 2);
+        $clearing = $percent <= 0;
+
+        DB::transaction(function () use ($eligible, $percent, $clearing, $request) {
+            foreach ($eligible->chunk(500) as $chunk) {
+                Product::query()->whereIn('id', $chunk)->update([
+                    'discount_percent' => $clearing ? null : $percent,
+                    'discount_ends_on' => $clearing ? null : $request->input('discount_ends_on'),
+                ]);
+            }
+        });
+
+        $count = $eligible->count();
+        $skipped = $matching->count() - $count;
+        $what = $count === 1 ? '1 producto' : "{$count} productos";
+        $message = $clearing
+            ? "Descuento quitado de {$what}"
+            : 'Descuento de '.rtrim(rtrim(number_format($percent, 2, ',', '.'), '0'), ',')." % aplicado a {$what}";
+
+        if ($skipped > 0) {
+            $message .= ". {$skipped} ".($skipped === 1 ? 'servicio de precio variable no se tocó' : 'servicios de precio variable no se tocaron');
+        }
+
+        return back()->with('success', $message);
     }
 
     /**
