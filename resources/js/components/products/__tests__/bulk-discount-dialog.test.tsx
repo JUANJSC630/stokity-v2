@@ -137,6 +137,71 @@ describe('BulkDiscountDialog', () => {
     });
 });
 
+describe('BulkDiscountDialog: commission', () => {
+    it('speaks of commission, has no last day and keeps the scope choice', () => {
+        setup({ kind: 'commission' });
+
+        expect(screen.getByText('Comisión a varios productos')).toBeInTheDocument();
+        expect(screen.getByLabelText('Comisión (%)')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Descuento hasta (opcional)')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Aplicar comisión' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Quitar comisión' })).toBeInTheDocument();
+        expect(screen.getByLabelText('Todos los 100 artículos del filtro actual')).toBeInTheDocument();
+    });
+
+    it('asks before applying and sends the percentage without a date', () => {
+        const { props } = setup({ kind: 'commission' });
+
+        fireEvent.click(screen.getByLabelText('Todos los 100 artículos del filtro actual'));
+        fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
+
+        expect(props.onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole('status')).toHaveTextContent('Se pondrá 10 % de comisión a 100 artículos.');
+        expect(screen.getByRole('status')).toHaveTextContent('Filtro: categoría Medicamentos.');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+        expect(props.onSubmit).toHaveBeenCalledWith({ scope: 'filtered', percent: 10, endsOn: null });
+    });
+
+    it('takes the commission off after confirming', () => {
+        const { props } = setup({ kind: 'commission' });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Quitar comisión' }));
+
+        expect(screen.getByRole('status')).toHaveTextContent('Se quitará la comisión de 3 artículos.');
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+        expect(props.onSubmit).toHaveBeenCalledWith({ scope: 'selected', percent: null, endsOn: null });
+    });
+
+    it('accepts 100 % (a discount cannot) and refuses 0, nothing and more than 100', () => {
+        const { props } = setup({ kind: 'commission' });
+        const apply = () => fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
+
+        fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '100' } });
+        apply();
+        expect(screen.getByRole('status')).toHaveTextContent('Se pondrá 100 % de comisión');
+        fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+
+        for (const value of ['0', '', '150']) {
+            fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value } });
+            apply();
+            expect(screen.getByText('Escribe una comisión mayor que 0 y hasta 100.')).toBeInTheDocument();
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        }
+        expect(props.onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('does not change the discount dialog: 100 is still refused there', () => {
+        setup();
+
+        fireEvent.change(screen.getByLabelText('Descuento (%)'), { target: { value: '100' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar descuento' }));
+
+        expect(screen.getByText('Escribe un descuento mayor que 0 y menor que 100.')).toBeInTheDocument();
+    });
+});
+
 describe('describeFilters', () => {
     const categories = [{ id: 2, name: 'Medicamentos' }];
     const branches = [{ id: 7, name: 'Norte' }];

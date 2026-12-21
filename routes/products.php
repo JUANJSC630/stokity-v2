@@ -23,6 +23,7 @@ Route::middleware(['auth', BranchFilterMiddleware::class])->group(function () {
         Route::delete('/product-tags/{product_tag}', [ProductTagController::class, 'destroy'])->name('product-tags.destroy');
 
         Route::post('/products/bulk-discount', [ProductController::class, 'bulkDiscount'])->name('products.bulk-discount');
+        Route::post('/products/bulk-commission', [ProductController::class, 'bulkCommission'])->middleware('module:commissions')->name('products.bulk-commission');
     });
 
     // Admin and manager only routes

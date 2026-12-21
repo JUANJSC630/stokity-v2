@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\BulkProductCommissionRequest;
 use App\Http\Requests\BulkProductDiscountRequest;
 use App\Http\Requests\ProductRequest;
 use App\Models\Branch;
@@ -25,6 +26,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -620,27 +622,7 @@ class ProductController extends Controller
      */
     public function bulkDiscount(BulkProductDiscountRequest $request): RedirectResponse
     {
-        $user = $request->user();
-
-        $query = Product::query();
-        if ($request->input('scope') === 'selected') {
-            $ids = array_map('intval', $request->input('product_ids', []));
-            $query->whereIn('products.id', $ids);
-
-            if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
-                abort_if(
-                    Product::query()->whereIn('id', $ids)->where('branch_id', '!=', $user->branch_id)->exists(),
-                    403,
-                    'Solo puedes cambiar productos de tu sucursal.',
-                );
-            }
-        } else {
-            // A filter left empty is the same as no filter, as in a real list request.
-            $filters = array_filter($request->input('filters', []), fn ($value) => $value !== null && $value !== '');
-            $this->applyCatalogFilters($query, new Request($filters), $user);
-        }
-
-        $matching = $query->pluck('products.id');
+        $matching = $this->bulkMatchingIds($request);
 
         $eligible = Product::query()
             ->whereIn('id', $matching)
@@ -675,6 +657,76 @@ class ProductController extends Controller
         }
 
         return back()->with('success', $message);
+    }
+
+    /**
+     * Puts the same commission percentage on many products at once, or takes it off (optional commissions
+     * module). Same scope as the bulk discount: the ticked products or every product of the filter shown.
+     * It says how many of them carry tax, since a product with tax earns no commission whatever its percentage.
+     */
+    public function bulkCommission(BulkProductCommissionRequest $request): RedirectResponse
+    {
+        $matching = $this->bulkMatchingIds($request);
+
+        if ($matching->isEmpty()) {
+            throw ValidationException::withMessages(['scope' => 'No hay productos a los que ponerles la comisión.']);
+        }
+
+        $percent = round((float) $request->input('commission_percent', 0), 2);
+        $clearing = $percent <= 0;
+
+        DB::transaction(function () use ($matching, $percent, $clearing) {
+            foreach ($matching->chunk(500) as $chunk) {
+                Product::query()->whereIn('id', $chunk)->update(['commission_percent' => $clearing ? null : $percent]);
+            }
+        });
+
+        $count = $matching->count();
+        $what = $count === 1 ? '1 producto' : "{$count} productos";
+
+        if ($clearing) {
+            return back()->with('success', "Comisión quitada de {$what}");
+        }
+
+        $message = 'Comisión de '.rtrim(rtrim(number_format($percent, 2, ',', '.'), '0'), ',')." % puesta a {$what}";
+        $withTax = Product::query()->whereIn('id', $matching)->where('tax', '>', 0)->count();
+
+        if ($withTax > 0) {
+            $message .= ". {$withTax} ".($withTax === 1 ? 'lleva IVA y no la generará' : 'llevan IVA y no la generarán').' hasta que les pongas «Sin IVA»';
+        }
+
+        return back()->with('success', $message);
+    }
+
+    /**
+     * The ids a bulk action reaches: the ticked ones (a branch-restricted user may only tick their own) or
+     * everything the catalog filter shows.
+     *
+     * @return Collection<int, int>
+     */
+    private function bulkMatchingIds(BulkProductDiscountRequest $request): Collection
+    {
+        $user = $request->user();
+
+        $query = Product::query();
+        if ($request->input('scope') === 'selected') {
+            $ids = array_map('intval', $request->input('product_ids', []));
+            $query->whereIn('products.id', $ids);
+
+            if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
+                abort_if(
+                    Product::query()->whereIn('id', $ids)->where('branch_id', '!=', $user->branch_id)->exists(),
+                    403,
+                    'Solo puedes cambiar productos de tu sucursal.',
+                );
+            }
+        } else {
+            // A filter left empty is the same as no filter, as in a real list request.
+            $filters = array_filter($request->input('filters', []), fn ($value) => $value !== null && $value !== '');
+            $this->applyCatalogFilters($query, new Request($filters), $user);
+        }
+
+        return $query->pluck('products.id');
     }
 
     /**
