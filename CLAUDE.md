@@ -410,3 +410,13 @@ return (
 ## Documentación del proyecto (fuera del repo)
 
 Planes, auditorías, investigación, docs técnicos y manuales **no viven en este repo**: están en el vault de Obsidian `/Users/juanjsc/Documents/Obsidian Vault/Stokity/`, accesible con el MCP `obsidian-vault`. Empieza por `DOCUMENTACION.md` (raíz del repo) y `Stokity/Índice.md` (en el vault). No crees documentos nuevos en el repo; van al vault.
+
+### Regla: la documentación de clientes siempre al día (vault + Drive)
+
+Cada vez que un cambio altere lo que ve o hace el usuario —UI (textos, botones, campos, pantallas, menús), flujos, validaciones o campos obligatorios, permisos y roles, valores por defecto del alta de un negocio, módulos, métodos de pago, impresión, o una función nueva/eliminada— hay que actualizar la documentación **en el mismo trabajo**, no después:
+
+1. **Local (vault):** `/Users/juanjsc/Documents/Obsidian Vault/Stokity/Manuales/Paquete-cliente/`. Sigue `COMO-ACTUALIZAR.md` (tabla «¿Cuándo hay que tocar el paquete?»): edita el HTML en `fuente/`, verifica el paso en la app, recaptura lo que cambió, regenera con `fuente/construir.sh` y pasa la lista de revisión. Si cambian el alta, las validaciones, los roles o los módulos, actualiza también `REQUISITOS-PARA-ARRANCAR-UN-NEGOCIO.md` y, si corriges algo de `HALLAZGOS-DEL-SISTEMA.md`, esa lista. Cambia la fecha de versión.
+2. **Drive:** carpeta «Stokity – Documentación para clientes» (id `1KfIkpPDbmx_Wh0p3bI5FKwqov8Ln97T2`) para los PDF, y «Stokity – Interno (no compartir)» (id `1uOd1FId1fKyl95DQOJWxQ9X6tRkF-7IG`) para los Docs internos. Sube lo regenerado con el mismo nombre limpio que ya tiene (ver `COMO-ACTUALIZAR.md`, paso 7) y comprueba que no queden duplicados. Antes de quitar un archivo viejo, pide confirmación.
+3. **Al terminar, dilo:** indica qué documentos tocaste (local y Drive) o que ninguno se ve afectado y por qué. Si Drive no se pudo actualizar (extensión de Chrome sin conexión, etc.), dilo explícitamente: no lo des por hecho.
+
+No se edita nada dentro de `pdf/` a mano: siempre se cambia la fuente y se regenera. Lo que no pudiste verificar en la app, no lo afirmes en un manual.
