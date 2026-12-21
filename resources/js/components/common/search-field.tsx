@@ -1,3 +1,4 @@
+import { ScanButton } from '@/components/scanner/scan-button';
 import { Search, X } from 'lucide-react';
 import type { FormEvent } from 'react';
 
@@ -8,16 +9,19 @@ interface SearchFieldProps {
     value: string;
     onChange: (value: string) => void;
     onSubmit: () => void;
+    /** Draws a camera button that reads a code and hands it over to search for it. Each screen decides how it searches. */
+    onScan?: (code: string) => void;
+    scanLabel?: string;
 }
 
 /** 44 px / 16 px search box with a clear button; submits on Enter. */
-export function SearchField({ id, label, placeholder, value, onChange, onSubmit }: SearchFieldProps) {
+export function SearchField({ id, label, placeholder, value, onChange, onSubmit, onScan, scanLabel }: SearchFieldProps) {
     const submit = (event: FormEvent) => {
         event.preventDefault();
         onSubmit();
     };
 
-    return (
+    const field = (
         <form onSubmit={submit} role="search" className="relative">
             <label htmlFor={id} className="sr-only">
                 {label}
@@ -45,5 +49,23 @@ export function SearchField({ id, label, placeholder, value, onChange, onSubmit 
                 </button>
             )}
         </form>
+    );
+
+    if (!onScan) return field;
+
+    return (
+        <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">{field}</div>
+            <ScanButton
+                mode="single"
+                title={scanLabel ?? 'Buscar con la cámara'}
+                label={scanLabel ?? 'Buscar con la cámara'}
+                className="sm:h-10"
+                onDetect={(code) => {
+                    onScan(code);
+                    return { kind: 'ok', text: code };
+                }}
+            />
+        </div>
     );
 }

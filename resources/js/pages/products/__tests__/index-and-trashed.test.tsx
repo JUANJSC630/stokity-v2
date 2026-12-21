@@ -504,6 +504,25 @@ describe('Catalog trash', () => {
         );
     });
 
+    it('searches the trash for the code read with the camera', () => {
+        renderTrashed([product(3)]);
+
+        let answer: unknown;
+        act(() => {
+            answer = env.scans['Buscar un producto de la papelera con la cámara']('7701234567890');
+        });
+        act(() => {
+            vi.advanceTimersByTime(300);
+        });
+
+        expect(answer).toEqual({ kind: 'ok', text: '7701234567890' });
+        expect(screen.getByRole('searchbox')).toHaveValue('7701234567890');
+        expect(router.visit).toHaveBeenLastCalledWith(
+            '/products/trashed?search=7701234567890&page=1',
+            expect.objectContaining({ preserveState: true, only: ['products'] }),
+        );
+    });
+
     it('pages through the results', () => {
         renderTrashed([product(3)], {
             links: [

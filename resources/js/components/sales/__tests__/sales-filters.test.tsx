@@ -17,6 +17,7 @@ function setup(overrides: Partial<{ search: string; status: string; range: DateS
     const handlers = {
         onSearchChange: vi.fn(),
         onSearchSubmit: vi.fn(),
+        onSearchScan: vi.fn(),
         onStatusChange: vi.fn(),
         onRangeChange: vi.fn(),
         onClear: vi.fn(),

@@ -116,6 +116,14 @@ export async function resolveScannedProduct<T extends ScannedProduct>(raw: strin
     return null;
 }
 
+/** Looks products up on the server by the code read; the screens that add a product by scanning use it with resolveScannedProduct. */
+export async function searchProductsByCode<T extends ScannedProduct>(query: string): Promise<T[]> {
+    const response = await fetch(`/api/products/search?${new URLSearchParams({ q: query })}`, { headers: { Accept: 'application/json' } });
+    if (!response.ok) throw new Error('search');
+
+    return response.json();
+}
+
 export interface CameraProblem {
     message: string;
     /** A new try can help (permission just given, camera freed); the others cannot be fixed from the screen. */

@@ -1,3 +1,4 @@
+import { scanLater } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
@@ -5,6 +6,7 @@ import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Create from '../create';
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     router: { post: vi.fn(), reload: vi.fn() },
@@ -192,5 +194,38 @@ describe('Sales create', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Crear cliente' }));
 
         expect(screen.getByText('crear-cliente')).toBeInTheDocument();
+    });
+});
+
+describe('Sales create: camera', () => {
+    it('adds the product whose exact code was read', async () => {
+        render(<Create {...props} />);
+
+        const answer = await scanLater('Escanear productos con la cámara', 'COL-001');
+
+        expect(answer).toEqual({ kind: 'ok', text: 'Agregado: Collar de perlas Luna' });
+        expect(fetch).toHaveBeenCalledWith('/api/products/search?q=COL-001', expect.anything());
+        expect(await screen.findByText(/Collar de perlas Luna/, { selector: 'p, span' })).toBeInTheDocument();
+    });
+
+    it('does not add a product that only matches by name, and says the code was not found', async () => {
+        render(<Create {...props} />);
+
+        const answer = await scanLater('Escanear productos con la cámara', 'LUNA');
+
+        expect(answer).toEqual({ kind: 'error', text: 'No se encontró «LUNA»' });
+        expect(screen.getByText(/Aún no hay productos/)).toBeInTheDocument();
+    });
+
+    it('says the search failed when the server cannot be reached', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => ({ ok: false, json: async () => [] })),
+        );
+        render(<Create {...props} />);
+
+        const answer = await scanLater('Escanear productos con la cámara', 'COL-001');
+
+        expect(answer).toEqual({ kind: 'error', text: 'No se pudo buscar el producto. Revisa tu conexión.' });
     });
 });

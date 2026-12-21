@@ -1,9 +1,11 @@
+import { scan } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Index from '../index';
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', () => ({
     router: { visit: vi.fn(), reload: vi.fn() },
     Head: () => null,
@@ -149,5 +151,18 @@ describe('Sales index', () => {
         expect(screen.queryByRole('link', { name: 'Editar venta V-1004' })).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Ver venta V-1004' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Editar venta V-1005' })).toBeInTheDocument();
+    });
+});
+
+describe('Sales index: camera', () => {
+    it('searches for the code read, as if it had been typed and submitted', () => {
+        renderPage([sale(1)]);
+        expect(screen.getByRole('button', { name: 'Buscar una venta con la cámara' })).toBeInTheDocument();
+
+        const answer = scan('Buscar una venta con la cámara', '202610090000123456');
+
+        expect(answer).toEqual({ kind: 'ok', text: '202610090000123456' });
+        expect(screen.getByRole('searchbox', { name: 'Buscar ventas' })).toHaveValue('202610090000123456');
+        expect(router.visit).toHaveBeenCalledWith('/sales?search=202610090000123456', expect.objectContaining({ only: ['sales'] }));
     });
 });

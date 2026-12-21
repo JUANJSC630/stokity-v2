@@ -1,4 +1,5 @@
 /** Characterization tests for the new credit wizard: client + products, conditions, confirmation and the payload sent. */
+import { scan } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -6,6 +7,7 @@ import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreditCreate from '../create';
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', () => ({
     router: { post: vi.fn(), visit: vi.fn() },
     Head: () => null,
@@ -446,5 +448,52 @@ describe('New credit: live summary and stepper', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Volver a créditos' }));
 
         expect(router.visit).toHaveBeenCalledWith('/credits');
+    });
+});
+
+describe('New credit: camera', () => {
+    const LABEL = 'Escanear productos con la cámara';
+    const renderWith = (catalog: unknown[]) => render(<CreditCreate clients={clients as never} products={catalog as never} branchId={1} />);
+
+    it('adds the product whose code was read, as picking it from the list', () => {
+        renderWizard();
+
+        expect(scan(LABEL, 'COL-001')).toEqual({ kind: 'ok', text: 'Agregado: Collar Luna' });
+        expect(screen.getAllByLabelText('Cantidad de Collar Luna').length).toBeGreaterThan(0);
+    });
+
+    it('adds one more unit when the same product is read again, whatever the case of its code', () => {
+        renderWizard();
+
+        scan(LABEL, 'COL-001');
+        scan(LABEL, 'col-001');
+
+        expect((screen.getAllByRole('spinbutton')[0] as HTMLInputElement).value).toBe('2');
+    });
+
+    it('does not add an unknown code, and says so', () => {
+        renderWizard();
+
+        expect(scan(LABEL, '0000000000000')).toEqual({ kind: 'error', text: 'No se encontró «0000000000000»' });
+        expect(screen.queryByLabelText('Cantidad de Collar Luna')).not.toBeInTheDocument();
+    });
+
+    it('does not add a product without stock', () => {
+        renderWith([{ ...products[0], id: 99, name: 'Pulsera agotada', code: 'PUL-032', available_stock: 0 }]);
+
+        expect(scan(LABEL, 'PUL-032')).toEqual({ kind: 'error', text: 'Sin stock: Pulsera agotada' });
+    });
+
+    it('stops at the stock that is available', () => {
+        renderWith([{ ...products[0], available_stock: 1 }]);
+
+        expect(scan(LABEL, 'COL-001')).toEqual({ kind: 'ok', text: 'Agregado: Collar Luna' });
+        expect(scan(LABEL, 'COL-001')).toEqual({ kind: 'error', text: 'Stock máximo: Collar Luna' });
+    });
+
+    it('finds a product saved as UPC-A when the camera read an EAN-13 with a leading zero', () => {
+        renderWith([{ ...products[0], code: '012345678905' }]);
+
+        expect(scan(LABEL, '0012345678905')).toEqual({ kind: 'ok', text: 'Agregado: Collar Luna' });
     });
 });

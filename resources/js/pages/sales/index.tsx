@@ -206,6 +206,10 @@ export default function Index({ sales, filters }: PageProps) {
                     search={search}
                     onSearchChange={setSearch}
                     onSearchSubmit={() => visit(search, status, range)}
+                    onSearchScan={(code) => {
+                        setSearch(code);
+                        visit(code, status, range);
+                    }}
                     status={status}
                     onStatusChange={changeStatus}
                     range={range}

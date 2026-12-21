@@ -1,5 +1,6 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
 import { FormPanel, INPUT_CLASS, LabeledField, SELECT_TRIGGER } from '@/components/sales/form-fields';
+import { ScanButton } from '@/components/scanner/scan-button';
 import { MovementTypePicker, ProductPicker, QuantityField, StockPreview } from '@/components/stock/movement-form-fields';
 import { MovementTypePill, signedQuantity, type MovementType } from '@/components/stock/stock-meta';
 import { Button } from '@/components/ui/button';
@@ -248,14 +249,25 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                             {capturesLots && movementType === 'ingreso' && (
                                 <>
                                     <LabeledField id="batch_number" label="Lote" error={errors.batch_number}>
-                                        <input
-                                            id="batch_number"
-                                            maxLength={64}
-                                            value={data.batch_number ?? ''}
-                                            onChange={(e) => setData('batch_number', e.target.value)}
-                                            placeholder="Ej: A45"
-                                            className={INPUT_CLASS}
-                                        />
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                id="batch_number"
+                                                maxLength={64}
+                                                value={data.batch_number ?? ''}
+                                                onChange={(e) => setData('batch_number', e.target.value)}
+                                                placeholder="Ej: A45"
+                                                className={INPUT_CLASS}
+                                            />
+                                            <ScanButton
+                                                mode="single"
+                                                title="Leer el lote"
+                                                label="Leer el número de lote con la cámara"
+                                                onDetect={(code) => {
+                                                    setData('batch_number', code.slice(0, 64));
+                                                    return { kind: 'ok', text: code };
+                                                }}
+                                            />
+                                        </div>
                                         <p className="text-xs text-muted-foreground">Déjalo vacío si la mercancía no trae lote.</p>
                                     </LabeledField>
                                     <LabeledField id="expires_at" label="Vence" error={errors.expires_at}>

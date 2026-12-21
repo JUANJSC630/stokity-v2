@@ -3,7 +3,6 @@ import { SearchField } from '@/components/common/search-field';
 import { BulkDiscountDialog, type BulkDiscountSubmit, describeFilters } from '@/components/products/bulk-discount-dialog';
 import { ProductCards, ProductTable } from '@/components/products/product-list';
 import { SELECT_TRIGGER } from '@/components/sales/form-fields';
-import { ScanButton } from '@/components/scanner/scan-button';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -333,27 +332,16 @@ export default function Products({
                 </div>
 
                 <div className="flex flex-col gap-3">
-                    <div className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1">
-                            <SearchField
-                                id="product-search"
-                                label="Buscar productos"
-                                placeholder="Buscar por nombre o código..."
-                                value={search}
-                                onChange={setSearch}
-                                onSubmit={handleSearch}
-                            />
-                        </div>
-                        <ScanButton
-                            mode="single"
-                            title="Buscar con la cámara"
-                            label="Buscar un producto con la cámara"
-                            onDetect={(code) => {
-                                setSearch(code);
-                                return { kind: 'ok', text: code };
-                            }}
-                        />
-                    </div>
+                    <SearchField
+                        id="product-search"
+                        label="Buscar productos"
+                        placeholder="Buscar por nombre o código..."
+                        value={search}
+                        onChange={setSearch}
+                        onSubmit={handleSearch}
+                        onScan={setSearch}
+                        scanLabel="Buscar un producto con la cámara"
+                    />
                     <div
                         className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
                         role="group"

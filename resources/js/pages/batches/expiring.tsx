@@ -275,6 +275,11 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                                     value={search}
                                     onChange={setSearch}
                                     onSubmit={() => visit({ search: search || null })}
+                                    onScan={(code) => {
+                                        setSearch(code);
+                                        visit({ search: code });
+                                    }}
+                                    scanLabel="Buscar un producto o lote con la cámara"
                                 />
                             </div>
                         </div>

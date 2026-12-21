@@ -102,6 +102,11 @@ export default function WholesaleIndex({ wholesaleSales, filters }: Props) {
                         value={search}
                         onChange={setSearch}
                         onSubmit={() => navigate({ search: search || undefined })}
+                        onScan={(code) => {
+                            setSearch(code);
+                            navigate({ search: code });
+                        }}
+                        scanLabel="Buscar un pedido por su código con la cámara"
                     />
                     <div
                         className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"

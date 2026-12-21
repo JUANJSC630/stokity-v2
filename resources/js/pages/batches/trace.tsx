@@ -161,7 +161,8 @@ function LotCard({ lot }: { lot: TracedLot }) {
 export default function Trace({ search, truncated, lots }: Props) {
     const [query, setQuery] = useState(search);
 
-    const submit = () => router.get('/batches/trace', query.trim() ? { search: query.trim() } : {}, { preserveState: true, replace: true });
+    const go = (value: string) => router.get('/batches/trace', value.trim() ? { search: value.trim() } : {}, { preserveState: true, replace: true });
+    const submit = () => go(query);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -195,6 +196,11 @@ export default function Trace({ search, truncated, lots }: Props) {
                         value={query}
                         onChange={setQuery}
                         onSubmit={submit}
+                        onScan={(code) => {
+                            setQuery(code);
+                            go(code);
+                        }}
+                        scanLabel="Buscar un lote con la cámara"
                     />
                 </div>
 

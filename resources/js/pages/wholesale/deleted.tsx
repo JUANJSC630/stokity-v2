@@ -63,6 +63,11 @@ export default function WholesaleDeleted({ wholesaleSales, filters }: Props) {
                     value={search}
                     onChange={setSearch}
                     onSubmit={() => applyFilters()}
+                    onScan={(code) => {
+                        setSearch(code);
+                        applyFilters(code);
+                    }}
+                    scanLabel="Buscar un pedido eliminado por su código con la cámara"
                 />
 
                 <div className="overflow-hidden rounded-2xl border border-border/60 bg-card">

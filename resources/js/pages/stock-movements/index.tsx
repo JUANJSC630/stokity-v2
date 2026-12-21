@@ -62,9 +62,9 @@ export default function StockMovementsIndex({ movements, branches, products, fil
     const activeFilters = [type !== 'all', branch !== 'all', product !== 'all', startDate !== '', endDate !== ''].filter(Boolean).length;
     const showFields = isWide || filtersOpen;
 
-    const handleFilter = () => {
+    const applyFilter = (searchValue: string) => {
         const filters = {
-            search,
+            search: searchValue,
             type: type === 'all' ? '' : type,
             branch: branch === 'all' ? '' : branch,
             product: product === 'all' ? '' : product,
@@ -77,6 +77,8 @@ export default function StockMovementsIndex({ movements, branches, products, fil
             preserveScroll: true,
         });
     };
+
+    const handleFilter = () => applyFilter(search);
 
     const clearFilters = () => {
         setSearch('');
@@ -129,6 +131,11 @@ export default function StockMovementsIndex({ movements, branches, products, fil
                                 value={search}
                                 onChange={setSearch}
                                 onSubmit={handleFilter}
+                                onScan={(code) => {
+                                    setSearch(code);
+                                    applyFilter(code);
+                                }}
+                                scanLabel="Buscar un movimiento por el código del producto con la cámara"
                             />
                         </div>
                         {!isWide && (
