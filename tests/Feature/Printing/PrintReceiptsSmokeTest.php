@@ -354,6 +354,43 @@ describe('margins and cut of the computer that prints', function () {
         expect($bytes)->toStartWith(str_repeat("\x00", 64))->and($bytes[64])->not->toBe("\x00");
     })->with(['print.receipt', 'print.return-receipt', 'print.credit', 'print.credit-payment']);
 
+    it('prints a width ruler of 48 characters whatever width is asked, so a person can tell the paper', function (int $width) {
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['ruler' => 1, 'width' => $width])));
+
+        expect($bytes)->toContain("REGLA DE ANCHO\n")
+            ->toContain(str_repeat('=', 48)."\n")
+            ->toContain(str_repeat('1234567890', 4).'12345678'."\n")
+            ->not->toContain('Stokity POS')
+            ->not->toContain('Prueba de impresora');
+    })->with([58, 80]);
+
+    it('prints the same ruler on 58 and on 80 mm, and the ordinary page when the ruler is not asked for', function () {
+        $ruler58 = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['ruler' => 1, 'width' => 58])));
+        $ruler80 = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['ruler' => 1, 'width' => 80])));
+        $plain = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['width' => 58])));
+
+        expect($ruler58)->toBe($ruler80)
+            ->and($plain)->toContain('Prueba de impresora')->not->toContain('REGLA DE ANCHO');
+    });
+
+    it('treats the ruler flag like a boolean', function (mixed $flag, bool $expected) {
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['ruler' => $flag, 'width' => 58])));
+
+        expect(str_contains($bytes, 'REGLA DE ANCHO'))->toBe($expected);
+    })->with([['1', true], ['true', true], ['0', false], ['false', false], ['', false]]);
+
+    it('pads the ruler and cuts it like any other page', function () {
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['ruler' => 1, 'pad' => 64, 'cut' => 'in_place', 'top' => 1, 'feed' => 2])));
+
+        expect($bytes)->toStartWith(str_repeat("\x00", 64))->toEndWith("\x1d\x56\x01");
+    });
+
+    it('does not print the ruler on a calibration page that also names a variant', function () {
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['variant' => 'F', 'width' => 58])));
+
+        expect($bytes)->toContain('Prueba de corte: variante F')->not->toContain('REGLA DE ANCHO');
+    });
+
     it('pads the test page and price labels by default', function () {
         $page = printedBytes($this->actingAs($this->admin)->getJson(route('print.test', ['variant' => 'F', 'width' => 58])));
         expect($page)->toStartWith(str_repeat("\x00", 64))->toContain('Prueba de corte: variante F');

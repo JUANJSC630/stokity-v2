@@ -194,4 +194,33 @@ describe('usePrinter', () => {
             expect(qzTray.printCalibration).not.toHaveBeenCalled();
         });
     });
+
+    describe('width ruler', () => {
+        const connectWith = async (printers: string[], selected = '') => {
+            localStorage.setItem('stokity_printer_name', selected);
+            (qzTray.isConnected as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+            (qzTray.connectQZ as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+            (qzTray.listPrinters as ReturnType<typeof vi.fn>).mockResolvedValue(printers);
+            const hook = renderHook(() => usePrinter());
+            await waitFor(() => expect(hook.result.current.status).toBe('connected'));
+            return hook;
+        };
+
+        it('prints the ruler on the selected printer with this computer profile', async () => {
+            const { result } = await connectWith(['POS-58'], 'POS-58');
+
+            await act(async () => {
+                await result.current.printRuler();
+            });
+
+            expect(qzTray.printRuler).toHaveBeenCalledWith('POS-58', DEFAULT_PRINT_PROFILE);
+        });
+
+        it('refuses without a printer', async () => {
+            const { result } = await connectWith([]);
+
+            await expect(result.current.printRuler()).rejects.toThrow('No hay impresora seleccionada');
+            expect(qzTray.printRuler).not.toHaveBeenCalled();
+        });
+    });
 });

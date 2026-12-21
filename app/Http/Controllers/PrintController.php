@@ -481,21 +481,25 @@ class PrintController extends Controller
 
             $this->feedUnits($p, $this->profile()->topUnits);
 
-            $p->setTextSize(2, 2);
-            $p->text("Stokity POS\n");
-            $p->setTextSize(1, 1);
-            $p->text($variant !== null ? "Prueba de corte: variante {$variant}\n" : "Prueba de impresora\n");
-            $p->text($sep2."\n");
-            $p->setJustification(Printer::JUSTIFY_LEFT);
-            $p->text("Ancho: {$paperWidth} mm   Cols: {$charsPerLine}\n");
-            $p->text('Fecha: '.now()->setTimezone('America/Bogota')->format('d/m/Y H:i')."\n");
-            $p->text($sep."\n");
-            $p->setJustification(Printer::JUSTIFY_CENTER);
-            $p->setEmphasis(true);
-            $p->text("Si ves este recibo,\n");
-            $p->text("la impresora funciona!\n");
-            $p->setEmphasis(false);
-            $p->text($sep2."\n");
+            if ($request->boolean('ruler')) {
+                $this->printWidthRuler($p);
+            } else {
+                $p->setTextSize(2, 2);
+                $p->text("Stokity POS\n");
+                $p->setTextSize(1, 1);
+                $p->text($variant !== null ? "Prueba de corte: variante {$variant}\n" : "Prueba de impresora\n");
+                $p->text($sep2."\n");
+                $p->setJustification(Printer::JUSTIFY_LEFT);
+                $p->text("Ancho: {$paperWidth} mm   Cols: {$charsPerLine}\n");
+                $p->text('Fecha: '.now()->setTimezone('America/Bogota')->format('d/m/Y H:i')."\n");
+                $p->text($sep."\n");
+                $p->setJustification(Printer::JUSTIFY_CENTER);
+                $p->setEmphasis(true);
+                $p->text("Si ves este recibo,\n");
+                $p->text("la impresora funciona!\n");
+                $p->setEmphasis(false);
+                $p->text($sep2."\n");
+            }
             $this->feedPastDeadZone($p);
             $this->cutPaper($p);
         } finally {
@@ -504,6 +508,26 @@ class PrintController extends Controller
         }
 
         return response()->json(['data' => base64_encode($bytes)]);
+    }
+
+    /**
+     * A ruler of 48 characters, whatever width the computer says it has. A printer of 80 mm holds it in one
+     * line; one of 58 mm (32 characters) breaks it in two, which is how a person tells the paper width without
+     * knowing the model of the printer.
+     */
+    private function printWidthRuler(Printer $p): void
+    {
+        $line = str_repeat('=', 48);
+        $numbers = str_repeat('1234567890', 4).'12345678';
+
+        $p->setEmphasis(true);
+        $p->text("REGLA DE ANCHO\n");
+        $p->setEmphasis(false);
+        $p->setJustification(Printer::JUSTIFY_LEFT);
+        $p->text($line."\n");
+        $p->text($numbers."\n");
+        $p->text($line."\n");
+        $p->text("Mira si la linea de numeros salio completa en una sola linea.\n");
     }
 
     /**

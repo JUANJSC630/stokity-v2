@@ -77,6 +77,7 @@ const makePrinter = (overrides: Record<string, unknown> = {}) => ({
     setAutoPrint: vi.fn(),
     setPrintProfile: vi.fn(),
     printCalibration: vi.fn(async () => {}),
+    printRuler: vi.fn(async () => {}),
     connect: vi.fn(async () => {}),
     disconnect: vi.fn(async () => {}),
     printTest: vi.fn(async () => {}),
@@ -555,5 +556,72 @@ describe('Ticket template settings', () => {
         fireEvent.click(screen.getByRole('button', { name: /Prueba/ }));
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Conecta QZ Tray y selecciona una impresora en Configuración → Impresora.'));
+    });
+});
+
+describe('Printer width ruler', () => {
+    const connected = (overrides: Record<string, unknown> = {}) =>
+        makePrinter({ status: 'connected', printers: ['POS-58'], selectedPrinter: 'POS-58', paperWidth: 80, ...overrides });
+    const heading = () => screen.queryByText('Averiguar el ancho del papel');
+
+    it('appears only when a printer is connected and selected', () => {
+        env.printer = makePrinter({ status: 'idle' });
+        const { unmount } = render(<PrinterSettings />);
+        expect(heading()).not.toBeInTheDocument();
+        unmount();
+
+        env.printer = connected();
+        render(<PrinterSettings />);
+        expect(heading()).toBeInTheDocument();
+    });
+
+    it('prints the ruler and only then offers the two answers', async () => {
+        const printer = connected();
+        env.printer = printer;
+        render(<PrinterSettings />);
+        expect(screen.queryByRole('button', { name: /^Los números/ })).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir regla' }));
+
+        await waitFor(() => expect(screen.getByRole('button', { name: /Los números salen en una sola línea: 80 mm/ })).toBeInTheDocument());
+        expect(printer.printRuler).toHaveBeenCalledTimes(1);
+        expect(toast.success).toHaveBeenCalledWith('Regla impresa. Mira el papel y elige abajo lo que ves.');
+        expect(screen.getByRole('button', { name: /Los números se parten en dos líneas: 58 mm/ })).toBeInTheDocument();
+    });
+
+    it.each([
+        ['salen en una sola línea: 80 mm', 80],
+        ['se parten en dos líneas: 58 mm', 58],
+    ] as const)('saves the width when the numbers %s', async (label, width) => {
+        const printer = connected({ paperWidth: width === 80 ? 58 : 80 });
+        env.printer = printer;
+        render(<PrinterSettings />);
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir regla' }));
+        fireEvent.click(await screen.findByRole('button', { name: new RegExp(`Los números ${label}`) }));
+
+        expect(printer.setPaperWidth).toHaveBeenCalledWith(width);
+        expect(toast.success).toHaveBeenCalledWith(`Ancho guardado: ${width} mm.`);
+    });
+
+    it('reports a print that failed and does not offer the answers', async () => {
+        env.printer = connected({ printRuler: vi.fn(async () => Promise.reject(new Error('QZ Tray no está conectado'))) });
+        render(<PrinterSettings />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir regla' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Error: QZ Tray no está conectado'));
+        expect(screen.queryByRole('button', { name: /^Los números/ })).not.toBeInTheDocument();
+    });
+
+    it('does not let it be pressed twice while it is printing', async () => {
+        let finish: () => void = () => {};
+        env.printer = connected({ printRuler: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) });
+        render(<PrinterSettings />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir regla' }));
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Imprimiendo…' })).toBeDisabled());
+        finish();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Imprimir regla' })).toBeEnabled());
     });
 });
