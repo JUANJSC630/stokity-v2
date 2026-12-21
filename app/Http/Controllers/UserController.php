@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Rules\TenantExists;
 use App\Rules\UploadableImage;
 use App\Services\BlobStorageService;
+use App\Services\Commissions\CommissionService;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -87,8 +88,11 @@ class UserController extends Controller
             ],
             'password' => 'required|string|min:8|confirmed',
             'status' => 'sometimes|boolean',
+            'earns_commission' => 'sometimes|boolean',
             'photo' => ['nullable', new UploadableImage],
         ]);
+
+        $this->dropCommissionWithoutModule($validated);
 
         // Upload photo to Vercel Blob (persists across deploys, unlike local filesystem)
         if ($request->hasFile('photo')) {
@@ -112,6 +116,7 @@ class UserController extends Controller
             'password' => Hash::make($validated['password']),
             'status' => $validated['status'] ?? true,
             'photo' => $validated['photo'] ?? null,
+            'earns_commission' => $validated['earns_commission'] ?? false,
         ]);
 
         $user->assignRole($role);
@@ -181,8 +186,11 @@ class UserController extends Controller
             ],
             'password' => 'nullable|string|min:8|confirmed',
             'status' => 'sometimes|boolean',
+            'earns_commission' => 'sometimes|boolean',
             'photo' => ['nullable', new UploadableImage],
         ]);
+
+        $this->dropCommissionWithoutModule($validated);
 
         // Upload photo to Vercel Blob (persists across deploys, unlike local filesystem)
         if ($request->hasFile('photo')) {
@@ -209,6 +217,10 @@ class UserController extends Controller
             'branch_id' => $validated['branch_id'] ?? null,
             'status' => $validated['status'] ?? $user->status,
         ];
+
+        if (array_key_exists('earns_commission', $validated)) {
+            $userData['earns_commission'] = $validated['earns_commission'];
+        }
 
         // Add photo if it was updated
         if (isset($validated['photo'])) {
@@ -336,5 +348,17 @@ class UserController extends Controller
                 'data_scope' => $role->data_scope,
             ])
             ->all();
+    }
+
+    /**
+     * "Gana comisión" belongs to the optional commissions module: without it a request cannot set it.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function dropCommissionWithoutModule(array &$validated): void
+    {
+        if (! app(CommissionService::class)->enabled()) {
+            unset($validated['earns_commission']);
+        }
     }
 }

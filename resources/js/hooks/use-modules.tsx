@@ -6,7 +6,7 @@ import { usePage } from '@inertiajs/react';
  * tenant by the super admin only, and shared as `features` (the active
  * keys, e.g. "batches", "batches.fefo") only when at least one is on.
  */
-const FEATURE_MODULES = ['batches', 'drug_info', 'presentations', 'controlled_drugs', 'cold_chain'];
+const FEATURE_MODULES = ['batches', 'drug_info', 'presentations', 'controlled_drugs', 'cold_chain', 'commissions'];
 
 const isFeatureKey = (key: string): boolean => FEATURE_MODULES.includes(key.split('.')[0]);
 

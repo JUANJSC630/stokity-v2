@@ -3,6 +3,7 @@ import { ImageUpload } from '@/components/image-upload';
 import { SwitchRow } from '@/components/products/product-fields';
 import { FormPanel, INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
 import { Button } from '@/components/ui/button';
+import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { type AssignableRole } from '@/types';
 import { Link } from '@inertiajs/react';
@@ -17,6 +18,8 @@ export interface UserFormData {
     password: string;
     password_confirmation: string;
     status: boolean;
+    /** Only meaningful with the optional commissions module. */
+    earns_commission: boolean;
     photo: File | null;
 }
 
@@ -55,6 +58,7 @@ export function UserForm({
     onSubmit,
 }: UserFormProps) {
     const onBrand = useOnBrandColor();
+    const { moduleEnabled } = useModules();
     const isEdit = mode === 'edit';
     return (
         <form onSubmit={onSubmit} className="grid items-start gap-5 lg:grid-cols-2">
@@ -102,6 +106,17 @@ export function UserForm({
                     label={data.status ? 'Activo' : 'Inactivo'}
                     disabled={processing}
                 />
+                {moduleEnabled('commissions') && (
+                    <SwitchRow
+                        id="earns_commission"
+                        title="Comisiones"
+                        checked={data.earns_commission}
+                        onCheckedChange={(checked) => setData('earns_commission', checked)}
+                        label={data.earns_commission ? 'Gana comisión por sus ventas' : 'No gana comisión'}
+                        hint="Gana comisión solo por los productos que tienen porcentaje y no llevan IVA."
+                        disabled={processing}
+                    />
+                )}
             </FormPanel>
 
             <FormPanel title="Información de la Cuenta">

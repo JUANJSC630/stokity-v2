@@ -184,6 +184,44 @@ export function NumberField({
     );
 }
 
+interface CommissionFieldProps {
+    value: number | '';
+    tax: number;
+    onChange: (value: number | '') => void;
+    error?: string;
+}
+
+/** What the seller earns for selling the product, as a percentage of the list price. Only products without tax earn it. */
+export function CommissionField({ value, tax, onChange, error }: CommissionFieldProps) {
+    const carriesTax = tax > 0;
+
+    return (
+        <LabeledField id="commission_percent" label="Comisión del vendedor (%)" error={error}>
+            <div className="relative">
+                <input
+                    id="commission_percent"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    placeholder="Sin comisión"
+                    className={cn(INPUT_CLASS, 'pr-8')}
+                    value={value}
+                    onChange={(event) => onChange(event.target.value === '' ? '' : Number(event.target.value))}
+                    onFocus={(event) => event.target.select()}
+                />
+                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground">%</span>
+            </div>
+            <p className={cn('text-xs', carriesTax && value !== '' && value > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground')}>
+                {carriesTax
+                    ? 'Este producto lleva IVA, así que no genera comisión aunque tenga porcentaje. Ponle «Sin IVA» para que la genere.'
+                    : 'Se calcula sobre el precio de lista de cada venta. Déjalo vacío si el producto no paga comisión.'}
+            </p>
+        </LabeledField>
+    );
+}
+
 /** Today as `YYYY-MM-DD` in Bogotá, the day the server counts a promotion's last day against. */
 export function todayInBogota(): string {
     return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });

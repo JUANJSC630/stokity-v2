@@ -54,6 +54,7 @@ class PermissionCatalog
             self::suppliers(),
             self::stockMovements(),
             self::batches(),
+            self::commissions(),
             self::paymentMethods(),
             self::cashSessions(),
             self::finances(),
@@ -458,6 +459,20 @@ class PermissionCatalog
             'batches.view' => ['module' => 'batches', 'label' => 'Ver lotes y vencimientos', 'requires' => ['products.view'], 'feature' => 'batches'],
             'batches.manage' => ['module' => 'batches', 'label' => 'Registrar y corregir lotes', 'requires' => ['batches.view', 'stock_movements.create'], 'feature' => 'batches'],
             'batches.write_off' => ['module' => 'batches', 'label' => 'Dar de baja lotes (vencidos o dañados)', 'requires' => ['batches.view'], 'feature' => 'batches.write_off'],
+        ];
+    }
+
+    /**
+     * Optional "commissions" module (what each seller earns on the products with a commission). Hidden and denied
+     * while the tenant has it off. A seller sees only their own; whoever holds "view" sees everyone's.
+     *
+     * @return array<string, array{module: string, label: string, requires?: list<string>, feature: string}>
+     */
+    private static function commissions(): array
+    {
+        return [
+            'commissions.view_own' => ['module' => 'commissions', 'label' => 'Ver mis comisiones', 'feature' => 'commissions'],
+            'commissions.view' => ['module' => 'commissions', 'label' => 'Ver las comisiones de todos los vendedores', 'requires' => ['commissions.view_own'], 'feature' => 'commissions'],
         ];
     }
 

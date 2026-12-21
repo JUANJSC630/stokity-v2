@@ -23,6 +23,7 @@ use Illuminate\Support\Str;
  * @property float $purchase_price
  * @property float $tax
  * @property float|null $discount_percent
+ * @property float|null $commission_percent
  * @property \Illuminate\Support\Carbon|null $discount_ends_on
  * @property string|null $image
  * @property string $image_url
@@ -88,6 +89,7 @@ class Product extends Model
         'variable_price',
         'discount_percent',
         'discount_ends_on',
+        'commission_percent',
         'show_in_storefront',
         'slug',
         'material',
@@ -118,6 +120,7 @@ class Product extends Model
         'variable_price' => 'boolean',
         'discount_percent' => 'decimal:2',
         'discount_ends_on' => 'date:Y-m-d',
+        'commission_percent' => 'decimal:2',
         'show_in_storefront' => 'boolean',
         'image_ok' => 'boolean',
         'image_checked_at' => 'datetime',

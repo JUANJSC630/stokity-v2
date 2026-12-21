@@ -17,6 +17,7 @@ type User = {
     email: string;
     role: string;
     status: boolean;
+    earns_commission?: boolean;
     photo_url?: string;
     photo?: string;
     branch_id?: number;
@@ -63,6 +64,7 @@ export default function EditUser({ user, branches, roles, currentRoleId }: Props
         password: '',
         password_confirmation: '',
         status: user.status,
+        earns_commission: Boolean(user.earns_commission),
         photo: null as File | null,
         _method: 'PUT',
     });

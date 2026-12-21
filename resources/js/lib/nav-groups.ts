@@ -14,6 +14,7 @@ import {
     LayoutGrid,
     Package,
     Package2,
+    Percent,
     Receipt,
     RotateCcw,
     ScanLine,
@@ -160,6 +161,14 @@ export const tenantNavGroups: NavGroup[] = [
                         icon: Tags,
                     },
                 ],
+            },
+            {
+                title: 'Comisiones',
+                href: '/commissions',
+                icon: Percent,
+                permission: 'commissions.view_own',
+                // Optional catalog module — fails closed (useModules).
+                module: 'commissions',
             },
             {
                 title: 'Métodos de Pago',

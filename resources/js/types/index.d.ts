@@ -232,6 +232,8 @@ export interface Product {
     /** The promotion of the product (percentage off `sale_price`, last day as `YYYY-MM-DD`). */
     discount_percent?: number | null;
     discount_ends_on?: string | null;
+    /** Percentage of the list price the seller earns (optional commissions module). */
+    commission_percent?: number | null;
     /** POS only: the list price when `sale_price` already carries the promotion. */
     list_price?: number | null;
     created_at: string;

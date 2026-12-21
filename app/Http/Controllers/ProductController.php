@@ -16,6 +16,7 @@ use App\Services\Batches\BatchLedger;
 use App\Services\Batches\ExpiryReport;
 use App\Services\Batches\ExpiryTrafficLight;
 use App\Services\BlobStorageService;
+use App\Services\Commissions\CommissionService;
 use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
 use App\Services\PresentationService;
@@ -41,6 +42,7 @@ class ProductController extends Controller
         private ExpiryTrafficLight $expiry,
         private ExpiryReport $expiryReport,
         private PresentationService $presentations,
+        private CommissionService $commissions,
     ) {}
 
     /**
@@ -183,6 +185,11 @@ class ProductController extends Controller
         // Validar y obtener datos
         $validated = $request->validated();
 
+        // The commission is a field of the optional module: without it the request cannot set it.
+        if (! $this->commissions->enabled()) {
+            unset($validated['commission_percent']);
+        }
+
         if (($validated['type'] ?? null) === 'servicio') {
             $validated['stock'] = 0;
             $validated['min_stock'] = 0;
@@ -312,6 +319,11 @@ class ProductController extends Controller
 
         // Validar y obtener datos
         $validated = $request->validated();
+
+        // The commission is a field of the optional module: without it the request cannot set it.
+        if (! $this->commissions->enabled()) {
+            unset($validated['commission_percent']);
+        }
 
         // Never overwrite stock through the edit form — use stock movements instead
         unset($validated['stock']);

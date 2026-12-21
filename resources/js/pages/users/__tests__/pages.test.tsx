@@ -16,6 +16,7 @@ const env = vi.hoisted(() => ({
     processing: false,
     authUserId: 1,
     wide: true,
+    features: [] as string[],
 }));
 
 vi.mock('@inertiajs/react', async () => {
@@ -24,7 +25,7 @@ vi.mock('@inertiajs/react', async () => {
         router: { visit: vi.fn(), get: vi.fn() },
         Head: () => null,
         Link: 'a',
-        usePage: () => ({ props: { auth: { user: { id: env.authUserId } }, business: { brand_color: '#C4686F' } } }),
+        usePage: () => ({ props: { auth: { user: { id: env.authUserId } }, business: { brand_color: '#C4686F' }, features: env.features } }),
         useForm: (initial: Record<string, unknown>) => {
             const [data, setAll] = React.useState(initial);
             const snapshot = React.useRef(data);
@@ -72,6 +73,7 @@ beforeAll(() => {
 beforeEach(() => {
     vi.clearAllMocks();
     env.errors = {};
+    env.features = [];
     env.processing = false;
     env.authUserId = 1;
     env.wide = true;
@@ -254,6 +256,7 @@ describe('Create user', () => {
             password: 'secreto123',
             password_confirmation: 'secreto123',
             status: false,
+            earns_commission: false,
             photo: null,
         });
     });
@@ -279,6 +282,44 @@ describe('Create user', () => {
         }
         expect(screen.getByRole('button', { name: /Creando/ })).toBeDisabled();
         expect(screen.getByLabelText('Nombre')).toBeDisabled();
+    });
+});
+
+describe('Users: commissions', () => {
+    it('offers no commission switch without the module', () => {
+        render(<CreateUser branches={branches} roles={roles as never} />);
+
+        expect(screen.queryByRole('switch', { name: /comisión/i })).not.toBeInTheDocument();
+        expect(screen.getAllByRole('switch')).toHaveLength(1);
+    });
+
+    it('offers it with the module, off for a new user, and sends what was chosen', () => {
+        env.features = ['commissions'];
+        render(<CreateUser branches={branches} roles={roles as never} />);
+
+        const earns = screen.getByRole('switch', { name: 'No gana comisión' });
+        expect(earns).not.toBeChecked();
+        fireEvent.click(earns);
+        expect(screen.getByRole('switch', { name: 'Gana comisión por sus ventas' })).toBeChecked();
+
+        fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+        fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ana@lu.co' } });
+        fireEvent.change(screen.getByLabelText('Sucursal'), { target: { value: '2' } });
+        fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secreto123' } });
+        fireEvent.change(screen.getByLabelText('Confirmar Contraseña'), { target: { value: 'secreto123' } });
+        fireEvent.click(screen.getByRole('button', { name: /Crear Usuario/ }));
+
+        expect(env.post.mock.calls[0][2]).toMatchObject({ earns_commission: true });
+    });
+
+    it('shows whether an existing user earns commission and keeps it when saved', () => {
+        env.features = ['commissions'];
+        render(<EditUser user={user(5, { earns_commission: true }) as never} branches={branches} roles={roles as never} currentRoleId={2} />);
+
+        expect(screen.getByRole('switch', { name: 'Gana comisión por sus ventas' })).toBeChecked();
+        fireEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }));
+
+        expect(env.post.mock.calls[0][2]).toMatchObject({ earns_commission: true });
     });
 });
 

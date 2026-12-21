@@ -23,6 +23,7 @@ enum FeatureModule: string
     case ControlledDrugs = 'controlled_drugs';
     case ColdChain = 'cold_chain';
     case ElectronicInvoicing = 'einvoicing';
+    case Commissions = 'commissions';
 
     public function label(): string
     {
@@ -33,6 +34,7 @@ enum FeatureModule: string
             self::ControlledDrugs => 'Control especial y fórmula médica',
             self::ColdChain => 'Cadena de frío',
             self::ElectronicInvoicing => 'Facturación electrónica',
+            self::Commissions => 'Comisiones por vendedor',
         };
     }
 
@@ -45,6 +47,7 @@ enum FeatureModule: string
             self::ControlledDrugs => 'Marca los productos que requieren fórmula médica o son de control especial y avisa en el POS.',
             self::ColdChain => 'Marca los productos que requieren refrigeración y, opcionalmente, un registro de temperatura.',
             self::ElectronicInvoicing => 'Factura electrónica de la DIAN (vía Factus) para las ventas y notas crédito para devoluciones y anulaciones.',
+            self::Commissions => 'Porcentaje de comisión por producto (solo productos sin IVA), calculado al vender para los vendedores marcados, y un reporte por quincena.',
         };
     }
 

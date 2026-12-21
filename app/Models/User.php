@@ -75,6 +75,7 @@ class User extends Authenticatable
         'photo',
         'password',
         'last_login_at',
+        'earns_commission',
     ];
 
     /**
@@ -109,6 +110,7 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'status' => 'boolean',
+            'earns_commission' => 'boolean',
         ];
     }
 
