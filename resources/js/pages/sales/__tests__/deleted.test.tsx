@@ -1,9 +1,11 @@
+import { scan } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Deleted from '../deleted';
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', () => ({
     router: { visit: vi.fn() },
     Head: () => null,
@@ -81,5 +83,17 @@ describe('Deleted sales', () => {
 
         renderPage([], { search: 'zzz' });
         expect(screen.getByText('Ninguna venta eliminada coincide')).toBeInTheDocument();
+    });
+});
+
+describe('Deleted sales: camera', () => {
+    it('searches for the code read', () => {
+        renderPage([sale(1)]);
+        expect(screen.getByRole('button', { name: 'Buscar una venta eliminada con la cámara' })).toBeInTheDocument();
+
+        scan('Buscar una venta eliminada con la cámara', 'V-9');
+
+        expect(screen.getByRole('searchbox', { name: 'Buscar ventas eliminadas' })).toHaveValue('V-9');
+        expect(router.visit).toHaveBeenCalledWith('/sales.deleted.index?search=V-9', expect.objectContaining({ only: ['sales'] }));
     });
 });

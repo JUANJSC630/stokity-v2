@@ -1,4 +1,5 @@
 /** Characterization tests for the stock movements list, the new-movement form and the product history: pin today's behavior before the redesign. */
+import { scan } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import axios from 'axios';
@@ -14,6 +15,7 @@ const env = vi.hoisted(() => ({
     errors: {} as Record<string, string>,
 }));
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', async () => {
     const React = await import('react');
     return {
@@ -502,5 +504,20 @@ describe('Product stock history', () => {
 
         expect(screen.getByText('Producto no encontrado')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Volver a Productos/ })).toHaveAttribute('href', '/products');
+    });
+});
+
+describe('Stock movements list: camera', () => {
+    it('searches the movements of the product whose code was read', () => {
+        render(<StockMovementsIndex movements={paginated([movement(1)])} branches={[] as never} products={[]} filters={{ type: 'ingreso' }} />);
+
+        scan('Buscar un movimiento por el código del producto con la cámara', 'COL-001');
+
+        expect((screen.getByPlaceholderText('Buscar por referencia, notas o producto...') as HTMLInputElement).value).toBe('COL-001');
+        expect(router.get).toHaveBeenCalledWith(
+            '/stock-movements',
+            { search: 'COL-001', type: 'ingreso', branch: '', product: '', start_date: '', end_date: '' },
+            { preserveState: true, preserveScroll: true },
+        );
     });
 });

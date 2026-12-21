@@ -1,6 +1,7 @@
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { CreditDetailPane } from '@/components/credits/credit-detail-pane';
 import { CreditRow } from '@/components/credits/credit-row';
+import { ScanButton } from '@/components/scanner/scan-button';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -135,16 +136,29 @@ export default function CreditsIndex({ credits, filters, overdueCount }: Props) 
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
-                <div className="relative flex-1">
-                    <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                    <input
-                        type="search"
-                        placeholder="Buscar por código o cliente..."
-                        aria-label="Buscar créditos"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && navigate({ search: search || undefined })}
-                        className="h-11 w-full rounded-xl border border-border/60 bg-card pr-3 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none lg:h-10 lg:text-sm"
+                <div className="flex flex-1 items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                        <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                        <input
+                            type="search"
+                            placeholder="Buscar por código o cliente..."
+                            aria-label="Buscar créditos"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && navigate({ search: search || undefined })}
+                            className="h-11 w-full rounded-xl border border-border/60 bg-card pr-3 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none lg:h-10 lg:text-sm"
+                        />
+                    </div>
+                    <ScanButton
+                        mode="single"
+                        title="Buscar un crédito con la cámara"
+                        label="Buscar un crédito con la cámara"
+                        className="lg:h-10"
+                        onDetect={(code) => {
+                            setSearch(code);
+                            navigate({ search: code });
+                            return { kind: 'ok', text: code };
+                        }}
                     />
                 </div>
                 <Select value={filters.type ?? 'all'} onValueChange={(v) => navigate({ type: v === 'all' ? undefined : v })}>

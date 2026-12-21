@@ -1,4 +1,5 @@
 /** Characterization tests for the wholesale list and the deleted-orders list: pin today's behavior before the redesign. */
+import { scan } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -12,6 +13,7 @@ const permissions = vi.hoisted(() => {
     return { granted: [] as string[] };
 });
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn(), visit: vi.fn() },
     Head: () => null,
@@ -193,5 +195,27 @@ describe('Wholesale deleted orders', () => {
         const links = screen.getAllByRole('link');
         expect(links.some((link) => link.getAttribute('href') === '/wholesale.index')).toBe(true);
         expect(within(document.body).getByText('Pedidos mayoristas eliminados', { selector: 'h1' })).toBeInTheDocument();
+    });
+});
+
+describe('Wholesale: camera', () => {
+    it('searches the orders for the code read, keeping the other filters', () => {
+        renderIndex([order(1)], { status: 'completed' });
+
+        scan('Buscar un pedido por su código con la cámara', 'MY-0007');
+
+        expect(router.get).toHaveBeenCalledWith('/wholesale', { status: 'completed', search: 'MY-0007' }, { preserveState: true, replace: true });
+    });
+
+    it('searches the deleted orders for the code read', () => {
+        renderDeleted([]);
+
+        scan('Buscar un pedido eliminado por su código con la cámara', 'MY-0003');
+
+        expect(router.get).toHaveBeenCalledWith(
+            '/wholesale.deleted.index',
+            { search: 'MY-0003' },
+            { preserveState: true, preserveScroll: true, only: ['wholesaleSales'] },
+        );
     });
 });

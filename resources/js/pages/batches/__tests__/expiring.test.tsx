@@ -1,3 +1,4 @@
+import { scan } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -6,6 +7,7 @@ import Expiring, { type ExpiryRow } from '../expiring';
 
 const shared = vi.hoisted(() => ({ props: { auth: { permissions: [] as string[] }, features: [] as string[] } }));
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn() },
     usePage: () => shared,
@@ -135,5 +137,20 @@ describe('Vencimientos page', () => {
 
         expect(screen.getAllByRole('button', { name: 'Dar de baja' })).toHaveLength(1);
         expect(screen.getByRole('link', { name: /Rastrear lote/ })).toHaveAttribute('href', '/batches/trace');
+    });
+});
+
+describe('Vencimientos: camera', () => {
+    it('searches the lots for the code read', () => {
+        render(<Expiring {...props} />);
+
+        const answer = scan('Buscar un producto o lote con la cámara', 'L-2026-07');
+
+        expect(answer).toEqual({ kind: 'ok', text: 'L-2026-07' });
+        expect(router.get).toHaveBeenCalledWith(
+            '/batches/expiring',
+            expect.objectContaining({ search: 'L-2026-07' }),
+            expect.objectContaining({ preserveState: true }),
+        );
     });
 });

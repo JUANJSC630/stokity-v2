@@ -1,6 +1,8 @@
 import { CardCreateClient } from '@/components/clients';
 import PaymentMethodSelect from '@/components/PaymentMethodSelect';
 import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect, Section } from '@/components/sales/form-fields';
+import { type ScanResult } from '@/components/scanner/camera-scanner';
+import { ScanButton } from '@/components/scanner/scan-button';
 import { SwipeActions, SwipeActionsRow } from '@/components/ui/arc/swipe-actions';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
@@ -8,6 +10,7 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
+import { resolveScannedProduct, searchProductsByCode } from '@/lib/barcode-scanner';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Branch, type BreadcrumbItem, type Client, type User } from '@/types';
@@ -211,6 +214,19 @@ export default function Create({ branches, clients }: Props) {
         }
     }
 
+    // A code read with the camera adds the product whose code it is, as picking it from the results does.
+    async function handleScan(code: string): Promise<ScanResult> {
+        try {
+            const found = await resolveScannedProduct<Product>(code, searchProductsByCode);
+            if (!found) return { kind: 'error', text: `No se encontró «${code}»` };
+
+            handleAddProduct(found);
+            return { kind: 'ok', text: `Agregado: ${found.name}` };
+        } catch {
+            return { kind: 'error', text: 'No se pudo buscar el producto. Revisa tu conexión.' };
+        }
+    }
+
     function handleAddProduct(prod: Product) {
         if (!prod) return;
         setSaleProducts((prev) => {
@@ -376,33 +392,42 @@ export default function Create({ branches, clients }: Props) {
                     <div className="order-1 lg:sticky lg:top-4 lg:order-2">
                         <Section title="Agregar productos">
                             <div className="flex flex-col gap-3 px-5 pb-5">
-                                <div className="relative">
-                                    <label htmlFor="product-search" className="sr-only">
-                                        Buscar producto
-                                    </label>
-                                    <Search
-                                        className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-                                        aria-hidden="true"
-                                    />
-                                    <input
-                                        id="product-search"
-                                        type="search"
-                                        inputMode="search"
-                                        enterKeyHint="search"
-                                        autoComplete="off"
-                                        placeholder="Nombre o código del producto"
-                                        value={productSearch}
-                                        onChange={(e) => setProductSearch(e.target.value)}
-                                        onKeyDown={handleProductSearchKeyDown}
-                                        ref={productSearchRef}
-                                        className="h-11 w-full rounded-xl border border-border/60 bg-background pr-11 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-                                    />
-                                    {searching && (
-                                        <Loader2
-                                            className="absolute top-1/2 right-3.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground"
-                                            aria-label="Buscando"
+                                <div className="flex items-center gap-2">
+                                    <div className="relative min-w-0 flex-1">
+                                        <label htmlFor="product-search" className="sr-only">
+                                            Buscar producto
+                                        </label>
+                                        <Search
+                                            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                                            aria-hidden="true"
                                         />
-                                    )}
+                                        <input
+                                            id="product-search"
+                                            type="search"
+                                            inputMode="search"
+                                            enterKeyHint="search"
+                                            autoComplete="off"
+                                            placeholder="Nombre o código del producto"
+                                            value={productSearch}
+                                            onChange={(e) => setProductSearch(e.target.value)}
+                                            onKeyDown={handleProductSearchKeyDown}
+                                            ref={productSearchRef}
+                                            className="h-11 w-full rounded-xl border border-border/60 bg-background pr-11 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                                        />
+                                        {searching && (
+                                            <Loader2
+                                                className="absolute top-1/2 right-3.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground"
+                                                aria-label="Buscando"
+                                            />
+                                        )}
+                                    </div>
+                                    <ScanButton
+                                        mode="continuous"
+                                        title="Escanear productos"
+                                        label="Escanear productos con la cámara"
+                                        className="sm:h-10"
+                                        onDetect={handleScan}
+                                    />
                                 </div>
 
                                 <div aria-live="polite" className="flex flex-col gap-2 lg:max-h-[60vh] lg:overflow-y-auto">

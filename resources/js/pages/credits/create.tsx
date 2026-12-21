@@ -1,10 +1,13 @@
 import PaymentMethodSelect from '@/components/PaymentMethodSelect';
 import { INPUT_CLASS } from '@/components/sales/form-fields';
+import { type ScanResult } from '@/components/scanner/camera-scanner';
+import { ScanButton } from '@/components/scanner/scan-button';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
+import { candidateCodes } from '@/lib/barcode-scanner';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Client } from '@/types';
@@ -191,6 +194,19 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
         });
     }
 
+    // A code read with the camera adds the product whose code it is, like picking it from the list.
+    function handleScan(code: string): ScanResult {
+        const wanted = candidateCodes(code).map((candidate) => candidate.toLowerCase());
+        const product = products.find((p) => wanted.includes(p.code.toLowerCase()));
+        if (!product) return { kind: 'error', text: `No se encontró «${code}»` };
+        if (hasStockLimit(product) && product.available_stock < 1) return { kind: 'error', text: `Sin stock: ${product.name}` };
+        const inCart = cart.find((item) => item.product.id === product.id)?.quantity ?? 0;
+        if (hasStockLimit(product) && inCart + 1 > product.available_stock) return { kind: 'error', text: `Stock máximo: ${product.name}` };
+
+        addToCart(product);
+        return { kind: 'ok', text: `Agregado: ${product.name}` };
+    }
+
     function updateCartItem(productId: number, quantity: number) {
         if (quantity <= 0) {
             setCart((prev) => prev.filter((item) => item.product.id !== productId));
@@ -347,16 +363,24 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
 
                                 <section className="space-y-3 rounded-2xl border border-border/60 bg-card p-5">
                                     <h2 className="text-base font-semibold">Productos</h2>
-                                    <div className="relative">
-                                        <Search
-                                            className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-                                            aria-hidden="true"
-                                        />
-                                        <input
-                                            placeholder="Buscar producto por nombre o código..."
-                                            value={productSearch}
-                                            onChange={(e) => setProductSearch(e.target.value)}
-                                            className={cn(INPUT_CLASS, 'pl-10')}
+                                    <div className="flex items-center gap-2">
+                                        <div className="relative min-w-0 flex-1">
+                                            <Search
+                                                className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                            <input
+                                                placeholder="Buscar producto por nombre o código..."
+                                                value={productSearch}
+                                                onChange={(e) => setProductSearch(e.target.value)}
+                                                className={cn(INPUT_CLASS, 'pl-10')}
+                                            />
+                                        </div>
+                                        <ScanButton
+                                            mode="continuous"
+                                            title="Escanear productos"
+                                            label="Escanear productos con la cámara"
+                                            onDetect={handleScan}
                                         />
                                     </div>
                                     {productSearch && (

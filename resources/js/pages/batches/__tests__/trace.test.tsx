@@ -1,3 +1,4 @@
+import { scan } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -6,6 +7,7 @@ import Trace from '../trace';
 
 const permissions = vi.hoisted(() => ({ granted: [] as string[] }));
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn() },
     Head: () => null,
@@ -89,5 +91,16 @@ describe('Rastrear lote', () => {
         fireEvent.submit(screen.getByRole('search'));
 
         expect(router.get).toHaveBeenCalledWith('/batches/trace', { search: 'A45' }, expect.objectContaining({ replace: true }));
+    });
+});
+
+describe('Rastrear lote: camera', () => {
+    it('traces the lot whose code was read', () => {
+        render(<Trace search="" truncated={false} lots={[]} />);
+
+        scan('Buscar un lote con la cámara', ' L-2026-07 ');
+
+        expect(screen.getByLabelText('Número de lote')).toHaveValue(' L-2026-07 ');
+        expect(router.get).toHaveBeenCalledWith('/batches/trace', { search: 'L-2026-07' }, expect.objectContaining({ replace: true }));
     });
 });

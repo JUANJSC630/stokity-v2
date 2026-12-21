@@ -1,3 +1,4 @@
+import { ScanButton } from '@/components/scanner/scan-button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { cn } from '@/lib/utils';
@@ -19,6 +20,8 @@ interface SalesFiltersProps {
     search: string;
     onSearchChange: (value: string) => void;
     onSearchSubmit: () => void;
+    /** A code read with the camera: the list looks for that sale right away. */
+    onSearchScan: (code: string) => void;
     status: string;
     onStatusChange: (status: string) => void;
     range: DateSpan;
@@ -76,7 +79,17 @@ function rangeLabel(range: DateSpan): string {
         : `${format(range.startDate)} – ${format(range.endDate)}`;
 }
 
-export function SalesFilters({ search, onSearchChange, onSearchSubmit, status, onStatusChange, range, onRangeChange, onClear }: SalesFiltersProps) {
+export function SalesFilters({
+    search,
+    onSearchChange,
+    onSearchSubmit,
+    onSearchScan,
+    status,
+    onStatusChange,
+    range,
+    onRangeChange,
+    onClear,
+}: SalesFiltersProps) {
     const onBrand = useOnBrandColor();
     const [pickerOpen, setPickerOpen] = useState(false);
     const [draft, setDraft] = useState({ startDate: range.startDate ?? new Date(), endDate: range.endDate ?? new Date(), key: 'selection' });
@@ -96,33 +109,48 @@ export function SalesFilters({ search, onSearchChange, onSearchSubmit, status, o
 
     return (
         <section aria-label="Filtros de ventas" className="flex flex-col gap-3">
-            <form onSubmit={submit} role="search" className="relative">
-                <label htmlFor="sale-search" className="sr-only">
-                    Buscar ventas
-                </label>
-                <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                <input
-                    id="sale-search"
-                    type="search"
-                    inputMode="search"
-                    enterKeyHint="search"
-                    autoComplete="off"
-                    placeholder="Código, cliente o vendedor"
-                    value={search}
-                    onChange={(event) => onSearchChange(event.target.value)}
-                    className="h-11 w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+            <div className="flex items-center gap-2">
+                <form onSubmit={submit} role="search" className="relative min-w-0 flex-1">
+                    <label htmlFor="sale-search" className="sr-only">
+                        Buscar ventas
+                    </label>
+                    <Search
+                        className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                        aria-hidden="true"
+                    />
+                    <input
+                        id="sale-search"
+                        type="search"
+                        inputMode="search"
+                        enterKeyHint="search"
+                        autoComplete="off"
+                        placeholder="Código, cliente o vendedor"
+                        value={search}
+                        onChange={(event) => onSearchChange(event.target.value)}
+                        className="h-11 w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                    />
+                    {search && (
+                        <button
+                            type="button"
+                            aria-label="Borrar búsqueda"
+                            onClick={() => onSearchChange('')}
+                            className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
+                        >
+                            <X className="size-4" aria-hidden="true" />
+                        </button>
+                    )}
+                </form>
+                <ScanButton
+                    mode="single"
+                    title="Buscar una venta con la cámara"
+                    label="Buscar una venta con la cámara"
+                    className="sm:h-10"
+                    onDetect={(code) => {
+                        onSearchScan(code);
+                        return { kind: 'ok', text: code };
+                    }}
                 />
-                {search && (
-                    <button
-                        type="button"
-                        aria-label="Borrar búsqueda"
-                        onClick={() => onSearchChange('')}
-                        className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
-                    >
-                        <X className="size-4" aria-hidden="true" />
-                    </button>
-                )}
-            </form>
+            </div>
 
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">

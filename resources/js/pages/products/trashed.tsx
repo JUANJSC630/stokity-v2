@@ -210,6 +210,8 @@ export default function TrashedProducts({
                         value={searchQuery}
                         onChange={setSearchQuery}
                         onSubmit={() => undefined}
+                        onScan={setSearchQuery}
+                        scanLabel="Buscar un producto de la papelera con la cámara"
                     />
                     <div className={cn('grid grid-cols-2 gap-3', 'lg:max-w-xl')}>
                         <div className="space-y-1.5">

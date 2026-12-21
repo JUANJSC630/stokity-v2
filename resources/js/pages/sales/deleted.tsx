@@ -1,4 +1,5 @@
 import PaginationFooter from '@/components/common/PaginationFooter';
+import { ScanButton } from '@/components/scanner/scan-button';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDateTime, formatRelativeTime } from '@/lib/format';
@@ -72,43 +73,56 @@ export default function Deleted({ sales, filters }: PageProps) {
                     </div>
                 </div>
 
-                <form
-                    role="search"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        applyFilters();
-                    }}
-                    className="relative"
-                >
-                    <label htmlFor="deleted-search" className="sr-only">
-                        Buscar ventas eliminadas
-                    </label>
-                    <Search
-                        className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-                        aria-hidden="true"
+                <div className="flex items-center gap-2">
+                    <form
+                        role="search"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            applyFilters();
+                        }}
+                        className="relative min-w-0 flex-1"
+                    >
+                        <label htmlFor="deleted-search" className="sr-only">
+                            Buscar ventas eliminadas
+                        </label>
+                        <Search
+                            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                            aria-hidden="true"
+                        />
+                        <input
+                            id="deleted-search"
+                            type="search"
+                            inputMode="search"
+                            enterKeyHint="search"
+                            autoComplete="off"
+                            placeholder="Código, cliente o vendedor"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            className="h-11 w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                        />
+                        {search && (
+                            <button
+                                type="button"
+                                aria-label="Borrar búsqueda"
+                                onClick={clearSearch}
+                                className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
+                            >
+                                <X className="size-4" aria-hidden="true" />
+                            </button>
+                        )}
+                    </form>
+                    <ScanButton
+                        mode="single"
+                        title="Buscar una venta eliminada con la cámara"
+                        label="Buscar una venta eliminada con la cámara"
+                        className="sm:h-10"
+                        onDetect={(code) => {
+                            setSearch(code);
+                            applyFilters(code);
+                            return { kind: 'ok', text: code };
+                        }}
                     />
-                    <input
-                        id="deleted-search"
-                        type="search"
-                        inputMode="search"
-                        enterKeyHint="search"
-                        autoComplete="off"
-                        placeholder="Código, cliente o vendedor"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        className="h-11 w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-                    />
-                    {search && (
-                        <button
-                            type="button"
-                            aria-label="Borrar búsqueda"
-                            onClick={clearSearch}
-                            className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
-                        >
-                            <X className="size-4" aria-hidden="true" />
-                        </button>
-                    )}
-                </form>
+                </div>
 
                 <div className="overflow-hidden rounded-2xl border border-border/60 bg-card">
                     {sales.data.length === 0 ? (

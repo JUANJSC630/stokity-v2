@@ -1,10 +1,12 @@
 /** Characterization tests for the credits list: they pin what it does today before the redesign. */
+import { scan } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreditsIndex from '../index';
 
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn(), visit: vi.fn() },
     Head: () => null,
@@ -143,5 +145,17 @@ describe('Credits index', () => {
         renderPage([credit(1)]);
 
         expect(screen.getByRole('link', { name: /Nuevo crédito/ })).toHaveAttribute('href', '/credits/create');
+    });
+});
+
+describe('Credits index: camera', () => {
+    it('searches for the code read, keeping the other filters', () => {
+        renderPage([credit(1)], { tab: 'overdue' });
+
+        const answer = scan('Buscar un crédito con la cámara', 'CR-0001');
+
+        expect(answer).toEqual({ kind: 'ok', text: 'CR-0001' });
+        expect(screen.getByLabelText('Buscar créditos')).toHaveValue('CR-0001');
+        expect(router.get).toHaveBeenCalledWith('/credits', { tab: 'overdue', search: 'CR-0001' }, { preserveState: true, replace: true });
     });
 });
