@@ -36,6 +36,9 @@ class FactusSimulator
 
     public bool $badCredentials = false;
 
+    /** Removing a refused document fails (503) while set. */
+    public bool $failDeletes = false;
+
     /** @var array<string, array<string, mixed>> reference => stored credit note */
     public array $notes = [];
 
@@ -259,6 +262,9 @@ class FactusSimulator
 
     private function deleteBill(string $reference): mixed
     {
+        if ($this->failDeletes) {
+            return Http::response(['status' => 'Service Unavailable', 'message' => 'Servicio no disponible'], 503);
+        }
         if (! isset($this->bills[$reference])) {
             return Http::response(['status' => 'Not Found', 'message' => "No existe un documento con código de referencia {$reference}"], 404);
         }

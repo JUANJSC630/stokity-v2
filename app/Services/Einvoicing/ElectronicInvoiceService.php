@@ -53,19 +53,22 @@ class ElectronicInvoiceService
         $account = $this->account();
         $rangeId = $this->billRange($sale);
 
-        $existing = $this->billOf($sale);
-        if ($existing?->isValidated()) {
-            return $existing;
-        }
-        if ($sale->saleReturns()->exists()) {
-            throw new EinvoicingException('Esta venta ya tiene devoluciones: la factura electrónica se emite antes de devolver productos.');
-        }
+        return $this->withLock($account, function () use ($sale, $account, $rangeId) {
+            $existing = $this->billOf($sale);
+            if ($existing?->isValidated()) {
+                return $existing;
+            }
+            $this->refuseIfSending($existing);
+            if ($sale->saleReturns()->exists()) {
+                throw new EinvoicingException('Esta venta ya tiene devoluciones: la factura electrónica se emite antes de devolver productos.');
+            }
 
-        return $this->withLock($account, $existing, fn () => $this->transmit(
-            $account, $existing, $rangeId, ElectronicDocument::KIND_BILL, ['sale_id' => $sale->id], $sale->total,
-            fn (string $reference) => $this->builder->build($sale, $account, $rangeId, $reference),
-            fn () => sprintf('STK-%d-S%d-%d', $sale->tenant_id, $sale->id, $this->tries($sale->id, ElectronicDocument::KIND_BILL, null) + 1),
-        ));
+            return $this->transmit(
+                $account, $existing, $rangeId, ElectronicDocument::KIND_BILL, ['sale_id' => $sale->id], $sale->total,
+                fn (string $reference) => $this->builder->build($sale, $account, $rangeId, $reference),
+                fn () => sprintf('STK-%d-S%d-%d', $sale->tenant_id, $sale->id, $this->tries($sale->id, ElectronicDocument::KIND_BILL, null) + 1),
+            );
+        });
     }
 
     /**
@@ -81,11 +84,6 @@ class ElectronicInvoiceService
             return null;
         }
 
-        $existing = ElectronicDocument::query()->where('sale_return_id', $saleReturn->id)->where('kind', ElectronicDocument::KIND_CREDIT_NOTE)->latest('id')->first();
-        if ($existing?->isValidated()) {
-            return $existing;
-        }
-
         $account = $this->account();
         $rangeId = $this->creditNoteRange($account);
 
@@ -93,12 +91,33 @@ class ElectronicInvoiceService
         $units = $saleReturn->lines->pluck('quantity', 'product_id')->map(fn ($quantity) => (int) $quantity)->all();
         $targetCents = (int) round($saleReturn->lines->sum(fn ($line) => (float) $line->refund_amount) * 100);
 
-        return $this->withLock($account, $existing, fn () => $this->transmit(
-            $account, $existing, $rangeId, ElectronicDocument::KIND_CREDIT_NOTE,
-            ['sale_id' => $sale->id, 'sale_return_id' => $saleReturn->id, 'parent_id' => $bill->id], number_format($targetCents / 100, 2, '.', ''),
-            fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, self::CONCEPT_PARTIAL_RETURN, $units, $targetCents, "Devolución de la venta {$sale->code}"),
-            fn () => sprintf('STK-%d-R%d-%d', $sale->tenant_id, $saleReturn->id, $this->tries($sale->id, ElectronicDocument::KIND_CREDIT_NOTE, $saleReturn->id) + 1),
-        ));
+        return $this->withLock($account, function () use ($saleReturn, $sale, $bill, $account, $rangeId, $units, $targetCents) {
+            $existing = ElectronicDocument::query()->where('sale_return_id', $saleReturn->id)->where('kind', ElectronicDocument::KIND_CREDIT_NOTE)->latest('id')->first();
+            if ($existing?->isValidated()) {
+                return $existing;
+            }
+            $this->refuseIfSending($existing);
+
+            return $this->transmit(
+                $account, $existing, $rangeId, ElectronicDocument::KIND_CREDIT_NOTE,
+                ['sale_id' => $sale->id, 'sale_return_id' => $saleReturn->id, 'parent_id' => $bill->id], number_format($targetCents / 100, 2, '.', ''),
+                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, self::CONCEPT_PARTIAL_RETURN, $units, $targetCents, "Devolución de la venta {$sale->code}"),
+                fn () => sprintf('STK-%d-R%d-%d', $sale->tenant_id, $saleReturn->id, $this->tries($sale->id, ElectronicDocument::KIND_CREDIT_NOTE, $saleReturn->id) + 1),
+            );
+        });
+    }
+
+    /**
+     * Whether the sale has an invoice that was sent (or may have been) and so can no longer change what it says.
+     * The reason to show the business, or null when the sale is still free to edit.
+     */
+    public function blocksEditing(Sale $sale): ?string
+    {
+        $bill = $this->billOf($sale);
+
+        return $bill !== null && $bill->status !== ElectronicDocument::STATUS_REJECTED
+            ? 'Esta venta tiene factura electrónica: su estado, total, cliente y método de pago ya no se pueden cambiar. Para corregirla, haz una devolución o elimínala (se anula con una nota crédito).'
+            : null;
     }
 
     /**
@@ -153,21 +172,24 @@ class ElectronicInvoiceService
             return null;
         }
 
-        $existing = ElectronicDocument::query()->where('sale_id', $sale->id)->whereNull('sale_return_id')->where('kind', ElectronicDocument::KIND_CREDIT_NOTE)->latest('id')->first();
-        if ($existing?->isValidated()) {
-            return $existing;
-        }
-
         $account = $this->account();
         $rangeId = $this->creditNoteRange($account);
         $concept = $refundedCents === 0 ? self::CONCEPT_ANNULMENT : self::CONCEPT_PARTIAL_RETURN;
 
-        return $this->withLock($account, $existing, fn () => $this->transmit(
-            $account, $existing, $rangeId, ElectronicDocument::KIND_CREDIT_NOTE,
-            ['sale_id' => $sale->id, 'parent_id' => $bill->id], number_format($targetCents / 100, 2, '.', ''),
-            fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, $concept, $units, $targetCents, "Anulación de la venta {$sale->code}"),
-            fn () => sprintf('STK-%d-A%d-%d', $sale->tenant_id, $sale->id, $this->tries($sale->id, ElectronicDocument::KIND_CREDIT_NOTE, null) + 1),
-        ));
+        return $this->withLock($account, function () use ($sale, $bill, $account, $rangeId, $concept, $units, $targetCents) {
+            $existing = ElectronicDocument::query()->where('sale_id', $sale->id)->whereNull('sale_return_id')->where('kind', ElectronicDocument::KIND_CREDIT_NOTE)->latest('id')->first();
+            if ($existing?->isValidated()) {
+                return $existing;
+            }
+            $this->refuseIfSending($existing);
+
+            return $this->transmit(
+                $account, $existing, $rangeId, ElectronicDocument::KIND_CREDIT_NOTE,
+                ['sale_id' => $sale->id, 'parent_id' => $bill->id], number_format($targetCents / 100, 2, '.', ''),
+                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, $concept, $units, $targetCents, "Anulación de la venta {$sale->code}"),
+                fn () => sprintf('STK-%d-A%d-%d', $sale->tenant_id, $sale->id, $this->tries($sale->id, ElectronicDocument::KIND_CREDIT_NOTE, null) + 1),
+            );
+        });
     }
 
     private function account(): EinvoicingAccount
@@ -204,14 +226,12 @@ class ElectronicInvoiceService
     }
 
     /**
+     * Runs a send while holding the NIT, so two requests never decide from the same stale document.
+     *
      * @param  Closure(): ElectronicDocument  $send
      */
-    private function withLock(EinvoicingAccount $account, ?ElectronicDocument $existing, Closure $send): ElectronicDocument
+    private function withLock(EinvoicingAccount $account, Closure $send): ElectronicDocument
     {
-        if ($existing?->status === ElectronicDocument::STATUS_SENDING && $existing->updated_at->gt(now()->subSeconds(self::LOCK_SECONDS))) {
-            throw new EinvoicingException('Este documento ya se está enviando. Espera un momento y revisa su estado.');
-        }
-
         $lock = Cache::lock('einvoicing:'.$account->tenant_id, self::LOCK_SECONDS);
         if (! $lock->get()) {
             throw new EinvoicingException('Hay otro documento en proceso. Inténtalo de nuevo en unos segundos.');
@@ -224,6 +244,13 @@ class ElectronicInvoiceService
         }
     }
 
+    private function refuseIfSending(?ElectronicDocument $existing): void
+    {
+        if ($existing?->status === ElectronicDocument::STATUS_SENDING && $existing->updated_at->gt(now()->subSeconds(self::LOCK_SECONDS))) {
+            throw new EinvoicingException('Este documento ya se está enviando. Espera un momento y revisa su estado.');
+        }
+    }
+
     /**
      * @param  array<string, int>  $owner  sale_id, sale_return_id, parent_id of the document
      * @param  Closure(string): array{payload: array<string, mixed>, total: string}  $build
@@ -232,6 +259,31 @@ class ElectronicInvoiceService
     private function transmit(EinvoicingAccount $account, ?ElectronicDocument $previous, int $rangeId, string $kind, array $owner, string|float $fallbackTotal, Closure $build, Closure $newReference): ElectronicDocument
     {
         $reuse = in_array($previous?->status, [ElectronicDocument::STATUS_QUEUED, ElectronicDocument::STATUS_SENDING], true);
+
+        // A refused document Factus did not confirm removing still blocks the NIT: settle it before anything new.
+        if ($previous?->status === ElectronicDocument::STATUS_REJECTED && ($previous->last_error['cleanup_pending'] ?? false)) {
+            try {
+                if (! $this->remove($previous, new FactusClient($account))) {
+                    return $this->keepCleanupPending($previous, 'Factus todavía no confirmó quitar el documento rechazado anterior. Inténtalo de nuevo en unos minutos.');
+                }
+            } catch (EinvoicingException $e) {
+                return $this->keepCleanupPending($previous, $e->getMessage());
+            }
+        }
+
+        // The answer to a send may have been lost: if Factus already validated this reference, take it instead of
+        // judging the sale again (it may have changed since) and risking a second fiscal document.
+        if ($reuse) {
+            try {
+                $found = $this->lookup($previous, new FactusClient($account));
+                if ($found !== null) {
+                    return $this->validated($previous, $found);
+                }
+            } catch (EinvoicingException $e) {
+                return $this->postponed($previous, $e->getMessage());
+            }
+        }
+
         $reference = $reuse ? $previous->reference_code : $newReference();
 
         try {
@@ -286,17 +338,31 @@ class ElectronicInvoiceService
      */
     private function settlePending(ElectronicDocument $document, FactusClient $client): ElectronicDocument
     {
-        $isBill = $document->kind === ElectronicDocument::KIND_BILL;
-        $ours = $isBill ? $client->findBillByReference($document->reference_code) : $client->findCreditNoteByReference($document->reference_code);
-
-        if ($ours !== null && filled($ours['number'] ?? null)) {
-            $full = $isBill ? $client->bill((string) $ours['number']) : $client->creditNote((string) $ours['number']);
-            if ($full->successful() && $full->json('data.is_validated') === true) {
-                return $this->validated($document, (array) $full->json('data'));
-            }
+        $found = $this->lookup($document, $client);
+        if ($found !== null) {
+            return $this->validated($document, $found);
         }
 
         return $this->postponed($document, 'La DIAN todavía tiene un documento de este negocio por confirmar. Inténtalo de nuevo en unos minutos.');
+    }
+
+    /**
+     * What Factus holds, validated, under the reference of the document; null when it holds nothing or not yet validated.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function lookup(ElectronicDocument $document, FactusClient $client): ?array
+    {
+        $isBill = $document->kind === ElectronicDocument::KIND_BILL;
+        $ours = $isBill ? $client->findBillByReference($document->reference_code) : $client->findCreditNoteByReference($document->reference_code);
+
+        if ($ours === null || blank($ours['number'] ?? null)) {
+            return null;
+        }
+
+        $full = $isBill ? $client->bill((string) $ours['number']) : $client->creditNote((string) $ours['number']);
+
+        return $full->successful() && $full->json('data.is_validated') === true ? (array) $full->json('data') : null;
     }
 
     /** @param  array<string, mixed>  $data */
@@ -325,10 +391,40 @@ class ElectronicInvoiceService
         ])->save();
 
         try {
-            $document->kind === ElectronicDocument::KIND_BILL ? $client->deleteBill($document->reference_code) : $client->deleteCreditNote($document->reference_code);
+            $this->remove($document, $client);
         } catch (EinvoicingException $e) {
             Log::warning('Could not remove a rejected document from Factus', ['reference' => $document->reference_code, 'message' => $e->getMessage()]);
+            $this->keepCleanupPending($document, $document->last_error['message'] ?? $message);
         }
+
+        return $document;
+    }
+
+    /**
+     * Removes a refused document from Factus. Done when Factus says so or has no such document; otherwise the
+     * document is marked, and the next attempt removes it before sending anything new.
+     */
+    private function remove(ElectronicDocument $document, FactusClient $client): bool
+    {
+        $response = $document->kind === ElectronicDocument::KIND_BILL ? $client->deleteBill($document->reference_code) : $client->deleteCreditNote($document->reference_code);
+
+        if ($response->successful() || $response->status() === 404) {
+            if ($document->last_error['cleanup_pending'] ?? false) {
+                $document->forceFill(['last_error' => ['message' => $document->last_error['message'] ?? '', 'details' => $document->last_error['details'] ?? []]])->save();
+            }
+
+            return true;
+        }
+
+        Log::warning('Factus did not confirm removing a refused document', ['reference' => $document->reference_code, 'status' => $response->status()]);
+        $this->keepCleanupPending($document, $document->last_error['message'] ?? '');
+
+        return false;
+    }
+
+    private function keepCleanupPending(ElectronicDocument $document, string $message): ElectronicDocument
+    {
+        $document->forceFill(['last_error' => ['message' => $message, 'details' => $document->last_error['details'] ?? [], 'cleanup_pending' => true]])->save();
 
         return $document;
     }

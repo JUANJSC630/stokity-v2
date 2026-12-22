@@ -719,3 +719,78 @@ describe('annulment when an invoiced sale is deleted', function () {
         expect(count($simulator->notes))->toBe($before)->and(notesOf($sale))->toHaveCount(1);
     });
 });
+
+describe('what the DIAN must never see twice', function () {
+    it('adopts the invoice Factus validated even if the sale was changed after the lost answer', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 18000, 'quantity' => 1, 'rate' => 19]]);
+        $simulator->dropNextAnswer = true;
+        ask($this, $world, $sale);
+        Sale::allTenants()->where('id', $sale->id)->update(['status' => 'cancelled']);
+
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        $documents = ElectronicDocument::allTenants()->where('sale_id', $sale->id)->get();
+        expect($documents)->toHaveCount(1)
+            ->and($documents[0]->status)->toBe('validated')
+            ->and($documents[0]->number)->toBe(array_values($simulator->bills)[0]['number'])
+            ->and($simulator->bills)->toHaveCount(1);
+    });
+
+    it('removes a refused invoice from Factus before sending the next one, when the first removal failed', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 15000, 'quantity' => 2, 'rate' => 19]]);
+        $simulator->dianRejection = ['message' => 'Documento rechazado por la DIAN', 'errors' => ['FAK24' => 'x']];
+        $simulator->failDeletes = true;
+
+        ask($this, $world, $sale)->assertSessionHas('error');
+        expect(billOf($world, $sale)->last_error['cleanup_pending'])->toBeTrue();
+
+        $simulator->dianRejection = null;
+        ask($this, $world, $sale)->assertSessionHas('error');
+        expect($simulator->sent('POST /v2/bills/validate'))->toBe(1)
+            ->and(billOf($world, $sale)->status)->toBe('rejected');
+
+        $simulator->failDeletes = false;
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        expect(billOf($world, $sale)->status)->toBe('validated')
+            ->and($simulator->sent('DELETE /v2/bills/destroy/reference/'))->toBe(3);
+    });
+});
+
+describe('editing an invoiced sale', function () {
+    it('does not let the numbers, the customer, the payment method or the status change once it is invoiced', function (array $change) {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $sale);
+        $fields = array_merge([
+            'branch_id' => $sale->branch_id, 'client_id' => $sale->client_id, 'seller_id' => $sale->seller_id, 'tax' => $sale->tax, 'net' => $sale->net,
+            'total' => $sale->total, 'payment_method' => 'cash', 'date' => now()->toDateString(), 'status' => 'completed',
+        ], $change);
+
+        $this->actingAs($world['admin'])->put(route('sales.update', $sale), $fields)->assertSessionHas('error');
+
+        expect(Sale::find($sale->id)->total)->toBe($sale->total)->and(Sale::find($sale->id)->status)->toBe('completed');
+    })->with([
+        'a lower total' => [['total' => 100]],
+        'cancelling it' => [['status' => 'cancelled']],
+        'another payment method' => [['payment_method' => 'bank_transfer']],
+    ]);
+
+    it('still lets an invoiced sale change what the invoice does not say', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $sale);
+        $fields = [
+            'branch_id' => $sale->branch_id, 'client_id' => $sale->client_id, 'seller_id' => $sale->seller_id, 'tax' => $sale->tax, 'net' => $sale->net,
+            'total' => $sale->total, 'payment_method' => 'cash', 'date' => now()->subDay()->toDateString(), 'status' => 'completed',
+        ];
+
+        $this->actingAs($world['admin'])->put(route('sales.update', $sale), $fields)->assertSessionHas('success');
+    });
+});

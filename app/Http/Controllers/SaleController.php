@@ -915,6 +915,16 @@ class SaleController extends Controller
             unset($validated['branch_id']);
         }
 
+        $invoices = app(ElectronicInvoiceService::class);
+        if ($invoices->enabled() && ($reason = $invoices->blocksEditing($sale))) {
+            $changesTheInvoice = collect(['status', 'total', 'tax', 'net', 'client_id', 'payment_method'])
+                ->contains(fn (string $field) => array_key_exists($field, $validated) && (string) $validated[$field] !== (string) $sale->{$field} && ! (is_numeric($validated[$field]) && (float) $validated[$field] === (float) $sale->{$field}));
+
+            if ($changesTheInvoice) {
+                return back()->with('error', $reason);
+            }
+        }
+
         DB::transaction(function () use ($sale, $validated, $user, $request) {
             // Re-read with a row lock so a concurrent edit can't have already
             // changed the field between the route-bound $sale we validated
