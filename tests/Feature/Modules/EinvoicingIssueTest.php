@@ -4,6 +4,7 @@ use App\Models\Branch;
 use App\Models\BusinessSetting;
 use App\Models\Category;
 use App\Models\Client;
+use App\Models\CreditSale;
 use App\Models\EinvoicingAccount;
 use App\Models\ElectronicDocument;
 use App\Models\Product;
@@ -1291,5 +1292,215 @@ describe('the files of a document and its e-mail', function () {
         $this->actingAs($world['admin'])->get(route('einvoicing.index'))->assertInertia(fn (AssertableInertia $page) => $page
             ->where('documents.data.0.public_url', $note->public_url)
             ->where('documents.data.0.client_email', 'compras@aliada.test'));
+    });
+});
+
+describe('credit sales', function () {
+    /** Creates an installments or due-date credit the way the credits screen does, and returns its sale. */
+    function creditSaleOf(object $test, array $world, array $overrides = [], int $rate = 19, ?Client $client = null): Sale
+    {
+        $client ??= pharmClient($world);
+        $product = app(TenantManager::class)->runAs($world['tenant'], fn () => Product::factory()->create([
+            'name' => 'Insumo a crédito', 'code' => 'CR-'.uniqid(), 'sale_price' => 10000, 'tax' => $rate, 'stock' => 50, 'status' => true, 'type' => 'producto',
+            'category_id' => $world['category']->id, 'branch_id' => $world['branch']->id,
+        ]));
+
+        $test->actingAs($world['admin'])->post(route('credits.store'), array_merge([
+            'type' => 'installments', 'client_id' => $client->id, 'branch_id' => $world['branch']->id, 'installments_count' => 2,
+            'due_date' => now()->addMonths(2)->format('Y-m-d'),
+            'items' => [['product_id' => $product->id, 'quantity' => 2, 'unit_price' => 10000, 'subtotal' => 20000]],
+        ], $overrides))->assertSessionHasNoErrors();
+
+        return app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::latest('id')->firstOrFail()->sale);
+    }
+
+    it('invoices an installments credit as a sale on credit, with its due date', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        $payload = $simulator->accepted()[0];
+        expect(billOf($world, $sale)->status)->toBe('validated')
+            ->and($payload['payment_details'])->toBe([['payment_form' => '2', 'payment_method_code' => '1', 'amount' => '23800.00', 'due_date' => $credit->due_date->format('Y-m-d')]])
+            ->and($payload['observation'])->toBe("Venta a crédito {$sale->code}")
+            ->and(FactusSimulator::totalOf($payload))->toEqualWithDelta(23800.0, 0.5)
+            ->and($payload['customer']['identification'])->toBe('900123456');
+    });
+
+    it('also invoices a credit that is due on a date', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world, ['type' => 'due_date', 'installments_count' => null], rate: 0);
+
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        expect($simulator->accepted()[0]['payment_details'][0])->toMatchArray(['payment_form' => '2', 'amount' => '20000.00']);
+    });
+
+    it('offers to issue it on the sale page and lists the credit invoice', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))->assertInertia(fn (AssertableInertia $page) => $page->where('electronicInvoice.can_issue', true));
+    });
+
+    it('refuses layaways, holds and wholesale sales with a clear message, sending nothing', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $buyer = pharmClient($world);
+        $layaway = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::create([
+            'client_id' => $buyer->id, 'branch_id' => $world['branch']->id, 'seller_id' => $world['admin']->id, 'code' => 'AP-1', 'type' => 'layaway',
+            'total_amount' => 5000, 'amount_paid' => 0, 'balance' => 5000, 'status' => 'active', 'due_date' => now()->addMonth(),
+        ]));
+        $apartado = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], null, ['credit_sale_id' => $layaway->id]);
+        $wholesale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]]);
+        $order = app(TenantManager::class)->runAs($world['tenant'], fn () => \App\Models\WholesaleSale::create([
+            'branch_id' => $world['branch']->id, 'client_id' => $buyer->id, 'seller_id' => $world['admin']->id, 'code' => 'MAY-1', 'total' => 5000,
+            'estimated_cost' => 3000, 'payment_method' => 'cash', 'date' => now(), 'status' => 'completed',
+        ]));
+        Sale::allTenants()->where('id', $wholesale->id)->update(['wholesale_sale_id' => $order->id]);
+
+        ask($this, $world, $apartado);
+        ask($this, $world, $wholesale);
+
+        expect(billOf($world, $apartado)->last_error['message'])->toContain('apartados y retenciones')
+            ->and(billOf($world, $wholesale)->last_error['message'])->toContain('mayoristas')
+            ->and($simulator->requests)->toBeEmpty();
+    });
+
+    it('does not invent a discount when the credit total is not what its products add up to', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+        Sale::allTenants()->where('id', $sale->id)->update(['total' => 20000]);
+
+        ask($this, $world, $sale);
+
+        expect(billOf($world, $sale)->status)->toBe('rejected')
+            ->and(billOf($world, $sale)->last_error['message'])->toContain('sin inventar un descuento')
+            ->and($simulator->requests)->toBeEmpty();
+    });
+
+    it('does not invoice a cancelled credit or one without a due date', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+
+        CreditSale::allTenants()->where('id', $credit->id)->update(['due_date' => null]);
+        ask($this, $world, $sale);
+        expect(billOf($world, $sale)->last_error['message'])->toContain('fecha de vencimiento');
+
+        CreditSale::allTenants()->where('id', $credit->id)->update(['due_date' => now()->addMonth(), 'status' => 'cancelled']);
+        ask($this, $world, $sale);
+        expect(billOf($world, $sale)->last_error['message'])->toContain('cancelado')->and($simulator->requests)->toBeEmpty();
+    });
+
+    it('annuls the invoice with a credit note, on credit too, before cancelling the credit', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+        pharmInvoiced($this, $world, $sale);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+
+        $this->actingAs($world['admin'])->post(route('credits.cancel', $credit))->assertSessionHasNoErrors();
+
+        $note = array_values($simulator->notes)[0];
+        expect(notesOf($sale)[0]->status)->toBe('validated')
+            ->and($note['concept'])->toBe('2')
+            ->and($note['payload']['payment_details'][0])->toMatchArray(['payment_form' => '2', 'due_date' => $credit->due_date->format('Y-m-d')])
+            ->and(CreditSale::find($credit->id)->status)->toBe('cancelled');
+    });
+
+    it('does not cancel the credit while the credit note does not go through, and cancels it on the second try', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+        pharmInvoiced($this, $world, $sale);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+        $simulator->noteRejection = ['message' => 'Nota rechazada por la DIAN', 'errors' => ['CAD04' => 'x']];
+
+        $this->actingAs($world['admin'])->post(route('credits.cancel', $credit))->assertSessionHasErrors('cancel');
+        expect(CreditSale::find($credit->id)->status)->toBe('active');
+
+        $simulator->noteRejection = null;
+        $this->actingAs($world['admin'])->post(route('credits.cancel', $credit))->assertSessionHasNoErrors();
+
+        expect(CreditSale::find($credit->id)->status)->toBe('cancelled')->and(notesOf($sale))->toHaveCount(2);
+    });
+
+    it('does not cancel a credit whose invoice is still pending at the DIAN', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->foreignPending = true;
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+        ask($this, $world, $sale);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+
+        $this->actingAs($world['admin'])->post(route('credits.cancel', $credit))->assertSessionHasErrors('cancel');
+
+        expect(CreditSale::find($credit->id)->status)->toBe('active');
+    });
+
+    it('does not let a gap of a hundred pesos go out as a discount', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+        Sale::allTenants()->where('id', $sale->id)->update(['total' => 23700]);
+
+        ask($this, $world, $sale);
+
+        expect(billOf($world, $sale)->last_error['message'])->toContain('sin inventar un descuento')->and($simulator->requests)->toBeEmpty();
+    });
+
+    it('does not let the due date change once the invoice says it, and lets it before', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $before = creditSaleOf($this, $world);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+        $newDate = now()->addMonths(5)->format('Y-m-d');
+
+        $this->actingAs($world['admin'])->patch(route('credits.installments.update', $credit), ['installments_count' => 3, 'due_date' => $newDate])->assertSessionHasNoErrors();
+        expect(CreditSale::find($credit->id)->due_date->format('Y-m-d'))->toBe($newDate);
+
+        pharmInvoiced($this, $world, $before);
+        $this->actingAs($world['admin'])->patch(route('credits.installments.update', $credit), ['installments_count' => 4, 'due_date' => now()->addMonths(7)->format('Y-m-d')])->assertSessionHasErrors();
+
+        expect(CreditSale::find($credit->id)->due_date->format('Y-m-d'))->toBe($newDate);
+    });
+
+    it('does not cancel a credit, or delete a sale, while another document holds the NIT', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $creditSale = creditSaleOf($this, $world);
+        $plain = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $plain);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+        $lock = Cache::lock('einvoicing:'.$world['tenant']->id, 60);
+        $lock->get();
+
+        $this->actingAs($world['admin'])->post(route('credits.cancel', $credit))->assertSessionHasErrors('cancel');
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $plain))->assertSessionHas('error');
+        $lock->release();
+
+        expect(CreditSale::find($credit->id)->status)->toBe('active')->and(Sale::find($plain->id))->not->toBeNull()->and($simulator->notes)->toBeEmpty();
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $plain))->assertRedirect(route('sales.index'));
+        expect(Sale::onlyTrashed()->find($plain->id))->not->toBeNull();
+    });
+
+    it('cancels a credit that was never invoiced as always, without calling Factus', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        creditSaleOf($this, $world);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+
+        $this->actingAs($world['admin'])->post(route('credits.cancel', $credit))->assertSessionHasNoErrors();
+
+        expect(CreditSale::find($credit->id)->status)->toBe('cancelled')->and($simulator->requests)->toBeEmpty();
     });
 });

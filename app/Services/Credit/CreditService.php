@@ -9,6 +9,8 @@ use App\Services\Batches\BatchLedger;
 use App\Services\Credit\Strategies\CreditStrategyInterface;
 use App\Services\Credit\Strategies\DeferredSaleStrategy;
 use App\Services\Credit\Strategies\ImmediateSaleStrategy;
+use App\Services\Einvoicing\EinvoicingException;
+use App\Services\Einvoicing\ElectronicInvoiceService;
 use Illuminate\Support\Facades\DB;
 
 class CreditService
@@ -110,16 +112,30 @@ class CreditService
      */
     public function cancel(CreditSale $credit, User $user): void
     {
-        if (! in_array($credit->status, [CreditSale::STATUS_ACTIVE, CreditSale::STATUS_OVERDUE])) {
-            throw new \RuntimeException('Solo se pueden cancelar créditos activos.');
+        $invoices = app(ElectronicInvoiceService::class);
+
+        // With the electronic invoice the NIT is held from the check of the invoice to the end of the cancellation, so an
+        // invoice cannot start for a credit that is being cancelled.
+        try {
+            $invoices->exclusively(function () use ($credit, $user, $invoices) {
+                $credit->refresh();
+
+                if (! in_array($credit->status, [CreditSale::STATUS_ACTIVE, CreditSale::STATUS_OVERDUE])) {
+                    throw new \RuntimeException('Solo se pueden cancelar créditos activos.');
+                }
+
+                $this->annulElectronicInvoice($credit, $invoices);
+
+                $strategy = $this->resolveStrategy($credit->type);
+
+                DB::transaction(function () use ($credit, $user, $strategy) {
+                    $credit->load('items');
+                    $strategy->handleCancellation($credit, $user);
+                });
+            });
+        } catch (EinvoicingException $e) {
+            throw new \RuntimeException($e->getMessage());
         }
-
-        $strategy = $this->resolveStrategy($credit->type);
-
-        DB::transaction(function () use ($credit, $user, $strategy) {
-            $credit->load('items');
-            $strategy->handleCancellation($credit, $user);
-        });
     }
 
     /**
@@ -152,6 +168,11 @@ class CreditService
 
         if (bccomp((string) $credit->amount_paid, '0', 2) !== 0) {
             throw new \RuntimeException('No se puede editar el plan de cuotas de un crédito que ya tiene abonos registrados.');
+        }
+
+        $invoices = app(ElectronicInvoiceService::class);
+        if ($invoices->enabled() && $credit->sale !== null && ($reason = $invoices->blocksDueDateChange($credit->sale))) {
+            throw new \RuntimeException($reason);
         }
 
         $credit->update([
@@ -193,6 +214,34 @@ class CreditService
                     .($sellable < $product->stock ? ' (sin contar unidades vencidas)' : '')
                 );
             }
+        }
+    }
+
+    /**
+     * A credit whose sale has a validated electronic invoice is annulled with its credit note first: cancelling it
+     * without one would leave the invoice standing at the DIAN. Nothing happens for a business without the module
+     * or for a credit that was never invoiced.
+     *
+     * @throws \RuntimeException when the credit cannot be cancelled yet
+     */
+    private function annulElectronicInvoice(CreditSale $credit, ElectronicInvoiceService $invoices): void
+    {
+        if (! $invoices->enabled() || $credit->sale === null) {
+            return;
+        }
+
+        if ($reason = $invoices->blocksDeletion($credit->sale)) {
+            throw new \RuntimeException($reason);
+        }
+
+        try {
+            $note = $invoices->annul($credit->sale);
+        } catch (EinvoicingException $e) {
+            throw new \RuntimeException('No se canceló el crédito: '.$e->getMessage());
+        }
+
+        if ($note !== null && ! $note->isValidated()) {
+            throw new \RuntimeException('No se canceló el crédito: la nota crédito que anula su factura electrónica no pasó. '.($note->last_error['message'] ?? 'Inténtalo de nuevo.'));
         }
     }
 }
