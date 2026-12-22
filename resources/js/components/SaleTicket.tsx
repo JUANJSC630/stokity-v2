@@ -1,3 +1,4 @@
+import { ElectronicDocumentBlock, type ElectronicTicketDocument } from '@/components/electronic-document-block';
 import { type Branch } from '@/types';
 import React from 'react';
 import QRCode from 'react-qr-code';
@@ -74,6 +75,8 @@ interface SaleTicketProps {
     businessPhone?: string | null;
     businessLogoUrl?: string | null;
     ticketConfig?: TicketConfig;
+    /** The electronic invoice, only once the DIAN validated it (optional "einvoicing" module). */
+    electronicInvoice?: ElectronicTicketDocument | null;
 }
 
 function fmtDate(dateString: string | undefined | null): string {
@@ -109,6 +112,7 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
     businessPhone,
     businessLogoUrl,
     ticketConfig,
+    electronicInvoice,
 }) => {
     const config = ticketConfig ?? DEFAULT_CONFIG;
     const is58 = config.paper_width === 58;
@@ -263,6 +267,14 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
             <Row label="Metodo pago:" value={paymentLabel} />
             {isCash && sale.amount_paid != null && <Row label="Efectivo:" value={fmt(sale.amount_paid)} />}
             {isCash && sale.change_amount != null && <Row label="Cambio:" value={fmt(sale.change_amount)} />}
+
+            {/* ── Electronic invoice ── */}
+            {electronicInvoice && (
+                <>
+                    <Sep />
+                    <ElectronicDocumentBlock title="FACTURA ELECTRÓNICA DE VENTA" keyLabel="CUFE" document={electronicInvoice} nit={businessNit} />
+                </>
+            )}
 
             {/* ── Code graphic ── */}
             {config.sale_code_graphic !== 'none' && (

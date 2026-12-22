@@ -8,6 +8,8 @@ export interface CreditNote {
     sale_return_id: number;
     status: 'queued' | 'sending' | 'validated' | 'rejected' | null;
     number: string | null;
+    document_key: string | null;
+    qr_url: string | null;
     error: string | null;
     can_issue: boolean;
 }

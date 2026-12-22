@@ -650,6 +650,8 @@ class SaleController extends Controller
             'sale_return_id' => $return->id,
             'status' => $notes[$return->id]->status ?? null,
             'number' => $notes[$return->id]->number ?? null,
+            'document_key' => $notes[$return->id]->document_key ?? null,
+            'qr_url' => $notes[$return->id]->qr_url ?? null,
             'error' => $notes[$return->id]->last_error['message'] ?? null,
             'can_issue' => $user->can('einvoicing.issue') && ($notes[$return->id]->status ?? null) !== ElectronicDocument::STATUS_VALIDATED,
         ])->all();

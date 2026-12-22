@@ -76,9 +76,9 @@ describe('ElectronicInvoiceNotice', () => {
             setup({
                 ...validatedBill,
                 credit_notes: [
-                    { sale_return_id: 7, status: 'validated', number: 'CRTE2114', error: null, can_issue: false },
-                    { sale_return_id: 9, status: 'rejected', number: null, error: 'Regla CAD04', can_issue: true },
-                    { sale_return_id: 11, status: null, number: null, error: null, can_issue: true },
+                    { sale_return_id: 7, status: 'validated', number: 'CRTE2114', document_key: null, qr_url: null, error: null, can_issue: false },
+                    { sale_return_id: 9, status: 'rejected', number: null, document_key: null, qr_url: null, error: 'Regla CAD04', can_issue: true },
+                    { sale_return_id: 11, status: null, number: null, document_key: null, qr_url: null, error: null, can_issue: true },
                 ],
             });
 

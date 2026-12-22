@@ -1,3 +1,4 @@
+import { ElectronicDocumentBlock, type ElectronicTicketDocument } from '@/components/electronic-document-block';
 import { type Branch } from '@/types';
 import React from 'react';
 import QRCode from 'react-qr-code';
@@ -53,6 +54,8 @@ interface SaleReturnTicketProps {
     businessPhone?: string | null;
     businessLogoUrl?: string | null;
     ticketConfig?: TicketConfig;
+    /** The electronic credit note of this return, only once the DIAN validated it (optional "einvoicing" module). */
+    electronicCreditNote?: ElectronicTicketDocument | null;
 }
 
 const DEFAULT_CONFIG: TicketConfig = {
@@ -99,6 +102,7 @@ const SaleReturnTicket: React.FC<SaleReturnTicketProps> = ({
     businessPhone,
     businessLogoUrl,
     ticketConfig,
+    electronicCreditNote,
 }) => {
     const config = ticketConfig ?? DEFAULT_CONFIG;
     const is58 = config.paper_width === 58;
@@ -267,6 +271,11 @@ const SaleReturnTicket: React.FC<SaleReturnTicketProps> = ({
                         )}
                     </div>
                 </>
+            )}
+
+            {/* ── Electronic credit note ── */}
+            {electronicCreditNote && (
+                <ElectronicDocumentBlock title="NOTA CRÉDITO ELECTRÓNICA" keyLabel="CUDE" document={electronicCreditNote} nit={businessNit} />
             )}
 
             {/* ── Footer ── */}

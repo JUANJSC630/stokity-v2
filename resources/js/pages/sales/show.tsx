@@ -148,6 +148,13 @@ export default function Show({
     const { can } = usePermissions();
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const creditLinked = isCreditLinked(sale);
+    // What goes on the ticket only once the DIAN validated it: a ticket never claims a document that does not exist.
+    const validatedInvoice = electronicInvoice?.status === 'validated' ? electronicInvoice : null;
+    const validatedNoteOf = (returnId: number) => {
+        const note = electronicInvoice?.credit_notes?.find((item) => item.sale_return_id === returnId);
+
+        return note?.status === 'validated' ? note : null;
+    };
 
     useEffect(() => {
         if (errors?.credit) toast.error(errors.credit);
@@ -390,6 +397,7 @@ export default function Show({
                                 businessPhone={businessPhone}
                                 businessLogoUrl={businessLogoUrl}
                                 ticketConfig={ticketConfig}
+                                electronicInvoice={validatedInvoice}
                             />
                         </div>
                         <DialogClose asChild>
@@ -409,6 +417,7 @@ export default function Show({
                         businessPhone={businessPhone}
                         businessLogoUrl={businessLogoUrl}
                         ticketConfig={ticketConfig}
+                        electronicInvoice={validatedInvoice}
                     />
                 </div>
 
@@ -649,6 +658,7 @@ export default function Show({
                                                             businessPhone={businessPhone}
                                                             businessLogoUrl={businessLogoUrl}
                                                             ticketConfig={ticketConfig}
+                                                            electronicCreditNote={validatedNoteOf(ret.id)}
                                                         />
                                                     );
                                                 })()}
