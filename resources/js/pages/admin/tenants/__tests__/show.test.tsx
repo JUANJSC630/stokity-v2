@@ -118,6 +118,18 @@ afterEach(() => {
 });
 
 describe('Admin tenant detail', () => {
+    it('links to the e-invoicing setup only when that module is in the catalog', () => {
+        const { unmount } = renderPage();
+        expect(screen.queryByRole('link', { name: /Facturación electrónica/ })).toBeNull();
+        unmount();
+
+        renderPage({
+            featureModules: [{ key: 'einvoicing', label: 'Facturación electrónica', description: '', enabled: false, options: [] }],
+        } as never);
+
+        expect(screen.getByRole('link', { name: /Facturación electrónica: credenciales/ })).toHaveAttribute('href', '/admin/tenants/7/einvoicing');
+    });
+
     it('turns the web store fields off with the switch, without touching the keys', () => {
         renderPage();
 

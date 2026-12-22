@@ -36,6 +36,8 @@ class FactusSimulator
 
     public bool $badCredentials = false;
 
+    public string $companyName = 'FARMACIA PILOTO';
+
     /** Removing a refused document fails (503) while set. */
     public bool $failDeletes = false;
 
@@ -85,8 +87,12 @@ class FactusSimulator
         }
 
         return match (true) {
-            $path === '/v2/companies' => Http::response(['status' => 'OK', 'data' => ['nit' => $this->nit, 'dv' => (string) self::dv($this->nit)]]),
-            $path === '/v2/numbering-ranges' => Http::response(['status' => 'OK', 'data' => ['data' => [['id' => $this->rangeId, 'document' => 'Factura de Venta', 'prefix' => 'SETP', 'is_active' => 1]]]]),
+            $path === '/v2/companies' => Http::response(['status' => 'OK', 'data' => ['nit' => $this->nit, 'dv' => (string) self::dv($this->nit), 'graphic_representation_name' => $this->companyName]]),
+            $path === '/v2/subscriptions' => Http::response(['status' => 'OK', 'data' => [
+                ['name' => 'Facturación y Nómina', 'supported_document_types' => ['Factura de Venta', 'Nota Crédito'], 'documents_quota' => 150, 'documents_consumed' => 12, 'documents_available' => 138, 'expires_at' => '2027-12-22T00:00:00Z', 'has_expired' => false, 'is_active' => true, 'has_unlimited_quota' => false],
+                ['name' => 'Recepción de documentos', 'supported_document_types' => ['Documento recibido'], 'documents_available' => 9999, 'expires_at' => '2027-12-22T00:00:00Z', 'is_active' => true],
+            ]]),
+            $path === '/v2/numbering-ranges' => $this->ranges((string) ($request->data()['filter']['document'] ?? '21')),
             $path === '/v2/bills/validate' && $request->method() === 'POST' => $this->validateBill($request->data()),
             $path === '/v2/credit-notes/validate' && $request->method() === 'POST' => $this->validateNote($request->data()),
             $path === '/v2/credit-notes' && $request->method() === 'GET' => $this->listNotes((string) ($request->data()['filter']['reference_code'] ?? '')),
@@ -240,6 +246,15 @@ class FactusSimulator
             'cude' => $note['cude'],
             'links' => ['qr' => 'https://catalogo-vpfe-hab.dian.gov.co/document/searchqr?documentkey='.$note['cude'], 'public_url' => 'https://app-sandbox.factus.com.co/documents/credit-notes/'.substr($note['cude'], 0, 40)],
         ];
+    }
+
+    private function ranges(string $document): mixed
+    {
+        $range = $document === '22'
+            ? ['id' => $this->creditRangeId, 'document' => 'Nota Crédito', 'prefix' => 'NC', 'from' => 1, 'to' => 5000, 'current' => 1, 'end_date' => '2030-01-19', 'is_expired' => false, 'is_active' => 1]
+            : ['id' => $this->rangeId, 'document' => 'Factura de Venta', 'prefix' => 'SETP', 'from' => 990000000, 'to' => 995000000, 'current' => 990049711, 'end_date' => '2030-01-19', 'is_expired' => false, 'is_active' => 1];
+
+        return Http::response(['status' => 'OK', 'data' => ['data' => [$range], 'pagination' => ['total' => 1]]]);
     }
 
     private function listBills(string $reference): mixed

@@ -21,6 +21,7 @@ import {
     ChevronLeft,
     ChevronRight,
     Copy,
+    FileCheck2,
     History,
     Key,
     LogIn,
@@ -557,6 +558,13 @@ export default function TenantShow({
                         </SwipeActions>
                     )}
                 </Section>
+
+                {featureModules.some((module) => module.key === 'einvoicing') && (
+                    <Link href={`/admin/tenants/${tenant.id}/einvoicing`} className={MANAGEMENT_LINK}>
+                        <FileCheck2 className="h-3.5 w-3.5" />
+                        Facturación electrónica: credenciales, rangos y sedes
+                    </Link>
+                )}
 
                 {/* Optional module catalog — hidden until a module is released */}
                 {featureModules.length > 0 && (

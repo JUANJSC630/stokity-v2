@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ImpersonationLogController;
 use App\Http\Controllers\Admin\SuperAdminController;
 use App\Http\Controllers\Admin\TenantApiKeyController;
 use App\Http\Controllers\Admin\TenantController;
+use App\Http\Controllers\Admin\TenantEinvoicingController;
 use App\Http\Controllers\Admin\TenantExpiryThresholdController;
 use App\Http\Controllers\Admin\TenantFeatureController;
 use App\Http\Controllers\Admin\TenantRoleController;
@@ -49,6 +50,11 @@ Route::middleware(['auth', 'super_admin'])->prefix('admin')->name('admin.')->gro
     Route::put('tenants/{tenant}/expiry-thresholds', [TenantExpiryThresholdController::class, 'updateBusiness'])->name('tenants.expiry-thresholds.business');
     Route::put('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'updateSupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier');
     Route::delete('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'destroySupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier.destroy');
+    Route::get('tenants/{tenant}/einvoicing', [TenantEinvoicingController::class, 'show'])->name('tenants.einvoicing.show');
+    Route::put('tenants/{tenant}/einvoicing', [TenantEinvoicingController::class, 'update'])->name('tenants.einvoicing.update');
+    Route::post('tenants/{tenant}/einvoicing/test', [TenantEinvoicingController::class, 'test'])->name('tenants.einvoicing.test');
+    Route::post('tenants/{tenant}/einvoicing/ranges', [TenantEinvoicingController::class, 'syncRanges'])->name('tenants.einvoicing.ranges');
+    Route::put('tenants/{tenant}/einvoicing/branches', [TenantEinvoicingController::class, 'updateBranches'])->name('tenants.einvoicing.branches');
     Route::put('tenants/{tenant}/unit-price-rounding', [TenantUnitPriceRoundingController::class, 'update'])->name('tenants.unit-price-rounding');
 
     Route::get('impersonations', [ImpersonationLogController::class, 'index'])->name('impersonations.index');
