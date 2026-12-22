@@ -5,7 +5,18 @@ import { ElectronicInvoiceNotice, type ElectronicInvoice } from '../electronic-i
 
 vi.mock('@inertiajs/react', () => ({ router: { post: vi.fn() } }));
 
-const base: ElectronicInvoice = { can_issue: true, status: null, number: null, document_key: null, qr_url: null, validated_at: null, error: null };
+const base: ElectronicInvoice = {
+    id: null,
+    public_url: null,
+    client_email: null,
+    can_issue: true,
+    status: null,
+    number: null,
+    document_key: null,
+    qr_url: null,
+    validated_at: null,
+    error: null,
+};
 
 const setup = (invoice: Partial<ElectronicInvoice>) => render(<ElectronicInvoiceNotice saleId={42} invoice={{ ...base, ...invoice }} />);
 
@@ -69,6 +80,56 @@ describe('ElectronicInvoiceNotice', () => {
         expect(screen.queryByRole('button')).toBeNull();
     });
 
+    describe('the files of a validated invoice', () => {
+        it('offers the PDF, the XML, the e-mail and the link, with the e-mail of the client already written', () => {
+            setup({
+                status: 'validated',
+                id: 5,
+                number: 'SETP1',
+                document_key: 'a'.repeat(96),
+                public_url: 'https://factus.test/d/1',
+                client_email: 'ana@cliente.test',
+            });
+
+            expect(screen.getByRole('link', { name: 'PDF' })).toHaveAttribute('href', '/einvoicing.documents.pdf/5');
+            expect(screen.getByRole('link', { name: 'XML' })).toHaveAttribute('href', '/einvoicing.documents.xml/5');
+            expect(screen.getByRole('button', { name: 'Enviar por correo' })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Copiar enlace' })).toBeInTheDocument();
+        });
+
+        it('does not offer them for what is not validated', () => {
+            setup({ status: 'rejected', id: 5, error: 'x' });
+
+            expect(screen.queryByRole('link', { name: 'PDF' })).toBeNull();
+            expect(screen.queryByRole('button', { name: 'Enviar por correo' })).toBeNull();
+        });
+
+        it('offers them for each validated credit note too', () => {
+            setup({
+                status: 'validated',
+                id: 5,
+                number: 'SETP1',
+                document_key: 'a'.repeat(96),
+                credit_notes: [
+                    {
+                        id: 70,
+                        public_url: null,
+                        sale_return_id: 7,
+                        status: 'validated',
+                        number: 'CRTE1',
+                        document_key: null,
+                        qr_url: null,
+                        error: null,
+                        can_issue: false,
+                    },
+                ],
+            });
+
+            expect(screen.getAllByRole('link', { name: 'PDF' })).toHaveLength(2);
+            expect(document.querySelector('a[href="/einvoicing.documents.pdf/70"]')).not.toBeNull();
+        });
+    });
+
     describe('credit notes of the returns', () => {
         const validatedBill = { status: 'validated' as const, number: 'SETP1', document_key: 'a'.repeat(96), qr_url: null, validated_at: null };
 
@@ -76,9 +137,39 @@ describe('ElectronicInvoiceNotice', () => {
             setup({
                 ...validatedBill,
                 credit_notes: [
-                    { sale_return_id: 7, status: 'validated', number: 'CRTE2114', document_key: null, qr_url: null, error: null, can_issue: false },
-                    { sale_return_id: 9, status: 'rejected', number: null, document_key: null, qr_url: null, error: 'Regla CAD04', can_issue: true },
-                    { sale_return_id: 11, status: null, number: null, document_key: null, qr_url: null, error: null, can_issue: true },
+                    {
+                        id: 70,
+                        public_url: null,
+                        sale_return_id: 7,
+                        status: 'validated',
+                        number: 'CRTE2114',
+                        document_key: null,
+                        qr_url: null,
+                        error: null,
+                        can_issue: false,
+                    },
+                    {
+                        id: null,
+                        public_url: null,
+                        sale_return_id: 9,
+                        status: 'rejected',
+                        number: null,
+                        document_key: null,
+                        qr_url: null,
+                        error: 'Regla CAD04',
+                        can_issue: true,
+                    },
+                    {
+                        id: null,
+                        public_url: null,
+                        sale_return_id: 11,
+                        status: null,
+                        number: null,
+                        document_key: null,
+                        qr_url: null,
+                        error: null,
+                        can_issue: true,
+                    },
                 ],
             });
 
@@ -86,7 +177,7 @@ describe('ElectronicInvoiceNotice', () => {
             expect(screen.getByText(/la nota crédito no pasó/)).toBeInTheDocument();
             expect(screen.getByText('Regla CAD04')).toBeInTheDocument();
             expect(screen.getByText(/sin nota crédito electrónica/)).toBeInTheDocument();
-            expect(screen.getAllByRole('button')).toHaveLength(2);
+            expect(screen.getAllByRole('button', { name: /Reintentar|Emitir/ })).toHaveLength(2);
 
             fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
             expect(router.post).toHaveBeenCalledWith('/einvoicing.returns.store/42/9', {}, expect.objectContaining({ preserveScroll: true }));

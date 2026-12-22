@@ -1159,3 +1159,137 @@ describe('the list of electronic invoices', function () {
         $this->actingAs($world['admin'])->post(route('einvoicing.returns.store', [$note, $returnId, 'from' => 'list']))->assertRedirect(route('einvoicing.index'))->assertSessionHas('success');
     });
 });
+
+describe('the files of a document and its e-mail', function () {
+    function fileRoute(string $what, ElectronicDocument $document): string
+    {
+        return route("einvoicing.documents.{$what}", $document);
+    }
+
+    it('hands over the PDF and the XML of a validated invoice, named after its number', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $bill = pharmInvoiced($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+
+        $pdf = $this->actingAs($world['admin'])->get(fileRoute('pdf', $bill));
+        $xml = $this->actingAs($world['admin'])->get(fileRoute('xml', $bill));
+
+        $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', 'attachment; filename="'.$bill->number.'.pdf"');
+        $xml->assertOk()->assertHeader('Content-Type', 'application/xml')->assertHeader('Content-Disposition', 'attachment; filename="'.$bill->number.'.xml"');
+        expect($pdf->getContent())->toBe(FactusSimulator::pdfOf($bill->number))->and($xml->getContent())->toBe(FactusSimulator::xmlOf($bill->number));
+        expect($pdf->headers->get('Cache-Control'))->toContain('no-store');
+    });
+
+    it('does the same for the credit note of a return', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+        giveBack($this, $world, $sale, [0 => 1]);
+        $note = notesOf($sale)[0];
+
+        $this->actingAs($world['admin'])->get(fileRoute('pdf', $note))->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="'.$note->number.'.pdf"');
+        expect($this->actingAs($world['admin'])->get(fileRoute('xml', $note))->getContent())->toBe(FactusSimulator::xmlOf($note->number));
+    });
+
+    it('does not hand over what the DIAN has not validated', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->down = true;
+        $world = pharmWorld();
+        ask($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+        $waiting = ElectronicDocument::allTenants()->firstOrFail();
+
+        $this->actingAs($world['admin'])->get(fileRoute('pdf', $waiting))->assertSessionHas('error', 'Solo se descarga un documento que la DIAN ya validó.');
+        $this->actingAs($world['admin'])->post(fileRoute('email', $waiting), ['email' => 'a@b.co'])->assertSessionHas('error', 'Solo se envía por correo un documento que la DIAN ya validó.');
+
+        expect($simulator->emails)->toBe([]);
+    });
+
+    it('says so when Factus cannot hand over the file, instead of failing', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $bill = pharmInvoiced($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+        $simulator->filesDown = true;
+
+        $this->actingAs($world['admin'])->get(fileRoute('pdf', $bill))->assertRedirect()->assertSessionHas('error', 'Factus no pudo entregar el archivo ahora. Inténtalo de nuevo en unos minutos.');
+        $this->actingAs($world['admin'])->get(fileRoute('xml', $bill))->assertRedirect()->assertSessionHas('error');
+    });
+
+    it('sends the document to the address written, through Factus', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $bill = pharmInvoiced($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+        giveBack($this, $world, $sale, [0 => 1]);
+        $note = notesOf($sale)[0];
+
+        $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'compras@aliada.test'])->assertSessionHas('success', "Enviamos {$bill->number} a compras@aliada.test.");
+        $this->actingAs($world['admin'])->post(fileRoute('email', $note), ['email' => 'conta@aliada.test'])->assertSessionHas('success');
+
+        expect($simulator->emails)->toBe([['number' => $bill->number, 'email' => 'compras@aliada.test'], ['number' => $note->number, 'email' => 'conta@aliada.test']]);
+    });
+
+    it('asks for a valid address and passes on what Factus says when it refuses one', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $bill = pharmInvoiced($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+
+        $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => ''])->assertSessionHasErrors(['email' => 'Escribe el correo al que se envía.']);
+        $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'no-es-correo'])->assertSessionHasErrors(['email' => 'El correo no es válido.']);
+
+        $simulator->emailRejected = true;
+        $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'otro@aliada.test'])->assertSessionHas('error', 'El correo no está autorizado para recibir correos en el entorno sandbox.');
+
+        expect($simulator->emails)->toBe([]);
+    });
+
+    it('is closed to other businesses, to other branches, to those without permission and to a business without the module', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $other = app(TenantManager::class)->runAs($world['tenant'], fn () => Branch::factory()->create());
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]], null, ['branch_id' => $other->id]);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => $other->forceFill(['einvoice_numbering_range_id' => 389])->save());
+        $bill = pharmInvoiced($this, $world, $sale);
+        $stranger = pharmWorld('Otra Farmacia');
+        $off = pharmWorld('Sin Modulo', moduleOn: false);
+        $noPermission = app(TenantManager::class)->runAs($world['tenant'], function () use ($world) {
+            $user = User::create(['name' => 'Sin permiso', 'email' => 'sp@pharm.test', 'password' => bcrypt('x'), 'role' => 'vendedor', 'branch_id' => $world['branch']->id, 'status' => true, 'email_verified_at' => now()]);
+            $role = Role::create(['name' => 'Solo ver ventas', 'guard_name' => 'web', 'tenant_id' => $world['tenant']->id]);
+            $role->givePermissionTo('sales.view');
+            $user->assignRole($role);
+
+            return $user;
+        });
+
+        $this->actingAs($stranger['admin'])->get(fileRoute('pdf', $bill))->assertNotFound();
+        $this->actingAs(listUser($world, 'Encargado'))->get(fileRoute('pdf', $bill))->assertForbidden();
+        $this->actingAs(listUser($world, 'Encargado'))->post(fileRoute('email', $bill), ['email' => 'a@b.co'])->assertForbidden();
+        $this->actingAs($noPermission)->get(fileRoute('pdf', $bill))->assertForbidden();
+        $this->actingAs($off['admin'])->get(fileRoute('pdf', $bill))->assertNotFound();
+        auth()->logout();
+        $this->get(fileRoute('pdf', $bill))->assertRedirect();
+    });
+
+    it('keeps the public link of Factus and gives the pages what they need to offer the files', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $client = pharmClient($world);
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]], $client);
+        $bill = pharmInvoiced($this, $world, $sale);
+        giveBack($this, $world, $sale, [0 => 1]);
+        $note = notesOf($sale)[0];
+
+        expect($bill->public_url)->toStartWith('https://app-sandbox.factus.com.co/documents/bills/')->and($note->public_url)->toStartWith('https://app-sandbox.factus.com.co/documents/credit-notes/');
+
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('electronicInvoice.id', $bill->id)
+            ->where('electronicInvoice.public_url', $bill->public_url)
+            ->where('electronicInvoice.client_email', 'compras@aliada.test')
+            ->where('electronicInvoice.credit_notes.0.id', $note->id)
+            ->where('electronicInvoice.credit_notes.0.public_url', $note->public_url));
+        $this->actingAs($world['admin'])->get(route('einvoicing.index'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('documents.data.0.public_url', $note->public_url)
+            ->where('documents.data.0.client_email', 'compras@aliada.test'));
+    });
+});

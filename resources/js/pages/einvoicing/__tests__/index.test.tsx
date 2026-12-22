@@ -19,6 +19,9 @@ const doc = (id: number, overrides: Record<string, unknown> = {}) => ({
     status: 'validated',
     number: `SETP99004971${id}`,
     reference_code: `STK-1-S${id}-1`,
+    public_url: `https://factus.test/d/${id}`,
+    client_email: 'ana@cliente.test',
+
     total: '48900.00',
     environment: 'sandbox',
     error: null,
@@ -62,6 +65,15 @@ beforeAll(() => {
 });
 
 beforeEach(() => vi.clearAllMocks());
+
+describe('Electronic invoices list: files', () => {
+    it('offers the files only for what the DIAN validated', () => {
+        renderPage([doc(1), doc(2, { status: 'rejected', number: null, error: 'x' }), doc(3, { status: 'queued', number: null })]);
+
+        expect(screen.getAllByRole('link', { name: 'PDF' })).toHaveLength(1);
+        expect(screen.getAllByRole('button', { name: 'Enviar por correo' })).toHaveLength(1);
+    });
+});
 
 describe('Electronic invoices list', () => {
     it('shows a validated invoice with its number, sale, client, total and the way to open the sale', () => {
