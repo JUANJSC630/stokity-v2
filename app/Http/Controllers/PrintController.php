@@ -6,11 +6,13 @@ use App\Models\BusinessSetting;
 use App\Models\CashSession;
 use App\Models\CreditPayment;
 use App\Models\CreditSale;
+use App\Models\ElectronicDocument;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
+use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\Printing\PrintProfile;
 use App\Services\RemoteImageFetcher;
 use Illuminate\Http\Request;
@@ -92,7 +94,7 @@ class PrintController extends Controller
         $printer = $this->createPrinter($connector);
 
         try {
-            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned);
+            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned, $this->electronicDocument(fn () => $this->invoices()->billOf($sale)));
         } finally {
             $bytes = $connector->getData();
             $printer->close();
@@ -426,6 +428,13 @@ class PrintController extends Controller
             $p->setTextSize(1, 1);
             $p->setEmphasis(false);
             $p->text($sep2."\n");
+
+            // ── Electronic credit note (optional "einvoicing" module) ─────────
+            $note = $this->electronicDocument(fn () => ElectronicDocument::query()->where('sale_return_id', $saleReturn->id)->where('kind', ElectronicDocument::KIND_CREDIT_NOTE)->latest('id')->first());
+            if ($note !== null) {
+                $this->printElectronicDocument($p, $charsPerLine, 'NOTA CRÉDITO ELECTRÓNICA', 'CUDE', $note, $business);
+                $p->text($sep2."\n");
+            }
 
             // ── Code graphic (QR or barcode) ──────────────────────────────────
             $returnCodeGraphic = $cfg['return_code_graphic'] ?? 'none';
@@ -979,7 +988,7 @@ class PrintController extends Controller
      *
      * @param  float  $returned  money given back on the sale's returns, printed on a reprint
      */
-    private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = [], float $returned = 0.0): void
+    private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = [], float $returned = 0.0, ?ElectronicDocument $electronic = null): void
     {
         $cfg = array_merge(BusinessSetting::TICKET_DEFAULTS, $config);
 
@@ -1092,6 +1101,12 @@ class PrintController extends Controller
             $p->text('Nota: '.$this->truncate($sale->notes, $cols - 6)."\n");
         }
 
+        // ── Electronic invoice (optional "einvoicing" module) ─────────────────
+        if ($electronic !== null) {
+            $p->text($sep."\n");
+            $this->printElectronicDocument($p, $cols, 'FACTURA ELECTRÓNICA DE VENTA', 'CUFE', $electronic, $biz);
+        }
+
         // ── Code graphic (QR or barcode) ──────────────────────────────────────
         $saleCodeGraphic = $cfg['sale_code_graphic'] ?? 'none';
         if ($saleCodeGraphic !== 'none') {
@@ -1102,6 +1117,61 @@ class PrintController extends Controller
         // ── Footer ───────────────────────────────────────────────────────────
         $p->text($sep2."\n");
         $this->printFooter($p, $cols, $cfg, $biz->social_media ?? '');
+    }
+
+    private function invoices(): ElectronicInvoiceService
+    {
+        return app(ElectronicInvoiceService::class);
+    }
+
+    /**
+     * The validated electronic document to print on a ticket: null for a business without the module, and for a
+     * document the DIAN has not validated (a ticket never claims an invoice that does not exist).
+     *
+     * @param  \Closure(): ?ElectronicDocument  $find
+     */
+    private function electronicDocument(\Closure $find): ?ElectronicDocument
+    {
+        if (! $this->invoices()->enabled()) {
+            return null;
+        }
+
+        $document = $find();
+
+        return $document?->isValidated() ? $document : null;
+    }
+
+    /**
+     * The block a validated electronic invoice or credit note adds to the ticket: what it is, its number, the NIT of
+     * the issuer, the key (CUFE or CUDE) in lines that fit the paper, and the DIAN QR to check it.
+     */
+    private function printElectronicDocument(Printer $p, int $cols, string $title, string $keyLabel, ElectronicDocument $document, BusinessSetting $biz): void
+    {
+        $p->setJustification(Printer::JUSTIFY_CENTER);
+        $p->setEmphasis(true);
+        $p->text($title."\n");
+        $p->setEmphasis(false);
+        $p->text('No. '.$document->number."\n");
+        $nit = $document->issuer_nit ?: $biz->nit;
+        if (filled($nit)) {
+            $p->text('NIT '.$nit."\n");
+        }
+        $p->text("Validada por la DIAN\n");
+
+        $p->setJustification(Printer::JUSTIFY_LEFT);
+        $p->setEmphasis(true);
+        $p->text($keyLabel.":\n");
+        $p->setEmphasis(false);
+        foreach (str_split((string) $document->document_key, $cols) as $line) {
+            $p->text($line."\n");
+        }
+
+        if (filled($document->qr_url)) {
+            $p->setJustification(Printer::JUSTIFY_CENTER);
+            $this->printQrBitmap($p, (string) $document->qr_url, 5);
+            $p->text("\n");
+            $p->setJustification(Printer::JUSTIFY_LEFT);
+        }
     }
 
     /**
@@ -1139,7 +1209,7 @@ class PrintController extends Controller
      * then pushes each 24-dot band using the same manual ESC * + ESC J 24
      * approach that works for logos on this printer model.
      */
-    private function printQrBitmap(Printer $p, string $data): void
+    private function printQrBitmap(Printer $p, string $data, int $scale = 8): void
     {
         if (! class_exists(\chillerlan\QRCode\QRCode::class) || ! extension_loaded('gd')) {
             // Fallback: try native QR command (may not work on all printers)
@@ -1155,7 +1225,7 @@ class PrintController extends Controller
             $options = new \chillerlan\QRCode\QROptions([
                 'outputType' => \chillerlan\QRCode\QRCode::OUTPUT_IMAGE_PNG,
                 'eccLevel' => \chillerlan\QRCode\QRCode::ECC_M,
-                'scale' => 8,           // 8 px/module → ~240 px for typical codes
+                'scale' => $scale,      // 8 px/module → ~240 px for the short codes of a sale; less for long ones (the DIAN URL)
                 'outputBase64' => false,
                 'addQuietzone' => true,
                 'quietzoneSize' => 2,
@@ -1164,7 +1234,7 @@ class PrintController extends Controller
             $pngData = (new \chillerlan\QRCode\QRCode($options))->render($data);
 
             // Save to a temp file so resizeLogoForPrint() can process it
-            $tmpQr = tempnam(sys_get_temp_dir(), 'stokity_qr_').'.png';
+            $tmpQr = $this->tempPng('stokity_qr_');
             file_put_contents($tmpQr, $pngData);
 
             // Convert to 1-bit (grayscale + threshold), capped at 360 × 360 px
@@ -1190,11 +1260,25 @@ class PrintController extends Controller
             foreach ($colData as $rowData) {
                 $conn->write($header.$rowData."\x1b\x4a\x18"); // ESC J 24 per band
             }
-
-            @unlink($processed);
         } catch (\Throwable $e) {
             \Log::warning('printQrBitmap failed: '.$e->getMessage(), ['data' => $data]);
+        } finally {
+            foreach ([$tmpQr ?? null, $processed ?? null] as $file) {
+                if ($file !== null) {
+                    @unlink($file);
+                }
+            }
         }
+    }
+
+    /** A temporary .png path with a single file behind it (tempnam would leave its extensionless twin). */
+    private function tempPng(string $prefix): string
+    {
+        $base = tempnam(sys_get_temp_dir(), $prefix);
+        $path = $base.'.png';
+        rename($base, $path);
+
+        return $path;
     }
 
     /**
@@ -1222,7 +1306,7 @@ class PrintController extends Controller
                 [0, 0, 0]
             );
 
-            $tmpBar = tempnam(sys_get_temp_dir(), 'stokity_bar_').'.png';
+            $tmpBar = $this->tempPng('stokity_bar_');
             file_put_contents($tmpBar, $pngData);
 
             // Convert to 1-bit, capped at 360 × 120 px to preserve bar height
@@ -1478,7 +1562,7 @@ class PrintController extends Controller
                 }
             }
 
-            $tmpFile = tempnam(sys_get_temp_dir(), 'stokity_logo_r_').'.png';
+            $tmpFile = $this->tempPng('stokity_logo_r_');
             imagepng($dst, $tmpFile);
             imagedestroy($dst);
 

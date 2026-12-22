@@ -794,3 +794,115 @@ describe('editing an invoiced sale', function () {
         $this->actingAs($world['admin'])->put(route('sales.update', $sale), $fields)->assertSessionHas('success');
     });
 });
+
+describe('the ticket', function () {
+    function ticketBytes(object $test, array $world, string $route, mixed $subject, int $width = 58): string
+    {
+        $response = $test->actingAs($world['admin'])->getJson(route($route, [$subject, 'width' => $width]));
+        $response->assertOk();
+
+        return (string) base64_decode((string) $response->json('data'), true);
+    }
+
+    it('prints the number, the NIT, the CUFE in lines that fit the paper and the DIAN QR of a validated invoice', function (int $width, int $lineLength) {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $bill = pharmInvoiced($this, $world, $sale);
+
+        $bytes = ticketBytes($this, $world, 'print.receipt', $sale, $width);
+
+        expect($bytes)->toContain('No. '.$bill->number)
+            ->and($bytes)->toContain('CUFE:')
+            ->and($bytes)->toContain('NIT 1113656855-7')
+            ->and($bytes)->toContain('Validada por la DIAN')
+            ->and($bytes)->toContain(substr($bill->document_key, 0, $lineLength)."\n")
+            ->and($bytes)->toContain(substr($bill->document_key, $lineLength, $lineLength)."\n")
+            ->and(extension_loaded('gd') ? $bytes : "\x1b\x2a\x21")->toContain("\x1b\x2a\x21");
+    })->with([
+        '58 mm' => [58, 32],
+        '80 mm' => [80, 48],
+    ]);
+
+    it('prints the NIT that issued the document even if the business edits its NIT afterwards', function () {
+        (new FactusSimulator('1113656855'))->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $bill = pharmInvoiced($this, $world, $sale);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => BusinessSetting::getSettings()->forceFill(['nit' => '900999888-1'])->save());
+
+        $bytes = ticketBytes($this, $world, 'print.receipt', $sale);
+
+        expect($bill->fresh()->issuer_nit)->toBe('1113656855-7')
+            ->and($bytes)->toContain('NIT 1113656855-7')
+            ->and($bytes)->not->toContain('NIT 900999888-1');
+    });
+
+    it('leaves no temporary files behind when it prints the DIAN QR', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $sale);
+        $before = glob(sys_get_temp_dir().'/stokity_*');
+
+        ticketBytes($this, $world, 'print.receipt', $sale);
+
+        expect(glob(sys_get_temp_dir().'/stokity_*'))->toBe($before);
+    });
+
+    it('does not claim an invoice that was refused, is pending or does not exist', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $none = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $refused = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $waiting = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $simulator->dianRejection = ['message' => 'Rechazada', 'errors' => ['FAK24' => 'x']];
+        ask($this, $world, $refused);
+        $simulator->dianRejection = null;
+        $simulator->down = true;
+        ask($this, $world, $waiting);
+
+        foreach ([$none, $refused, $waiting] as $sale) {
+            expect(ticketBytes($this, $world, 'print.receipt', $sale))->not->toContain('CUFE:')->and(ticketBytes($this, $world, 'print.receipt', $sale))->not->toContain('Validada por la DIAN');
+        }
+    });
+
+    it('prints nothing electronic for a business without the module, whatever its documents say', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld('Sin Modulo', moduleOn: false);
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => ElectronicDocument::create([
+            'sale_id' => $sale->id, 'kind' => 'bill', 'reference_code' => 'STK-FORGED-1', 'status' => 'validated', 'environment' => 'sandbox', 'total' => 9000,
+        ])->forceFill(['number' => 'SETP1', 'document_key' => str_repeat('a', 96)])->save());
+
+        expect(ticketBytes($this, $world, 'print.receipt', $sale))->not->toContain('CUFE:');
+    });
+
+    it('prints the CUDE and the number of the credit note on the return ticket', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+        giveBack($this, $world, $sale, [0 => 1]);
+        $note = notesOf($sale)[0];
+
+        $bytes = ticketBytes($this, $world, 'print.return-receipt', $note->saleReturn ?? app(TenantManager::class)->runAs($world['tenant'], fn () => \App\Models\SaleReturn::findOrFail($note->sale_return_id)));
+
+        expect($bytes)->toContain('No. '.$note->number)->and($bytes)->toContain('CUDE:')->and($bytes)->toContain(substr($note->document_key, 0, 32)."\n");
+    });
+
+    it('gives the page the key and the QR to show on the browser ticket', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        $bill = pharmInvoiced($this, $world, $sale);
+        giveBack($this, $world, $sale, [0 => 1]);
+
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('electronicInvoice.document_key', $bill->document_key)
+                ->where('electronicInvoice.qr_url', $bill->qr_url)
+                ->where('electronicInvoice.credit_notes.0.document_key', notesOf($sale)[0]->document_key)
+                ->where('electronicInvoice.credit_notes.0.qr_url', notesOf($sale)[0]->qr_url));
+    });
+});

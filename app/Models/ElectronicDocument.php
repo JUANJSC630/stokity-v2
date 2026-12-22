@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $number
  * @property string|null $document_key
  * @property string|null $qr_url
+ * @property string|null $issuer_nit
  * @property string $total
  * @property int $attempts
  * @property array<string, mixed>|null $last_error
