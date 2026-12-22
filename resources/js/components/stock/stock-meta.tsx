@@ -10,6 +10,8 @@ interface TypeStyle {
     label: string;
     /** Full name shown when choosing a type. */
     longLabel: string;
+    /** One line under the full name, so nobody has to guess what the type is for. */
+    hint: string;
     icon: LucideIcon;
     /** +1 adds stock, -1 removes it, 0 sets it. */
     sign: 1 | -1 | 0;
@@ -21,6 +23,7 @@ const TYPES: Record<MovementType, TypeStyle> = {
     ingreso: {
         label: 'Ingreso',
         longLabel: 'Ingreso',
+        hint: 'Llegó mercancía al negocio',
         icon: ArrowDownCircle,
         sign: 1,
         pill: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
@@ -29,6 +32,7 @@ const TYPES: Record<MovementType, TypeStyle> = {
     out: {
         label: 'Salida',
         longLabel: 'Salida',
+        hint: 'Sale stock sin ser una venta',
         icon: ArrowUpCircle,
         sign: -1,
         pill: 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
@@ -37,6 +41,7 @@ const TYPES: Record<MovementType, TypeStyle> = {
     write_off: {
         label: 'Baja',
         longLabel: 'Baja de Inventario',
+        hint: 'Dañado o perdido',
         icon: Trash2,
         sign: -1,
         pill: 'bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300',
@@ -45,6 +50,7 @@ const TYPES: Record<MovementType, TypeStyle> = {
     supplier_return: {
         label: 'Dev. Proveedor',
         longLabel: 'Devolución a Proveedor',
+        hint: 'Se lo devuelves al proveedor',
         icon: RotateCcw,
         sign: -1,
         pill: 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300',
@@ -53,6 +59,7 @@ const TYPES: Record<MovementType, TypeStyle> = {
     adjustment: {
         label: 'Ajuste',
         longLabel: 'Ajuste de Stock',
+        hint: 'Corrige el stock que contaste',
         icon: Equal,
         sign: 0,
         pill: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
@@ -60,7 +67,17 @@ const TYPES: Record<MovementType, TypeStyle> = {
     },
 };
 
-const FALLBACK: TypeStyle = { ...TYPES.adjustment, label: 'Desconocido', longLabel: 'Desconocido' };
+const FALLBACK: TypeStyle = { ...TYPES.adjustment, label: 'Desconocido', longLabel: 'Desconocido', hint: '' };
+
+/**
+ * What the type is for, in one line. Only a business that tracks expiry (the "batches" module) talks about
+ * expired stock: for any other business "vencido" would be noise.
+ */
+export const typeHint = (type: string, tracksExpiry = false): string => {
+    const style = typeStyle(type);
+
+    return type === 'write_off' && tracksExpiry ? 'Vencido, dañado o perdido' : style.hint;
+};
 
 export const typeStyle = (type: string): TypeStyle => TYPES[type as MovementType] ?? FALLBACK;
 

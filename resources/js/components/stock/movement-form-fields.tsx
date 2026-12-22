@@ -7,10 +7,18 @@ import { type Product } from '@/types';
 import axios from 'axios';
 import { Loader2, Minus, MoveRight, Package, Plus, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { MOVEMENT_TYPES, stockAfter, typeStyle, type MovementType } from './stock-meta';
+import { MOVEMENT_TYPES, stockAfter, typeHint, typeStyle, type MovementType } from './stock-meta';
 
 /** Five ways to move stock, as big buttons instead of a list, so the choice is one tap with the effect visible. */
-export function MovementTypePicker({ value, onChange }: { value: MovementType; onChange: (type: MovementType) => void }) {
+export function MovementTypePicker({
+    value,
+    onChange,
+    tracksExpiry = false,
+}: {
+    value: MovementType;
+    onChange: (type: MovementType) => void;
+    tracksExpiry?: boolean;
+}) {
     return (
         <div role="group" aria-label="Tipo de movimiento" className="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-3">
             {MOVEMENT_TYPES.map((type) => {
@@ -23,16 +31,23 @@ export function MovementTypePicker({ value, onChange }: { value: MovementType; o
                         key={type}
                         type="button"
                         aria-pressed={active}
+                        aria-label={style.longLabel}
+                        aria-describedby={`movement-type-${type}-hint`}
                         onClick={() => onChange(type)}
                         className={cn(
-                            'flex min-h-14 items-center gap-2.5 rounded-xl border px-3 text-left text-sm font-medium transition-colors',
+                            'flex min-h-14 items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm font-medium transition-colors',
                             active
                                 ? 'border-[var(--brand-primary)]/50 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                                 : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',
                         )}
                     >
                         <Icon className="size-5 shrink-0" aria-hidden="true" />
-                        {style.longLabel}
+                        <span className="flex min-w-0 flex-col">
+                            {style.longLabel}
+                            <span id={`movement-type-${type}-hint`} className="text-xs font-normal opacity-80">
+                                {typeHint(type, tracksExpiry)}
+                            </span>
+                        </span>
                     </button>
                 );
             })}

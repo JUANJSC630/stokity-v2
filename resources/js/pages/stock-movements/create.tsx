@@ -152,6 +152,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
 
                         <FormPanel title="Movimiento">
                             <MovementTypePicker
+                                tracksExpiry={moduleEnabled('batches')}
                                 value={data.type}
                                 onChange={(type) => {
                                     setMovementType(type);
