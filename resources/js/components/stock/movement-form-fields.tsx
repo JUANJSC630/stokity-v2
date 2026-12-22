@@ -23,16 +23,23 @@ export function MovementTypePicker({ value, onChange }: { value: MovementType; o
                         key={type}
                         type="button"
                         aria-pressed={active}
+                        aria-label={style.longLabel}
+                        aria-describedby={`movement-type-${type}-hint`}
                         onClick={() => onChange(type)}
                         className={cn(
-                            'flex min-h-14 items-center gap-2.5 rounded-xl border px-3 text-left text-sm font-medium transition-colors',
+                            'flex min-h-14 items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm font-medium transition-colors',
                             active
                                 ? 'border-[var(--brand-primary)]/50 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                                 : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',
                         )}
                     >
                         <Icon className="size-5 shrink-0" aria-hidden="true" />
-                        {style.longLabel}
+                        <span className="flex min-w-0 flex-col">
+                            {style.longLabel}
+                            <span id={`movement-type-${type}-hint`} className="text-xs font-normal opacity-80">
+                                {style.hint}
+                            </span>
+                        </span>
                     </button>
                 );
             })}

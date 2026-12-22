@@ -109,6 +109,16 @@ describe('Product detail', () => {
         expect(document.querySelector('a[href="/stock-movements/create?product_id=7&type=write_off"]')).not.toBeNull();
     });
 
+    it('says what the write-off button does, in words that cannot be read as deactivating the product', () => {
+        renderShow();
+
+        const link = screen.getByRole('link', { name: 'Retirar vencidos o dañados' });
+
+        expect(link).toHaveAttribute('href', '/stock-movements/create?product_id=7&type=write_off');
+        expect(link).toHaveAttribute('title', expect.stringContaining('El producto sigue activo'));
+        expect(screen.queryByText('Registrar baja')).toBeNull();
+    });
+
     it('presents a service without stock or movements, with its own wording', () => {
         renderShow({ type: 'servicio', stock: 0 });
 

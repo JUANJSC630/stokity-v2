@@ -63,6 +63,19 @@ describe('type picker', () => {
     });
 });
 
+describe('type picker hints', () => {
+    it('explains what each type is for under its name, and keeps the name as the button name', () => {
+        render(<MovementTypePicker value="ingreso" onChange={vi.fn()} />);
+
+        const writeOff = screen.getByRole('button', { name: 'Baja de Inventario' });
+
+        expect(screen.getByText('Vencido, dañado o perdido')).toBeInTheDocument();
+        expect(writeOff).toHaveAccessibleDescription('Vencido, dañado o perdido');
+        expect(screen.getByRole('button', { name: 'Ajuste de Stock' })).toHaveAccessibleDescription('Corrige el stock que contaste');
+        expect(screen.getByRole('button', { name: 'Salida' })).toHaveAccessibleDescription('Sale stock sin ser una venta');
+    });
+});
+
 describe('quantity field', () => {
     it('starts empty and a tap on + gives the first unit', () => {
         const onChange = vi.fn();

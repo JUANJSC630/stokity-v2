@@ -194,9 +194,10 @@ export default function ProductShow({ product, sameIngredientProducts, lots }: P
                                     <Link
                                         href={`/stock-movements/create?product_id=${product.id}&type=write_off`}
                                         className={cn(ACTION, 'text-orange-600 dark:text-orange-400')}
+                                        title="Saca unidades del inventario porque se vencieron, se dañaron o se perdieron. El producto sigue activo."
                                     >
                                         <MinusCircle className="size-4" aria-hidden="true" />
-                                        Registrar baja
+                                        Retirar vencidos o dañados
                                     </Link>
                                 </>
                             )}
