@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BulkDiscountDialog, describeFilters } from '../bulk-discount-dialog';
 
@@ -28,7 +28,159 @@ beforeAll(() => {
     vi.stubGlobal('ResizeObserver', NoopObserver);
 });
 
-beforeEach(() => vi.clearAllMocks());
+const catalog = [
+    {
+        id: 1,
+        name: 'Aspirina',
+        code: 'ASP',
+        category: { id: 5, name: 'Medicamentos' },
+        type: 'producto',
+        variable_price: false,
+        tax: 0,
+        status: true,
+        discount_percent: null,
+        commission_percent: null,
+    },
+    {
+        id: 2,
+        name: 'Ibuprofeno',
+        code: 'IBU',
+        category: { id: 5, name: 'Medicamentos' },
+        type: 'producto',
+        variable_price: false,
+        tax: 0,
+        status: true,
+        discount_percent: 10,
+        commission_percent: 5,
+    },
+    {
+        id: 3,
+        name: 'Champú',
+        code: 'CHA',
+        category: { id: 6, name: 'Cuidado' },
+        type: 'producto',
+        variable_price: false,
+        tax: 19,
+        status: true,
+        discount_percent: null,
+        commission_percent: null,
+    },
+];
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: true, json: async () => ({ products: catalog, truncated: false }) })),
+    );
+});
+
+describe('BulkDiscountDialog: the list inside the dialog', () => {
+    const pick = async (...names: string[]) => {
+        for (const name of names) fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(name) }));
+    };
+
+    it('is the first option and the one it starts on when nothing is ticked in the catalog', async () => {
+        setup({ selectedCount: 0 });
+
+        expect(screen.getByLabelText('Elegir los productos en una lista')).toBeChecked();
+        expect(await screen.findByLabelText('Buscar productos para elegir')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Aplicar descuento' })).toBeDisabled();
+    });
+
+    it('starts on the ticked products when there are some, and shows the list only when asked', async () => {
+        setup();
+
+        expect(screen.getByLabelText('Los 3 artículos marcados en la lista')).toBeChecked();
+        expect(screen.queryByLabelText('Buscar productos para elegir')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByLabelText('Elegir los productos en una lista'));
+        expect(await screen.findByLabelText('Buscar productos para elegir')).toBeInTheDocument();
+    });
+
+    it('applies to exactly the products picked, after asking', async () => {
+        const { props } = setup({ selectedCount: 0 });
+
+        await pick('Aspirina', 'Champú');
+        expect(screen.getByLabelText('Elegir los productos en una lista (2 elegidos)')).toBeChecked();
+        typePercent('15');
+        fireEvent.change(screen.getByLabelText('Descuento hasta (opcional)'), { target: { value: '2027-03-01' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar descuento' }));
+
+        expect(screen.getByRole('status')).toHaveTextContent(/Se aplicará 15 % de descuento hasta el .*2027.* a 2 artículos\./);
+        expect(screen.getByRole('status')).toHaveTextContent('Elegidos en la lista del cuadro.');
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(props.onSubmit).toHaveBeenCalledWith({
+            scope: 'picked',
+            productIds: expect.arrayContaining([1, 3]),
+            percent: 15,
+            endsOn: '2027-03-01',
+        });
+        expect((props.onSubmit as ReturnType<typeof vi.fn>).mock.calls[0][0].productIds).toHaveLength(2);
+    });
+
+    it('takes the promotion off the products picked', async () => {
+        const { props } = setup({ selectedCount: 0 });
+
+        await pick('Ibuprofeno');
+        fireEvent.click(screen.getByRole('button', { name: 'Quitar descuento' }));
+        expect(screen.getByRole('status')).toHaveTextContent('Se quitará el descuento de 1 artículo.');
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(props.onSubmit).toHaveBeenCalledWith({ scope: 'picked', productIds: [2], percent: null, endsOn: null });
+    });
+
+    it('does not send the products picked when another scope is used', async () => {
+        const { props } = setup({ selectedCount: 0 });
+
+        await pick('Aspirina');
+        fireEvent.click(screen.getByLabelText('Todos los 100 artículos del filtro actual'));
+        typePercent('10');
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar descuento' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(props.onSubmit).toHaveBeenCalledWith({ scope: 'filtered', productIds: undefined, percent: 10, endsOn: null });
+    });
+
+    it('forgets what was picked each time it opens', async () => {
+        const { props, rerender } = setup({ selectedCount: 0 });
+        await pick('Aspirina');
+
+        rerender(<BulkDiscountDialog {...props} open={false} />);
+        rerender(<BulkDiscountDialog {...props} open />);
+
+        expect(screen.getByLabelText('Elegir los productos en una lista')).toBeChecked();
+        expect(await screen.findByRole('checkbox', { name: /Aspirina/ })).not.toBeChecked();
+    });
+
+    it('works for the commission too, with the commission each product has', async () => {
+        const { props } = setup({ selectedCount: 0, kind: 'commission' });
+
+        const row = (await screen.findByRole('checkbox', { name: /Ibuprofeno/ })).closest('label') as HTMLElement;
+        expect(within(row).getByText('5 %')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('checkbox', { name: /Aspirina/ }));
+        fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
+        expect(screen.getByRole('status')).toHaveTextContent('Se pondrá 10 % de comisión a 1 artículo.');
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(props.onSubmit).toHaveBeenCalledWith({ scope: 'picked', productIds: [1], percent: 10, endsOn: null });
+    });
+
+    it('waits for the list before enabling anything and keeps the dialog usable if it fails', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => ({ ok: false, json: async () => ({}) })),
+        );
+        setup({ selectedCount: 0 });
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar la lista de productos.');
+        expect(screen.getByRole('button', { name: 'Aplicar descuento' })).toBeDisabled();
+        expect(screen.getByLabelText('Todos los 100 artículos del filtro actual')).toBeEnabled();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar' })).toBeEnabled());
+    });
+});
 
 describe('BulkDiscountDialog', () => {
     it('offers the ticked articles and every article of the filter, and says which filter it is', () => {
@@ -39,11 +191,11 @@ describe('BulkDiscountDialog', () => {
         expect(screen.getByText('Filtro actual: categoría Medicamentos.')).toBeInTheDocument();
     });
 
-    it('starts on the filter when nothing is ticked, and cannot use the ticked option', () => {
+    it('cannot use the ticked option when nothing is ticked, and the filter is still there', () => {
         setup({ selectedCount: 0 });
 
         expect(screen.getByLabelText('Los 0 artículos marcados en la lista')).toBeDisabled();
-        expect(screen.getByLabelText('Todos los 100 artículos del filtro actual')).toBeChecked();
+        expect(screen.getByLabelText('Todos los 100 artículos del filtro actual')).toBeEnabled();
     });
 
     it('asks before applying and then sends the percentage and the last day', () => {

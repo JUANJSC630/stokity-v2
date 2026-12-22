@@ -1,3 +1,4 @@
+import { BulkProductPicker } from '@/components/products/bulk-product-picker';
 import { INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -5,10 +6,13 @@ import { formatDateOnly } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 
-export type DiscountScope = 'selected' | 'filtered';
+/** `picked` is the list inside the dialog; `selected` the products ticked in the catalog; `filtered` all those the catalog shows. */
+export type DiscountScope = 'picked' | 'selected' | 'filtered';
 
 export interface BulkDiscountSubmit {
     scope: DiscountScope;
+    /** The products chosen in the dialog's list, when the scope is `picked`. */
+    productIds?: number[];
     /** null takes the promotion off. */
     percent: number | null;
     endsOn: string | null;
@@ -25,6 +29,8 @@ interface BulkDiscountDialogProps {
     filterLabel: string;
     busy: boolean;
     onSubmit: (submit: BulkDiscountSubmit) => void;
+    /** For the category choice of the list inside the dialog. */
+    categories?: { id: number; name: string }[];
     /** What is being set: a promotion (with a last day) or the sellers' commission (no date). */
     kind?: 'discount' | 'commission';
 }
@@ -40,10 +46,12 @@ export function BulkDiscountDialog({
     filterLabel,
     busy,
     onSubmit,
+    categories = [],
     kind = 'discount',
 }: BulkDiscountDialogProps) {
     const commission = kind === 'commission';
-    const [scope, setScope] = useState<DiscountScope>(selectedCount > 0 ? 'selected' : 'filtered');
+    const [scope, setScope] = useState<DiscountScope>(selectedCount > 0 ? 'selected' : 'picked');
+    const [picked, setPicked] = useState<Set<number>>(new Set());
     const [percent, setPercent] = useState<number | ''>('');
     const [endsOn, setEndsOn] = useState('');
     const [step, setStep] = useState<'form' | 'confirm'>('form');
@@ -53,7 +61,8 @@ export function BulkDiscountDialog({
     // Every time it opens it starts clean and on the scope that makes sense.
     useEffect(() => {
         if (open) {
-            setScope(selectedCount > 0 ? 'selected' : 'filtered');
+            setScope(selectedCount > 0 ? 'selected' : 'picked');
+            setPicked(new Set());
             setPercent('');
             setEndsOn('');
             setStep('form');
@@ -63,7 +72,7 @@ export function BulkDiscountDialog({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
-    const target = scope === 'selected' ? selectedCount : filteredTotal;
+    const target = scope === 'picked' ? picked.size : scope === 'selected' ? selectedCount : filteredTotal;
 
     const askToApply = () => {
         if (percent === '' || percent <= 0 || (commission ? percent > 100 : percent >= 100)) {
@@ -84,13 +93,14 @@ export function BulkDiscountDialog({
     const confirm = () =>
         onSubmit({
             scope,
+            productIds: scope === 'picked' ? Array.from(picked) : undefined,
             percent: removing ? null : (percent as number),
             endsOn: removing || commission || endsOn === '' ? null : endsOn,
         });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent>
+            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle>
                         {step === 'confirm' ? 'Confirma el cambio' : commission ? 'Comisión a varios productos' : 'Descuento a varios productos'}
@@ -112,6 +122,14 @@ export function BulkDiscountDialog({
                             <legend className="mb-1 text-xs font-medium">¿A cuáles?</legend>
                             {(
                                 [
+                                    {
+                                        value: 'picked',
+                                        label:
+                                            picked.size > 0
+                                                ? `Elegir los productos en una lista (${picked.size} elegidos)`
+                                                : 'Elegir los productos en una lista',
+                                        disabled: false,
+                                    },
                                     { value: 'selected', label: `Los ${plural(selectedCount)} marcados en la lista`, disabled: selectedCount === 0 },
                                     {
                                         value: 'filtered',
@@ -143,6 +161,8 @@ export function BulkDiscountDialog({
                             ))}
                             <p className="text-xs text-muted-foreground">Filtro actual: {filterLabel}.</p>
                         </fieldset>
+
+                        {scope === 'picked' && <BulkProductPicker kind={kind} categories={categories} picked={picked} onChange={setPicked} />}
 
                         <LabeledField id="bulk_discount_percent" label={commission ? 'Comisión (%)' : 'Descuento (%)'} error={error}>
                             <div className="relative">
@@ -189,7 +209,9 @@ export function BulkDiscountDialog({
                               ? `Se quitará el descuento de ${plural(target)}.`
                               : `Se aplicará ${percent} % de descuento${endsOn ? ` hasta el ${formatDateOnly(endsOn)}` : ''} a ${plural(target)}.`}
                         <span className="mt-1 block text-xs text-muted-foreground">
-                            Filtro: {scope === 'filtered' ? filterLabel : 'los marcados en la lista'}.
+                            {scope === 'picked'
+                                ? 'Elegidos en la lista del cuadro.'
+                                : `Filtro: ${scope === 'filtered' ? filterLabel : 'los marcados en la lista'}.`}
                         </span>
                     </p>
                 )}

@@ -223,16 +223,22 @@ export default function Products({
         );
     };
 
-    const handleBulkDiscount = ({ scope, percent, endsOn }: BulkDiscountSubmit) => {
+    /**
+     * Which products a bulk change reaches. The server knows two scopes: a list of ids (the ones ticked in the
+     * catalog or picked in the dialog) and the catalog filter, sent as what the server is showing without the
+     * "all" and empty values of the filter boxes.
+     */
+    const bulkTarget = ({ scope, productIds }: Pick<BulkDiscountSubmit, 'scope' | 'productIds'>) =>
+        scope === 'filtered'
+            ? { scope, product_ids: undefined, filters: Object.fromEntries(Object.entries(filters).filter(([, value]) => value && value !== 'all')) }
+            : { scope: 'selected' as const, product_ids: scope === 'picked' ? productIds : Array.from(selectedIds), filters: undefined };
+
+    const handleBulkDiscount = ({ scope, productIds, percent, endsOn }: BulkDiscountSubmit) => {
         setDiscountBusy(true);
         router.post(
             '/products/bulk-discount',
             {
-                scope,
-                product_ids: scope === 'selected' ? Array.from(selectedIds) : undefined,
-                // What the server is showing, without the "all" and empty values of the filter boxes.
-                filters:
-                    scope === 'filtered' ? Object.fromEntries(Object.entries(filters).filter(([, value]) => value && value !== 'all')) : undefined,
+                ...bulkTarget({ scope, productIds }),
                 discount_percent: percent,
                 discount_ends_on: endsOn,
             },
@@ -248,15 +254,12 @@ export default function Products({
         );
     };
 
-    const handleBulkCommission = ({ scope, percent }: BulkDiscountSubmit) => {
+    const handleBulkCommission = ({ scope, productIds, percent }: BulkDiscountSubmit) => {
         setCommissionBusy(true);
         router.post(
             '/products/bulk-commission',
             {
-                scope,
-                product_ids: scope === 'selected' ? Array.from(selectedIds) : undefined,
-                filters:
-                    scope === 'filtered' ? Object.fromEntries(Object.entries(filters).filter(([, value]) => value && value !== 'all')) : undefined,
+                ...bulkTarget({ scope, productIds }),
                 commission_percent: percent,
             },
             {
@@ -301,6 +304,7 @@ export default function Products({
                 filterLabel={describeFilters(filters, categories, branches)}
                 busy={discountBusy}
                 onSubmit={handleBulkDiscount}
+                categories={categories}
             />
             {hasCommissions && (
                 <BulkDiscountDialog
@@ -312,6 +316,7 @@ export default function Products({
                     filterLabel={describeFilters(filters, categories, branches)}
                     busy={commissionBusy}
                     onSubmit={handleBulkCommission}
+                    categories={categories}
                 />
             )}
 

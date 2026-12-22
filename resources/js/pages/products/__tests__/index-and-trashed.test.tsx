@@ -366,6 +366,7 @@ describe('Catalog list: discounts', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Descuentos/ }));
         expect(screen.getByText('Filtro actual: categoría Bolsos.')).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Todos los 2 artículos del filtro actual'));
         expect(screen.getByLabelText('Todos los 2 artículos del filtro actual')).toBeChecked();
 
         fireEvent.change(screen.getByLabelText('Descuento (%)'), { target: { value: '10' } });
@@ -419,6 +420,103 @@ describe('Catalog list: discounts', () => {
     });
 });
 
+describe('Catalog list: picking the products to change', () => {
+    const catalog = [
+        {
+            id: 7,
+            name: 'Aspirina',
+            code: 'ASP',
+            category: { id: 1, name: 'Bolsos' },
+            type: 'producto',
+            variable_price: false,
+            tax: 0,
+            status: true,
+            discount_percent: null,
+            commission_percent: null,
+        },
+        {
+            id: 8,
+            name: 'Ibuprofeno',
+            code: 'IBU',
+            category: { id: 1, name: 'Bolsos' },
+            type: 'producto',
+            variable_price: false,
+            tax: 0,
+            status: true,
+            discount_percent: null,
+            commission_percent: null,
+        },
+    ];
+
+    const openAndLoad = async (name: RegExp) => {
+        fireEvent.click(screen.getByRole('button', { name }));
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(300);
+        });
+    };
+
+    beforeEach(() => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => ({ ok: true, json: async () => ({ products: catalog, truncated: false }) })),
+        );
+    });
+
+    it('sends the products picked in the dialog as a list of ids, with the categories to narrow the list', async () => {
+        env.granted = ['products.update'];
+        renderIndex([product(1)]);
+
+        await openAndLoad(/Descuentos/);
+        expect(screen.getByRole('option', { name: 'Bolsos' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('checkbox', { name: /Aspirina/ }));
+        fireEvent.click(screen.getByRole('checkbox', { name: /Ibuprofeno/ }));
+        fireEvent.change(screen.getByLabelText('Descuento (%)'), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar descuento' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(router.post).toHaveBeenCalledWith(
+            '/products/bulk-discount',
+            { scope: 'selected', product_ids: [7, 8], filters: undefined, discount_percent: 10, discount_ends_on: null },
+            expect.objectContaining({ preserveScroll: true }),
+        );
+    });
+
+    it('does the same for the commission', async () => {
+        env.features = ['commissions'];
+        env.granted = ['products.update'];
+        renderIndex([product(1)]);
+
+        await openAndLoad(/Comisiones/);
+        fireEvent.click(screen.getByRole('checkbox', { name: /Ibuprofeno/ }));
+        fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '7' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(router.post).toHaveBeenCalledWith(
+            '/products/bulk-commission',
+            { scope: 'selected', product_ids: [8], filters: undefined, commission_percent: 7 },
+            expect.anything(),
+        );
+    });
+
+    it('still sends the ticked products of the catalog and the catalog filter as before', async () => {
+        env.granted = ['products.update', 'products.create'];
+        renderIndex([product(1), product(2)], { category: '1' });
+        fireEvent.click(screen.getByLabelText('Seleccionar Producto 2 para imprimir etiqueta'));
+
+        fireEvent.click(screen.getByRole('button', { name: /Descuento \(1\)/ }));
+        fireEvent.change(screen.getByLabelText('Descuento (%)'), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar descuento' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+        expect(router.post).toHaveBeenLastCalledWith(
+            '/products/bulk-discount',
+            expect.objectContaining({ scope: 'selected', product_ids: [2], filters: undefined }),
+            expect.anything(),
+        );
+    });
+});
+
 describe('Catalog list: commissions', () => {
     it('offers no commission action without the module', () => {
         env.granted = ['products.update'];
@@ -444,6 +542,7 @@ describe('Catalog list: commissions', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Comisiones/ }));
         expect(screen.getByText('Comisión a varios productos')).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Todos los 2 artículos del filtro actual'));
         fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '10' } });
         fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
         fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
@@ -481,6 +580,7 @@ describe('Catalog list: commissions', () => {
         env.granted = ['products.update'];
         renderIndex([product(1)]);
         fireEvent.click(screen.getByRole('button', { name: /Comisiones/ }));
+        fireEvent.click(screen.getByLabelText('Todos los 1 artículo del filtro actual'));
         fireEvent.change(screen.getByLabelText('Comisión (%)'), { target: { value: '5' } });
         fireEvent.click(screen.getByRole('button', { name: 'Aplicar comisión' }));
         fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
