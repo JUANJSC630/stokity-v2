@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Services\Commissions\CommissionService;
+use App\Tenancy\TenantManager;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property float $price
  * @property float|null $list_price
  * @property float $subtotal
+ * @property float|null $tax_rate
  * @property float|null $commission_percent
  * @property float|null $commission_amount
  * @property \App\Models\Sale $sale
@@ -32,6 +34,8 @@ class SaleProduct extends Model
     protected static function booted(): void
     {
         static::creating(function (SaleProduct $line) {
+            $line->stampTaxRate();
+
             if ($line->commission_amount !== null) {
                 return;
             }
@@ -43,6 +47,19 @@ class SaleProduct extends Model
                 $line->commission_amount = $snapshot['amount'];
             }
         });
+    }
+
+    /**
+     * The IVA rate of the line at the moment of the sale, kept for the electronic invoice: products.tax can change
+     * later and the invoice must say what was charged. Only a business with the "einvoicing" module pays for it.
+     */
+    private function stampTaxRate(): void
+    {
+        if ($this->tax_rate !== null || ! (app(TenantManager::class)->get()?->hasFeature('einvoicing') ?? false)) {
+            return;
+        }
+
+        $this->tax_rate = $this->product?->tax ?? 0;
     }
 
     protected $fillable = [
@@ -60,6 +77,7 @@ class SaleProduct extends Model
     protected $casts = [
         'purchase_price_snapshot' => 'decimal:2',
         'list_price' => 'decimal:2',
+        'tax_rate' => 'decimal:2',
         'commission_percent' => 'decimal:2',
         'commission_amount' => 'decimal:2',
     ];

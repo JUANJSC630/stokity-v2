@@ -1,4 +1,5 @@
 import SaleReturnTicket from '@/components/SaleReturnTicket';
+import { ElectronicInvoiceNotice, type ElectronicInvoice } from '@/components/sales/electronic-invoice';
 import { CREDIT_LINKED_MESSAGE, isCreditLinked, paymentMethodLabel, SaleStatusMarker, SaleStatusPill } from '@/components/sales/sale-status';
 import SaleReturnForm from '@/components/sales/SaleReturnForm';
 import SaleTicket from '@/components/SaleTicket';
@@ -64,6 +65,8 @@ interface Props {
     auditLogs?: AuditLog[];
     /** Lots each product left from, by product id — only with the "batches" option "traceability". */
     lots?: Record<number, SoldLot[]>;
+    /** State of the electronic invoice — only with the "einvoicing" module. */
+    electronicInvoice?: ElectronicInvoice;
 }
 
 interface SoldLot {
@@ -138,6 +141,7 @@ export default function Show({
     ticketConfig,
     auditLogs = [],
     lots,
+    electronicInvoice,
 }: Props) {
     const [showReturnReceipt, setShowReturnReceipt] = useState<{ open: boolean; returnId?: number }>({ open: false });
     const printer = usePrinter();
@@ -367,6 +371,8 @@ export default function Show({
                         )}
                     </p>
                 )}
+
+                {!deleted && electronicInvoice && sale.id && <ElectronicInvoiceNotice saleId={sale.id} invoice={electronicInvoice} />}
 
                 {/* Dialogs */}
                 <Dialog open={showTicketPreview} onOpenChange={setShowTicketPreview}>

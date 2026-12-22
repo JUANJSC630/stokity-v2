@@ -7,15 +7,19 @@ use App\Models\Branch;
 use App\Models\BusinessSetting;
 use App\Models\CashSession;
 use App\Models\Client;
+use App\Models\ElectronicDocument;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleAuditLog;
+use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Models\User;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
+use App\Services\Einvoicing\EinvoicingException;
+use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
@@ -603,7 +607,52 @@ class SaleController extends Controller
             'ticketConfig' => $business->getTicketConfig(),
             'auditLogs' => $this->auditLogsFor($sale, $user),
             ...$this->lotsSoldIn($sale, $user),
+            ...$this->electronicInvoiceOf($sale, $user),
         ]);
+    }
+
+    /**
+     * The electronic invoice of the sale and whether this user can ask for it (optional "einvoicing" module).
+     * Nothing at all, not even the key, for a business without the module.
+     *
+     * @return array{electronicInvoice?: array<string, mixed>}
+     */
+    private function electronicInvoiceOf(Sale $sale, User $user): array
+    {
+        if (! app(ElectronicInvoiceService::class)->enabled()) {
+            return [];
+        }
+
+        $document = ElectronicDocument::query()->where('sale_id', $sale->id)->where('kind', ElectronicDocument::KIND_BILL)->latest('id')->first();
+
+        return ['electronicInvoice' => [
+            'can_issue' => $user->can('einvoicing.issue') && $sale->status === 'completed' && $sale->credit_sale_id === null,
+            'status' => $document?->status,
+            'number' => $document?->number,
+            'document_key' => $document?->document_key,
+            'qr_url' => $document?->qr_url,
+            'validated_at' => $document?->validated_at?->toIso8601String(),
+            'error' => $document?->last_error['message'] ?? null,
+            'credit_notes' => $document?->isValidated() ? $this->creditNotesOf($sale, $user) : [],
+        ]];
+    }
+
+    /**
+     * One entry per return of an invoiced sale: its credit note, or null while it has none.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function creditNotesOf(Sale $sale, User $user): array
+    {
+        $notes = ElectronicDocument::query()->where('sale_id', $sale->id)->where('kind', ElectronicDocument::KIND_CREDIT_NOTE)->whereNotNull('sale_return_id')->latest('id')->get()->unique('sale_return_id')->keyBy('sale_return_id');
+
+        return SaleReturn::query()->where('sale_id', $sale->id)->orderBy('id')->get()->map(fn (SaleReturn $return) => [
+            'sale_return_id' => $return->id,
+            'status' => $notes[$return->id]->status ?? null,
+            'number' => $notes[$return->id]->number ?? null,
+            'error' => $notes[$return->id]->last_error['message'] ?? null,
+            'can_issue' => $user->can('einvoicing.issue') && ($notes[$return->id]->status ?? null) !== ElectronicDocument::STATUS_VALIDATED,
+        ])->all();
     }
 
     /**
@@ -867,6 +916,16 @@ class SaleController extends Controller
             unset($validated['branch_id']);
         }
 
+        $invoices = app(ElectronicInvoiceService::class);
+        if ($invoices->enabled() && ($reason = $invoices->blocksEditing($sale))) {
+            $changesTheInvoice = collect(['status', 'total', 'tax', 'net', 'client_id', 'payment_method'])
+                ->contains(fn (string $field) => array_key_exists($field, $validated) && (string) $validated[$field] !== (string) $sale->{$field} && ! (is_numeric($validated[$field]) && (float) $validated[$field] === (float) $sale->{$field}));
+
+            if ($changesTheInvoice) {
+                return back()->with('error', $reason);
+            }
+        }
+
         DB::transaction(function () use ($sale, $validated, $user, $request) {
             // Re-read with a row lock so a concurrent edit can't have already
             // changed the field between the route-bound $sale we validated
@@ -936,6 +995,24 @@ class SaleController extends Controller
         // Block deletion of credit-linked sales
         if ($sale->credit_sale_id) {
             abort(422, 'Esta venta está vinculada a un crédito. Cancélala desde el módulo de créditos.');
+        }
+
+        // A sale with a validated electronic invoice is annulled with its credit note first: deleting it without one
+        // would leave the invoice standing at the DIAN.
+        $invoices = app(ElectronicInvoiceService::class);
+        if ($invoices->enabled()) {
+            if ($reason = $invoices->blocksDeletion($sale)) {
+                return back()->with('error', $reason);
+            }
+
+            try {
+                $note = $invoices->annul($sale);
+            } catch (EinvoicingException $e) {
+                return back()->with('error', 'No se eliminó la venta: '.$e->getMessage());
+            }
+            if ($note !== null && ! $note->isValidated()) {
+                return back()->with('error', 'No se eliminó la venta: la nota crédito que anula su factura electrónica no pasó. '.($note->last_error['message'] ?? 'Inténtalo de nuevo.'));
+            }
         }
 
         DB::transaction(function () use ($sale, $user, $request) {

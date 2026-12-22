@@ -9,15 +9,18 @@ use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
+use App\Services\Einvoicing\EinvoicingException;
+use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class SaleReturnController extends Controller
 {
-    public function __construct(private StockMovementService $stockMovements, private SaleRefunds $refunds) {}
+    public function __construct(private StockMovementService $stockMovements, private SaleRefunds $refunds, private ElectronicInvoiceService $invoices) {}
 
     public function store(Request $request, $saleId)
     {
@@ -47,8 +50,9 @@ class SaleReturnController extends Controller
             return back()->withErrors(['sale' => 'Solo se pueden devolver ventas completadas.']);
         }
 
+        $createdReturnId = null;
         try {
-            DB::transaction(function () use ($request, $sale, $user): void {
+            DB::transaction(function () use ($request, $sale, $user, &$createdReturnId): void {
                 // Lock the sale to serialize returns — prevents double stock replenishment
                 $sale = Sale::with('saleProducts')->lockForUpdate()->findOrFail($sale->id);
 
@@ -91,6 +95,8 @@ class SaleReturnController extends Controller
                 ]);
                 // The money leaves the drawer of whoever registers the return, if they have one open.
                 $saleReturn->forceFill(['cash_session_id' => $user ? CashSession::getOpenForUser($user->id, $sale->branch_id)?->id : null])->save();
+
+                $createdReturnId = $saleReturn->id;
 
                 $saleSubtotal = $sale->saleProducts->sum('subtotal');
                 $discountFactor = ($saleSubtotal > 0 && $sale->discount_amount > 0)
@@ -166,6 +172,55 @@ class SaleReturnController extends Controller
             return response()->json(['error' => $e->getMessage()], 422);
         }
 
-        return back()->with('success', 'Devolución registrada correctamente.');
+        $response = back()->with('success', 'Devolución registrada correctamente.');
+
+        return $createdReturnId === null ? $response : $this->withCreditNote($response, SaleReturn::findOrFail($createdReturnId));
+    }
+
+    /**
+     * Asks again for the electronic credit note of a return whose note did not go through the first time.
+     */
+    public function creditNote(Sale $sale, SaleReturn $saleReturn): RedirectResponse
+    {
+        abort_unless($saleReturn->sale_id === $sale->id, 404);
+        $user = Auth::user();
+        abort_if($user->isRestrictedToOwnBranch() && $sale->branch_id !== $user->branch_id, 403, 'No tienes acceso a esta venta.');
+
+        try {
+            $document = $this->invoices->issueCreditNote($saleReturn);
+        } catch (EinvoicingException $e) {
+            return redirect()->route('sales.show', $sale)->with('error', $e->getMessage());
+        }
+
+        if ($document === null) {
+            return redirect()->route('sales.show', $sale)->with('error', 'Esta venta no tiene una factura electrónica validada: no hay nada que acreditar.');
+        }
+
+        return $document->isValidated()
+            ? redirect()->route('sales.show', $sale)->with('success', "Nota crédito electrónica {$document->number} validada por la DIAN.")
+            : redirect()->route('sales.show', $sale)->with('error', $document->last_error['message'] ?? 'No se pudo emitir la nota crédito electrónica.');
+    }
+
+    /**
+     * The return is already done (the money is back and the units are in stock); its credit note is a separate step
+     * that never undoes it. When it does not go through, the business is told and can ask again from the sale.
+     */
+    private function withCreditNote(RedirectResponse $response, SaleReturn $saleReturn): RedirectResponse
+    {
+        if (! $this->invoices->enabled()) {
+            return $response;
+        }
+
+        try {
+            $document = $this->invoices->issueCreditNote($saleReturn);
+        } catch (EinvoicingException $e) {
+            return $response->with('warning', "La devolución quedó registrada, pero la nota crédito electrónica no se pudo emitir: {$e->getMessage()}");
+        }
+
+        if ($document === null || $document->isValidated()) {
+            return $document === null ? $response : $response->with('success', "Devolución registrada y nota crédito electrónica {$document->number} validada por la DIAN.");
+        }
+
+        return $response->with('warning', 'La devolución quedó registrada, pero la nota crédito electrónica quedó pendiente: '.($document->last_error['message'] ?? 'inténtalo de nuevo desde la venta.'));
     }
 }
