@@ -626,6 +626,9 @@ class SaleController extends Controller
         $document = ElectronicDocument::query()->where('sale_id', $sale->id)->where('kind', ElectronicDocument::KIND_BILL)->latest('id')->first();
 
         return ['electronicInvoice' => [
+            'id' => $document?->id,
+            'public_url' => $document?->public_url,
+            'client_email' => $sale->client?->email,
             'can_issue' => $user->can('einvoicing.issue') && $sale->status === 'completed' && $sale->credit_sale_id === null,
             'status' => $document?->status,
             'number' => $document?->number,
@@ -649,6 +652,8 @@ class SaleController extends Controller
         return SaleReturn::query()->where('sale_id', $sale->id)->orderBy('id')->get()->map(fn (SaleReturn $return) => [
             'sale_return_id' => $return->id,
             'status' => $notes[$return->id]->status ?? null,
+            'id' => $notes[$return->id]->id ?? null,
+            'public_url' => $notes[$return->id]->public_url ?? null,
             'number' => $notes[$return->id]->number ?? null,
             'document_key' => $notes[$return->id]->document_key ?? null,
             'qr_url' => $notes[$return->id]->qr_url ?? null,

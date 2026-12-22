@@ -49,7 +49,7 @@ class ElectronicDocumentController extends Controller
         }
 
         $documents = $visible()
-            ->with(['sale' => fn ($query) => $query->withTrashed()->with('client:id,name')])
+            ->with(['sale' => fn ($query) => $query->withTrashed()->with('client:id,name,email')])
             ->when($filters['status'] ?? null, fn (Builder $query, string $group) => $query->whereIn('status', self::STATUS_GROUPS[$group]))
             ->when($filters['kind'] ?? null, fn (Builder $query, string $kind) => $query->where('kind', $kind))
             ->when(isset($filters['search']) && $filters['search'] !== '', function (Builder $query) use ($filters) {
@@ -91,6 +91,8 @@ class ElectronicDocumentController extends Controller
             'status' => $document->status,
             'number' => $document->number,
             'reference_code' => $document->reference_code,
+            'public_url' => $document->public_url,
+            'client_email' => $sale?->client?->email,
             'total' => $document->total,
             'environment' => $document->environment,
             'error' => $document->last_error['message'] ?? null,

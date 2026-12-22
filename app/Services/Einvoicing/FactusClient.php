@@ -114,6 +114,28 @@ class FactusClient
         return $this->send('delete', '/v2/credit-notes/reference/'.rawurlencode($referenceCode));
     }
 
+    /** The signed XML with the DIAN answer attached (AttachedDocument): the one a customer is given. */
+    public function billXml(string $number): Response
+    {
+        return $this->send('get', '/v2/bills/'.rawurlencode($number).'/download-attached-document-xml');
+    }
+
+    public function creditNoteXml(string $number): Response
+    {
+        return $this->send('get', '/v2/credit-notes/'.rawurlencode($number).'/download-attached-document-xml');
+    }
+
+    /** Factus sends its own e-mail with the link to the document and the PDF and XML attached. */
+    public function sendBillEmail(string $number, string $email): Response
+    {
+        return $this->send('post', '/v2/bills/'.rawurlencode($number).'/send-email', ['email' => $email]);
+    }
+
+    public function sendCreditNoteEmail(string $number, string $email): Response
+    {
+        return $this->send('post', '/v2/credit-notes/'.rawurlencode($number).'/send-email', ['email' => $email]);
+    }
+
     public function billPdf(string $number): Response
     {
         return $this->send('get', '/v2/bills/'.rawurlencode($number).'/download-pdf');

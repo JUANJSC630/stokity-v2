@@ -41,6 +41,15 @@ class FactusSimulator
     /** Removing a refused document fails (503) while set. */
     public bool $failDeletes = false;
 
+    /** @var list<array{number: string, email: string}> the e-mails Factus was asked to send */
+    public array $emails = [];
+
+    /** Factus refuses the address, as the sandbox does for addresses it does not know (422). */
+    public bool $emailRejected = false;
+
+    /** Factus cannot hand over the files of a document (503). */
+    public bool $filesDown = false;
+
     /** @var array<string, array<string, mixed>> reference => stored credit note */
     public array $notes = [];
 
@@ -94,6 +103,7 @@ class FactusSimulator
             ]]),
             $path === '/v2/numbering-ranges' => $this->ranges((string) ($request->data()['filter']['document'] ?? '21')),
             $path === '/v2/bills/validate' && $request->method() === 'POST' => $this->validateBill($request->data()),
+            preg_match('#^/v2/(bills|credit-notes)/([^/]+)/(download-pdf|download-attached-document-xml|send-email)$#', $path, $file) === 1 => $this->file($file[1], rawurldecode($file[2]), $file[3], $request->data()),
             $path === '/v2/credit-notes/validate' && $request->method() === 'POST' => $this->validateNote($request->data()),
             $path === '/v2/credit-notes' && $request->method() === 'GET' => $this->listNotes((string) ($request->data()['filter']['reference_code'] ?? '')),
             $request->method() === 'DELETE' && str_starts_with($path, '/v2/credit-notes/reference/') => $this->deleteNote(rawurldecode(substr($path, strlen('/v2/credit-notes/reference/')))),
@@ -246,6 +256,41 @@ class FactusSimulator
             'cude' => $note['cude'],
             'links' => ['qr' => 'https://catalogo-vpfe-hab.dian.gov.co/document/searchqr?documentkey='.$note['cude'], 'public_url' => 'https://app-sandbox.factus.com.co/documents/credit-notes/'.substr($note['cude'], 0, 40)],
         ];
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function file(string $collection, string $number, string $what, array $data): mixed
+    {
+        $exists = collect($collection === 'bills' ? $this->bills : $this->notes)->contains(fn (array $document) => $document['number'] === $number);
+        if (! $exists) {
+            return Http::response(['status' => 'Not Found', 'message' => 'Documento no encontrado'], 404);
+        }
+        if ($this->filesDown) {
+            return Http::response(['status' => 'Service Unavailable', 'message' => 'Servicio no disponible'], 503);
+        }
+
+        if ($what === 'send-email') {
+            if ($this->emailRejected) {
+                return Http::response(['status' => 'Unprocessable Entity', 'message' => 'El correo no está autorizado para recibir correos en el entorno sandbox.'], 422);
+            }
+            $this->emails[] = ['number' => $number, 'email' => (string) ($data['email'] ?? '')];
+
+            return Http::response(['status' => 'OK', 'message' => 'Correo enviado']);
+        }
+
+        return $what === 'download-pdf'
+            ? Http::response(['status' => 'OK', 'data' => ['file_name' => 'fv'.$number, 'pdf_base_64_encoded' => base64_encode(self::pdfOf($number))]])
+            : Http::response(['status' => 'OK', 'data' => ['file_name' => 'fv'.$number, 'xml_base_64_encoded' => base64_encode(self::xmlOf($number))]]);
+    }
+
+    public static function pdfOf(string $number): string
+    {
+        return "%PDF-1.4\n% documento {$number}\n%%EOF";
+    }
+
+    public static function xmlOf(string $number): string
+    {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><AttachedDocument><Number>{$number}</Number></AttachedDocument>";
     }
 
     private function ranges(string $document): mixed

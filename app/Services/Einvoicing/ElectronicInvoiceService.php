@@ -373,6 +373,7 @@ class ElectronicInvoiceService
             'number' => $data['number'] ?? null,
             'document_key' => $data['cufe'] ?? $data['cude'] ?? null,
             'qr_url' => $data['links']['qr'] ?? null,
+            'public_url' => $data['links']['public_url'] ?? null,
             'issuer_nit' => $this->issuerNit($data),
             'validated_at' => now(),
             'last_error' => null,

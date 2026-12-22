@@ -1,5 +1,6 @@
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
+import { DocumentActions } from '@/components/einvoicing/document-actions';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -18,6 +19,8 @@ interface Doc {
     status: Status;
     number: string | null;
     reference_code: string;
+    public_url: string | null;
+    client_email: string | null;
     total: string;
     environment: string;
     error: string | null;
@@ -117,6 +120,10 @@ function DocumentCard({ doc, canIssue }: { doc: Doc; canIssue: boolean }) {
                         </ul>
                     )}
                 </div>
+            )}
+
+            {doc.status === 'validated' && (
+                <DocumentActions documentId={doc.id} number={doc.number} publicUrl={doc.public_url} defaultEmail={doc.client_email} />
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
