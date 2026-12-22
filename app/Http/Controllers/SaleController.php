@@ -629,6 +629,7 @@ class SaleController extends Controller
             'id' => $document?->id,
             'public_url' => $document?->public_url,
             'client_email' => $sale->client?->email,
+            'automatic' => $this->isAutomatic(),
             'can_issue' => $user->can('einvoicing.issue') && in_array($sale->status, ['completed', 'credit_pending'], true) && $sale->wholesale_sale_id === null,
             'status' => $document?->status,
             'number' => $document?->number,
@@ -638,6 +639,13 @@ class SaleController extends Controller
             'error' => $document?->last_error['message'] ?? null,
             'credit_notes' => $document?->isValidated() ? $this->creditNotesOf($sale, $user) : [],
         ]];
+    }
+
+    private function isAutomatic(): bool
+    {
+        $account = \App\Models\EinvoicingAccount::query()->first();
+
+        return $account !== null && $account->isAutomatic() && $account->automatic_since !== null;
     }
 
     /**

@@ -3,7 +3,14 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TenantEinvoicing from '../einvoicing';
 
-const form = vi.hoisted(() => ({ put: vi.fn(), setData: vi.fn(), reset: vi.fn(), transform: vi.fn(), data: {} as Record<string, unknown> }));
+const form = vi.hoisted(() => ({
+    put: vi.fn(),
+    setData: vi.fn(),
+    reset: vi.fn(),
+    transform: vi.fn(),
+    data: {} as Record<string, unknown>,
+    overrides: {} as Record<string, unknown>,
+}));
 
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('@inertiajs/react', () => ({
@@ -11,14 +18,22 @@ vi.mock('@inertiajs/react', () => ({
     Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
     router: { post: vi.fn(), put: vi.fn() },
     useForm: (initial: Record<string, unknown>) => {
-        form.data = { ...initial };
+        form.data = { ...initial, ...form.overrides };
         return { data: form.data, errors: {}, processing: false, setData: form.setData, put: form.put, reset: form.reset, transform: form.transform };
     },
 }));
 
 const props = {
     tenant: { id: 5, name: 'Farmacia Piloto', module_enabled: true },
-    account: { environment: 'sandbox' as const, is_vat_responsible: true, credit_note_range_id: 1776, has_credentials: true, verified_at: null },
+    account: {
+        environment: 'sandbox' as const,
+        mode: 'on_request' as const,
+        automatic_since: null,
+        is_vat_responsible: true,
+        credit_note_range_id: 1776,
+        has_credentials: true,
+        verified_at: null,
+    },
     business_nit: '1113656855-7',
     branches: [{ id: 1, name: 'Principal', range_id: 389 }],
     ranges: {
@@ -37,7 +52,35 @@ const props = {
     documents: { validated: 3, pending: 1, rejected: 0 },
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+    vi.clearAllMocks();
+    form.overrides = {};
+});
+
+describe('TenantEinvoicing: how it invoices', () => {
+    it('offers on request or automatic, and writes the choice into the form', () => {
+        render(<TenantEinvoicing {...props} />);
+
+        fireEvent.change(screen.getByLabelText('Cómo se factura'), { target: { value: 'automatic' } });
+
+        expect(form.setData).toHaveBeenCalledWith('mode', 'automatic');
+        expect(screen.queryByText(/Confirmo que desde ahora se factura sola/)).toBeNull();
+    });
+
+    it('asks to confirm before turning automatic on', () => {
+        form.overrides = { mode: 'automatic' };
+        render(<TenantEinvoicing {...props} />);
+
+        expect(screen.getByText(/Confirmo que desde ahora se factura sola/)).toBeInTheDocument();
+    });
+
+    it('says since when it is automatic, without asking again', () => {
+        render(<TenantEinvoicing {...props} account={{ ...props.account, mode: 'automatic', automatic_since: '2026-12-22T10:00:00-05:00' }} />);
+
+        expect(screen.getByText(/Automático desde el/)).toBeInTheDocument();
+        expect(screen.queryByText(/Confirmo que desde ahora se factura sola/)).toBeNull();
+    });
+});
 
 describe('TenantEinvoicing', () => {
     it('shows the state of the account without any credential', () => {

@@ -16,7 +16,9 @@ use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Tenancy\TenantManager;
 use App\Tenancy\TenantProvisioner;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Role;
 use Tests\Support\FactusSimulator;
@@ -1502,5 +1504,231 @@ describe('credit sales', function () {
         $this->actingAs($world['admin'])->post(route('credits.cancel', $credit))->assertSessionHasNoErrors();
 
         expect(CreditSale::find($credit->id)->status)->toBe('cancelled')->and($simulator->requests)->toBeEmpty();
+    });
+});
+
+describe('automatic invoicing', function () {
+    /** A business set to automatic since an hour ago. */
+    function automaticWorld(string $name = 'Farmacia Automatica', bool $moduleOn = true): array
+    {
+        $world = pharmWorld($name, moduleOn: $moduleOn);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => $world['account']->forceFill(['mode' => 'automatic', 'automatic_since' => now()->subHour()])->save());
+
+        return $world;
+    }
+
+    function runAutomatic(array $options = []): string
+    {
+        Artisan::call('einvoicing:issue-pending', $options);
+
+        return Artisan::output();
+    }
+
+    function docsOf(array $world): int
+    {
+        return ElectronicDocument::allTenants()->where('tenant_id', $world['tenant']->id)->count();
+    }
+
+    it('invoices by itself the new sales of a business set to automatic, oldest first', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = automaticWorld();
+        $first = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $second = pharmSale($world, [['price' => 9000, 'quantity' => 1, 'rate' => 19]]);
+
+        $output = runAutomatic();
+
+        expect(billOf($world, $first)->status)->toBe('validated')
+            ->and(billOf($world, $second)->status)->toBe('validated')
+            ->and(billOf($world, $first)->id)->toBeLessThan(billOf($world, $second)->id)
+            ->and($simulator->accepted())->toHaveCount(2)
+            ->and($output)->toContain('Facturas procesadas: 2');
+    });
+
+    it('does nothing for a business on request, without the module, or without credentials', function () {
+        $simulator = (new FactusSimulator)->install();
+        $onRequest = pharmWorld('A Pedido');
+        $noModule = automaticWorld('Sin Modulo', moduleOn: false);
+        $noCredentials = automaticWorld('Sin Credenciales');
+        app(TenantManager::class)->runAs($noCredentials['tenant'], fn () => $noCredentials['account']->forceFill(['client_secret' => null])->save());
+        foreach ([$onRequest, $noModule, $noCredentials] as $world) {
+            pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        }
+
+        runAutomatic();
+
+        expect($simulator->requests)->toBeEmpty()->and(ElectronicDocument::allTenants()->count())->toBe(0);
+    });
+
+    it('never invoices what was sold before the switch', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = automaticWorld();
+        $old = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        Sale::allTenants()->where('id', $old->id)->update(['created_at' => now()->subDay()]);
+        $new = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+
+        runAutomatic();
+
+        expect(billOf($world, $old))->toBeNull()->and(billOf($world, $new)->status)->toBe('validated')->and($simulator->accepted())->toHaveCount(1);
+    });
+
+    it('leaves out quotes, cancelled, credit and wholesale sales, sales with returns, and branches without a range', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = automaticWorld();
+        $quote = pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], null, ['status' => 'pending']);
+        $cancelled = pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], null, ['status' => 'cancelled']);
+        $returned = pharmSale($world, [['price' => 4000, 'quantity' => 2, 'rate' => 0]]);
+        giveBack($this, $world, $returned, [0 => 1]);
+        $credit = creditSaleOf($this, $world);
+        $noRange = app(TenantManager::class)->runAs($world['tenant'], fn () => Branch::factory()->create());
+        $elsewhere = pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], null, ['branch_id' => $noRange->id]);
+
+        runAutomatic();
+
+        foreach ([$quote, $cancelled, $returned, $credit, $elsewhere] as $sale) {
+            expect(billOf($world, $sale))->toBeNull();
+        }
+        expect($simulator->requests)->toBeEmpty();
+    });
+
+    it('does not send again what already has an invoice, even a refused one', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = automaticWorld();
+        $done = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $done);
+        $simulator->dianRejection = ['message' => 'Rechazada', 'errors' => ['FAK24' => 'x']];
+        $refused = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        ask($this, $world, $refused);
+        $simulator->requests = [];
+        $simulator->dianRejection = null;
+
+        runAutomatic();
+        runAutomatic();
+
+        expect($simulator->requests)->toBeEmpty()->and(billOf($world, $refused)->status)->toBe('rejected');
+    });
+
+    it('takes only as many as the limit in one run and the rest in the next', function () {
+        (new FactusSimulator)->install();
+        $world = automaticWorld();
+        $sales = array_map(fn () => pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]]), range(1, 3));
+
+        runAutomatic(['--limit' => 2]);
+        expect(docsOf($world))->toBe(2)->and(billOf($world, $sales[2]))->toBeNull();
+
+        runAutomatic(['--limit' => 2]);
+        expect(docsOf($world))->toBe(3)->and(billOf($world, $sales[2])->status)->toBe('validated');
+    });
+
+    it('asks again for an invoice left waiting, when its time comes, and gives up after eight tries', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->down = true;
+        $world = automaticWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+
+        runAutomatic();
+        expect(billOf($world, $sale)->status)->toBe('queued')->and(billOf($world, $sale)->attempts)->toBe(1);
+
+        $simulator->down = false;
+        runAutomatic();
+        expect(billOf($world, $sale)->status)->toBe('queued')->and(billOf($world, $sale)->attempts)->toBe(1);
+
+        $this->travel(3)->minutes();
+        runAutomatic();
+        expect(billOf($world, $sale)->status)->toBe('validated');
+
+        $stuck = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $simulator->down = true;
+        ask($this, $world, $stuck);
+        ElectronicDocument::allTenants()->where('sale_id', $stuck->id)->update(['attempts' => 8, 'next_attempt_at' => now()->subMinute()]);
+        $simulator->down = false;
+        $simulator->requests = [];
+
+        runAutomatic();
+
+        expect(billOf($world, $stuck)->status)->toBe('queued')->and($simulator->sent('/v2/bills/validate'))->toBe(0);
+    });
+
+    it('goes on with the other businesses when one is busy or broken', function () {
+        $simulator = (new FactusSimulator)->install();
+        $busy = automaticWorld('Ocupada');
+        $broken = automaticWorld('Rota');
+        $fine = automaticWorld('Sana');
+        foreach ([$busy, $broken, $fine] as $world) {
+            pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]]);
+        }
+        $lock = Cache::lock('einvoicing:'.$busy['tenant']->id, 60);
+        $lock->get();
+        DB::table('einvoicing_accounts')->where('tenant_id', $broken['tenant']->id)->update(['client_id' => 'no-se-puede-descifrar']);
+
+        runAutomatic();
+
+        expect(docsOf($busy))->toBe(0)->and(docsOf($broken))->toBe(0)->and(docsOf($fine))->toBe(1)->and($simulator->accepted())->toHaveCount(1);
+        $lock->release();
+    });
+
+    it('is on the schedule', function () {
+        Artisan::call('schedule:list');
+
+        expect(Artisan::output())->toContain('einvoicing:issue-pending');
+    });
+});
+
+function automaticOwner(): User
+{
+    return User::firstOrCreate(['email' => 'owner@platform.test'], ['name' => 'Owner', 'password' => bcrypt('password123'), 'role' => User::ROLE_SUPER_ADMIN, 'status' => true, 'email_verified_at' => now()]);
+}
+
+describe('switching a business to automatic', function () {
+    function saveMode(object $test, Tenant $tenant, array $fields = [])
+    {
+        return $test->actingAs(automaticOwner())->put(route('admin.tenants.einvoicing.update', $tenant), array_merge([
+            'environment' => 'sandbox', 'is_vat_responsible' => true, 'credit_note_range_id' => 1776,
+        ], $fields));
+    }
+
+    it('asks for confirmation, and starts from now', function () {
+        $world = pharmWorld();
+
+        saveMode($this, $world['tenant'], ['mode' => 'automatic'])->assertSessionHasErrors('confirm_automatic');
+        expect(app(TenantManager::class)->runAs($world['tenant'], fn () => EinvoicingAccount::first()->mode))->toBe('on_request');
+
+        $before = now();
+        saveMode($this, $world['tenant'], ['mode' => 'automatic', 'confirm_automatic' => true])->assertSessionHasNoErrors();
+
+        $account = app(TenantManager::class)->runAs($world['tenant'], fn () => EinvoicingAccount::first());
+        expect($account->mode)->toBe('automatic')->and($account->automatic_since->greaterThanOrEqualTo($before->copy()->subSecond()))->toBeTrue();
+    });
+
+    it('keeps the date while it stays automatic, and clears it when it goes back to on request', function () {
+        $world = automaticWorld();
+        $since = app(TenantManager::class)->runAs($world['tenant'], fn () => EinvoicingAccount::first()->automatic_since);
+
+        saveMode($this, $world['tenant'], ['mode' => 'automatic'])->assertSessionHasNoErrors();
+        expect(app(TenantManager::class)->runAs($world['tenant'], fn () => EinvoicingAccount::first()->automatic_since->equalTo($since)))->toBeTrue();
+
+        saveMode($this, $world['tenant'], ['mode' => 'on_request'])->assertSessionHasNoErrors();
+        $account = app(TenantManager::class)->runAs($world['tenant'], fn () => EinvoicingAccount::first());
+        expect($account->mode)->toBe('on_request')->and($account->automatic_since)->toBeNull();
+    });
+
+    it('rejects a mode that does not exist and leaves the mode alone when none is sent', function () {
+        $world = automaticWorld();
+
+        saveMode($this, $world['tenant'], ['mode' => 'siempre'])->assertSessionHasErrors('mode');
+        saveMode($this, $world['tenant'])->assertSessionHasNoErrors();
+
+        expect(app(TenantManager::class)->runAs($world['tenant'], fn () => EinvoicingAccount::first()->mode))->toBe('automatic');
+    });
+
+    it('shows the mode on the admin page and tells the sale page whether it invoices by itself', function () {
+        (new FactusSimulator)->install();
+        $auto = automaticWorld();
+        $manual = pharmWorld('A Pedido');
+        $saleAuto = pharmSale($auto, [['price' => 1000, 'quantity' => 1, 'rate' => 0]]);
+        $saleManual = pharmSale($manual, [['price' => 1000, 'quantity' => 1, 'rate' => 0]]);
+
+        $this->actingAs(automaticOwner())->get(route('admin.tenants.einvoicing.show', $auto['tenant']))->assertInertia(fn (AssertableInertia $page) => $page->where('account.mode', 'automatic')->has('account.automatic_since'));
+        $this->actingAs($auto['admin'])->get(route('sales.show', $saleAuto))->assertInertia(fn (AssertableInertia $page) => $page->where('electronicInvoice.automatic', true));
+        $this->actingAs($manual['admin'])->get(route('sales.show', $saleManual))->assertInertia(fn (AssertableInertia $page) => $page->where('electronicInvoice.automatic', false));
     });
 });

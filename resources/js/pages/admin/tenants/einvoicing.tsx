@@ -21,6 +21,8 @@ interface Props {
     tenant: { id: number; name: string; module_enabled: boolean };
     account: {
         environment: 'sandbox' | 'production';
+        mode: 'on_request' | 'automatic';
+        automatic_since: string | null;
         is_vat_responsible: boolean;
         credit_note_range_id: number | null;
         has_credentials: boolean;
@@ -59,6 +61,8 @@ export default function TenantEinvoicing({ tenant, account, business_nit, branch
     const form = useForm({
         environment: account?.environment ?? 'sandbox',
         confirm_production: false as boolean,
+        mode: account?.mode ?? 'on_request',
+        confirm_automatic: false as boolean,
         client_id: '',
         client_secret: '',
         username: '',
@@ -196,6 +200,42 @@ export default function TenantEinvoicing({ tenant, account, business_nit, branch
                             />
                             El negocio es responsable de IVA
                         </label>
+                        <div className="space-y-1.5">
+                            <label htmlFor="mode" className="text-xs font-medium">
+                                Cómo se factura
+                            </label>
+                            <select
+                                id="mode"
+                                className={SELECT}
+                                value={form.data.mode}
+                                onChange={(e) => form.setData('mode', e.target.value as 'on_request' | 'automatic')}
+                            >
+                                <option value="on_request">A pedido (el botón «Emitir factura electrónica» de cada venta)</option>
+                                <option value="automatic">Automático (cada venta nueva se factura sola, unos minutos después)</option>
+                            </select>
+                            {account?.mode === 'automatic' && account.automatic_since && (
+                                <p className="text-xs text-muted-foreground">
+                                    Automático desde el {formatDateTime(account.automatic_since)}: las ventas anteriores no se facturan solas.
+                                </p>
+                            )}
+                        </div>
+                        {form.data.mode === 'automatic' && account?.mode !== 'automatic' && (
+                            <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                                <input
+                                    type="checkbox"
+                                    className="mt-0.5"
+                                    checked={form.data.confirm_automatic}
+                                    onChange={(e) => form.setData('confirm_automatic', e.target.checked)}
+                                />
+                                <span>
+                                    Confirmo que desde ahora se factura sola cada venta nueva a consumidor final o al cliente de la venta, y que el
+                                    contador ya confirmó que el negocio debe facturar todas sus ventas.
+                                    {form.errors.confirm_automatic && (
+                                        <span className="mt-1 block text-xs text-red-600">{form.errors.confirm_automatic}</span>
+                                    )}
+                                </span>
+                            </label>
+                        )}
                         {form.data.environment === 'production' && (
                             <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
                                 <input

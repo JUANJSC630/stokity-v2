@@ -80,6 +80,22 @@ describe('ElectronicInvoiceNotice', () => {
         expect(screen.queryByRole('button')).toBeNull();
     });
 
+    describe('a business that invoices by itself', () => {
+        it('says the sale will be invoiced in a few minutes and still lets it be issued now', () => {
+            setup({ automatic: true });
+
+            expect(screen.getByText('Esta venta se facturará sola en unos minutos')).toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'Emitir ahora' }));
+            expect(router.post).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps the usual wording for a business that invoices on request', () => {
+            setup({ automatic: false });
+
+            expect(screen.getByText('Esta venta no tiene factura electrónica')).toBeInTheDocument();
+        });
+    });
+
     describe('the files of a validated invoice', () => {
         it('offers the PDF, the XML, the e-mail and the link, with the e-mail of the client already written', () => {
             setup({
