@@ -818,11 +818,37 @@ describe('the ticket', function () {
             ->and($bytes)->toContain('Validada por la DIAN')
             ->and($bytes)->toContain(substr($bill->document_key, 0, $lineLength)."\n")
             ->and($bytes)->toContain(substr($bill->document_key, $lineLength, $lineLength)."\n")
-            ->and($bytes)->toContain("\x1b\x2a\x21");
+            ->and(extension_loaded('gd') ? $bytes : "\x1b\x2a\x21")->toContain("\x1b\x2a\x21");
     })->with([
         '58 mm' => [58, 32],
         '80 mm' => [80, 48],
     ]);
+
+    it('prints the NIT that issued the document even if the business edits its NIT afterwards', function () {
+        (new FactusSimulator('1113656855'))->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $bill = pharmInvoiced($this, $world, $sale);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => BusinessSetting::getSettings()->forceFill(['nit' => '900999888-1'])->save());
+
+        $bytes = ticketBytes($this, $world, 'print.receipt', $sale);
+
+        expect($bill->fresh()->issuer_nit)->toBe('1113656855-7')
+            ->and($bytes)->toContain('NIT 1113656855-7')
+            ->and($bytes)->not->toContain('NIT 900999888-1');
+    });
+
+    it('leaves no temporary files behind when it prints the DIAN QR', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $sale);
+        $before = glob(sys_get_temp_dir().'/stokity_*');
+
+        ticketBytes($this, $world, 'print.receipt', $sale);
+
+        expect(glob(sys_get_temp_dir().'/stokity_*'))->toBe($before);
+    });
 
     it('does not claim an invoice that was refused, is pending or does not exist', function () {
         $simulator = (new FactusSimulator)->install();

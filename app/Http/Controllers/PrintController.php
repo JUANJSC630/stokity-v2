@@ -1152,8 +1152,9 @@ class PrintController extends Controller
         $p->text($title."\n");
         $p->setEmphasis(false);
         $p->text('No. '.$document->number."\n");
-        if (filled($biz->nit)) {
-            $p->text('NIT '.$biz->nit."\n");
+        $nit = $document->issuer_nit ?: $biz->nit;
+        if (filled($nit)) {
+            $p->text('NIT '.$nit."\n");
         }
         $p->text("Validada por la DIAN\n");
 
@@ -1233,7 +1234,7 @@ class PrintController extends Controller
             $pngData = (new \chillerlan\QRCode\QRCode($options))->render($data);
 
             // Save to a temp file so resizeLogoForPrint() can process it
-            $tmpQr = tempnam(sys_get_temp_dir(), 'stokity_qr_').'.png';
+            $tmpQr = $this->tempPng('stokity_qr_');
             file_put_contents($tmpQr, $pngData);
 
             // Convert to 1-bit (grayscale + threshold), capped at 360 × 360 px
@@ -1259,11 +1260,25 @@ class PrintController extends Controller
             foreach ($colData as $rowData) {
                 $conn->write($header.$rowData."\x1b\x4a\x18"); // ESC J 24 per band
             }
-
-            @unlink($processed);
         } catch (\Throwable $e) {
             \Log::warning('printQrBitmap failed: '.$e->getMessage(), ['data' => $data]);
+        } finally {
+            foreach ([$tmpQr ?? null, $processed ?? null] as $file) {
+                if ($file !== null) {
+                    @unlink($file);
+                }
+            }
         }
+    }
+
+    /** A temporary .png path with a single file behind it (tempnam would leave its extensionless twin). */
+    private function tempPng(string $prefix): string
+    {
+        $base = tempnam(sys_get_temp_dir(), $prefix);
+        $path = $base.'.png';
+        rename($base, $path);
+
+        return $path;
     }
 
     /**
@@ -1291,7 +1306,7 @@ class PrintController extends Controller
                 [0, 0, 0]
             );
 
-            $tmpBar = tempnam(sys_get_temp_dir(), 'stokity_bar_').'.png';
+            $tmpBar = $this->tempPng('stokity_bar_');
             file_put_contents($tmpBar, $pngData);
 
             // Convert to 1-bit, capped at 360 × 120 px to preserve bar height
@@ -1547,7 +1562,7 @@ class PrintController extends Controller
                 }
             }
 
-            $tmpFile = tempnam(sys_get_temp_dir(), 'stokity_logo_r_').'.png';
+            $tmpFile = $this->tempPng('stokity_logo_r_');
             imagepng($dst, $tmpFile);
             imagedestroy($dst);
 

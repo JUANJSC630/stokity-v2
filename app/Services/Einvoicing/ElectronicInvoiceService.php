@@ -373,12 +373,31 @@ class ElectronicInvoiceService
             'number' => $data['number'] ?? null,
             'document_key' => $data['cufe'] ?? $data['cude'] ?? null,
             'qr_url' => $data['links']['qr'] ?? null,
+            'issuer_nit' => $this->issuerNit($data),
             'validated_at' => now(),
             'last_error' => null,
             'next_attempt_at' => null,
         ])->save();
 
         return $document;
+    }
+
+    /**
+     * The NIT (with its check digit) Factus says issued the document: what the ticket must show even if the business
+     * edits its NIT later.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function issuerNit(array $data): ?string
+    {
+        $nit = $data['company']['nit'] ?? null;
+        if (blank($nit)) {
+            return null;
+        }
+
+        $dv = $data['company']['dv'] ?? null;
+
+        return filled($dv) ? "{$nit}-{$dv}" : (string) $nit;
     }
 
     /** @param  array<int|string, mixed>  $details */
