@@ -15,3 +15,10 @@ Artisan::command('inspire', function () {
 */
 Schedule::command('blobs:purge')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('images:check-links')->dailyAt('03:30')->timezone('America/Bogota')->withoutOverlapping()->onOneServer();
+
+/*
+| Optional "einvoicing" module: invoices by itself the sales of the businesses set to automatic and asks again for the
+| invoices left waiting. The Railway cron service runs every 5 minutes, so this falls on a 5-minute mark; a business
+| without the module or not set to automatic costs one query.
+*/
+Schedule::command('einvoicing:issue-pending')->everyFiveMinutes()->withoutOverlapping()->onOneServer();

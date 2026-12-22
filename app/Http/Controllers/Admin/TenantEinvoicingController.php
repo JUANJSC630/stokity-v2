@@ -40,6 +40,8 @@ class TenantEinvoicingController extends Controller
                 'tenant' => ['id' => $tenant->id, 'name' => $tenant->name, 'module_enabled' => $tenant->hasFeature('einvoicing')],
                 'account' => $account === null ? null : [
                     'environment' => $account->environment,
+                    'mode' => $account->mode,
+                    'automatic_since' => $account->automatic_since?->toIso8601String(),
                     'is_vat_responsible' => $account->is_vat_responsible,
                     'credit_note_range_id' => $account->credit_note_range_id,
                     'has_credentials' => $account->hasCredentials(),
@@ -76,6 +78,15 @@ class TenantEinvoicingController extends Controller
             $account->is_vat_responsible = $request->boolean('is_vat_responsible');
             $account->credit_note_range_id = $request->input('credit_note_range_id');
 
+            // Turning automatic on starts from now: the sales already made are never invoiced by the task.
+            $mode = $request->input('mode', $account->mode ?? 'on_request') ?: 'on_request';
+            if ($mode === 'automatic' && $account->mode !== 'automatic') {
+                $account->automatic_since = now();
+            } elseif ($mode !== 'automatic') {
+                $account->automatic_since = null;
+            }
+            $account->mode = $mode;
+
             // What was checked is no longer known to work once the way in changes.
             if ($changed !== [] || $account->isDirty('environment')) {
                 $account->verified_at = null;
@@ -83,7 +94,7 @@ class TenantEinvoicingController extends Controller
             $account->save();
 
             Log::info('Einvoicing account updated by a super admin', [
-                'tenant_id' => $account->tenant_id, 'super_admin_id' => $request->user()->id, 'environment' => $account->environment, 'credentials_changed' => $changed,
+                'tenant_id' => $account->tenant_id, 'super_admin_id' => $request->user()->id, 'environment' => $account->environment, 'credentials_changed' => $changed, 'mode' => $account->mode,
             ]);
         });
 

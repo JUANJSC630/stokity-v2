@@ -18,6 +18,8 @@ export interface CreditNote {
 }
 
 export interface ElectronicInvoice {
+    /** The business invoices every new sale by itself, a few minutes after it. */
+    automatic?: boolean;
     id: number | null;
     public_url: string | null;
     client_email: string | null;
@@ -89,7 +91,8 @@ function BillNotice({ saleId, invoice }: { saleId: number; invoice: ElectronicIn
                     {invoice.status && <FileWarning className="h-4 w-4 text-amber-600" aria-hidden="true" />}
                     {invoice.status === 'rejected' && 'La factura electrónica no pasó'}
                     {waiting && 'La factura electrónica quedó pendiente'}
-                    {invoice.status === null && 'Esta venta no tiene factura electrónica'}
+                    {invoice.status === null &&
+                        (invoice.automatic ? 'Esta venta se facturará sola en unos minutos' : 'Esta venta no tiene factura electrónica')}
                     {invoice.status === 'sending' && 'La factura electrónica se está enviando'}
                 </p>
                 {invoice.error && <p className="text-xs text-muted-foreground">{invoice.error}</p>}
@@ -97,7 +100,7 @@ function BillNotice({ saleId, invoice }: { saleId: number; invoice: ElectronicIn
             {invoice.can_issue && (
                 <Button type="button" size="sm" onClick={send} disabled={sending} className="self-start sm:self-auto">
                     {sending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    {invoice.status === null ? 'Emitir factura electrónica' : 'Reintentar'}
+                    {invoice.status === null ? (invoice.automatic ? 'Emitir ahora' : 'Emitir factura electrónica') : 'Reintentar'}
                 </Button>
             )}
         </section>

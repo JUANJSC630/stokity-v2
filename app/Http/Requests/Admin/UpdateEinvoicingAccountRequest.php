@@ -30,6 +30,8 @@ class UpdateEinvoicingAccountRequest extends FormRequest
             'client_secret' => ['nullable', 'string', 'max:255'],
             'username' => ['nullable', 'string', 'max:255'],
             'password' => ['nullable', 'string', 'max:255'],
+            'mode' => ['nullable', Rule::in(EinvoicingAccount::MODES)],
+            'confirm_automatic' => ['nullable', 'boolean'],
             'is_vat_responsible' => ['required', 'boolean'],
             'credit_note_range_id' => ['nullable', 'integer', 'min:1'],
         ];
@@ -40,6 +42,11 @@ class UpdateEinvoicingAccountRequest extends FormRequest
         return [function ($validator) {
             if ($this->input('environment') === 'production' && ! $this->boolean('confirm_production')) {
                 $validator->errors()->add('confirm_production', 'Confirma que en producción cada factura es un documento fiscal real.');
+            }
+
+            $switchingToAutomatic = $this->input('mode') === 'automatic' && EinvoicingAccount::query()->first()?->mode !== 'automatic';
+            if ($switchingToAutomatic && ! $this->boolean('confirm_automatic')) {
+                $validator->errors()->add('confirm_automatic', 'Confirma que desde ahora se facturará sola cada venta nueva.');
             }
         }];
     }

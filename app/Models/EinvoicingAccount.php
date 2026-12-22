@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $username
  * @property string|null $password
  * @property string $mode
+ * @property \Illuminate\Support\Carbon|null $automatic_since
  * @property bool $is_vat_responsible
  * @property int|null $credit_note_range_id
  * @property \Illuminate\Support\Carbon|null $verified_at
@@ -53,6 +54,7 @@ class EinvoicingAccount extends Model
         'is_vat_responsible' => 'boolean',
         'credit_note_range_id' => 'integer',
         'verified_at' => 'datetime',
+        'automatic_since' => 'datetime',
     ];
 
     public function hasCredentials(): bool
