@@ -122,9 +122,10 @@ class FactusSimulator
             return Http::response(['status' => 'Conflict', 'message' => 'Se encontró una factura pendiente por enviar a la DIAN'], 409);
         }
 
+        // Seen on the real sandbox: a repeated reference answers 201 with the document already issued, not a conflict.
         $reference = (string) ($payload['reference_code'] ?? '');
         if (isset($this->bills[$reference])) {
-            return Http::response(['status' => 'Conflict', 'message' => 'Se encontró una factura pendiente por enviar a la DIAN'], 409);
+            return Http::response(['status' => 'Created', 'message' => "Documento con el código de referencia {$reference} registrado y validado con éxito", 'data' => $this->view($reference)], 201);
         }
 
         if ((int) ($payload['numbering_range_id'] ?? 0) !== $this->rangeId) {
@@ -165,8 +166,11 @@ class FactusSimulator
         $invalid = fn (string $field, string $message) => Http::response(['status' => 'Unprocessable Entity', 'message' => 'Error de validación', 'errors' => [$field => [$message]]], 422);
 
         $reference = (string) ($payload['reference_code'] ?? '');
-        if ($this->foreignPending || isset($this->notes[$reference])) {
+        if ($this->foreignPending) {
             return Http::response($conflict, 409);
+        }
+        if (isset($this->notes[$reference])) {
+            return Http::response(['status' => 'Created', 'message' => "Documento con el código de referencia {$reference} registrado y validado con éxito", 'data' => $this->noteView($reference)], 201);
         }
         if ((int) ($payload['numbering_range_id'] ?? 0) !== $this->creditRangeId) {
             return $invalid('numbering_range_id', 'El rango de numeración seleccionado no es válido.');
@@ -271,7 +275,7 @@ class FactusSimulator
 
         if ($what === 'send-email') {
             if ($this->emailRejected) {
-                return Http::response(['status' => 'Unprocessable Entity', 'message' => 'El correo no está autorizado para recibir correos en el entorno sandbox.'], 422);
+                return Http::response(['status' => 'Validation error', 'message' => 'Error de validación', 'data' => ['message' => 'Error de validación', 'errors' => ['email' => ['El correo no esta autorizado para recibir correos en el entorno sandbox']]]], 422);
             }
             $this->emails[] = ['number' => $number, 'email' => (string) ($data['email'] ?? '')];
 
