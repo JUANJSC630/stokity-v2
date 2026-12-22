@@ -1,5 +1,7 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
 import { ClientFormFields } from '@/components/clients/client-form-fields';
+import { FISCAL_KEYS } from '@/components/clients/fiscal-data-fields';
+import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import AppLayout from '@/layouts/app-layout';
@@ -44,6 +46,8 @@ export function CardCreateClient({
     const { can } = usePermissions();
     const isWholesaleVariant = variant === 'wholesale';
     const canManageWholesale = !isWholesaleVariant && can('clients.wholesale.manage');
+    const { moduleEnabled } = useModules();
+    const fiscal = !isWholesaleVariant && moduleEnabled('einvoicing');
 
     const form = useForm<{
         name: string;
@@ -54,6 +58,10 @@ export function CardCreateClient({
         birthdate: string;
         is_wholesale: boolean;
         wholesale_discount_pct: string;
+        identification_type: string;
+        legal_organization: string;
+        tribute_code: string;
+        municipality_code: string;
     }>({
         name: '',
         document: '',
@@ -63,10 +71,18 @@ export function CardCreateClient({
         birthdate: '',
         is_wholesale: false,
         wholesale_discount_pct: '',
+        identification_type: '',
+        legal_organization: '',
+        tribute_code: '',
+        municipality_code: '',
     });
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        // A business without the module sends exactly what it always sent.
+        form.transform((data) =>
+            fiscal ? data : (Object.fromEntries(Object.entries(data).filter(([key]) => !(FISCAL_KEYS as string[]).includes(key))) as typeof data),
+        );
         form.post(route('clients.store'), {
             onSuccess: () => {
                 if (onSuccess) {
@@ -115,6 +131,7 @@ export function CardCreateClient({
                 setData={form.setData as never}
                 simplified={isWholesaleVariant}
                 canManageWholesale={canManageWholesale}
+                fiscal={fiscal}
             />
             {sticky ? <StickyActions>{actions}</StickyActions> : <div className="flex items-center justify-end gap-2">{actions}</div>}
         </form>

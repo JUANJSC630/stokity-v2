@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\SaleReturnProduct;
+use App\Services\Einvoicing\ElectronicInvoiceService;
+use App\Services\Einvoicing\Municipalities;
+use App\Services\Einvoicing\Nit;
 use App\Services\SaleRefunds;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
@@ -13,6 +16,21 @@ use Inertia\Inertia;
 
 class ClientController extends Controller
 {
+    /** DIAN codes of the kinds of identification document a customer can have. */
+    public const IDENTIFICATION_TYPES = [
+        '13' => 'Cédula de ciudadanía',
+        '31' => 'NIT',
+        '22' => 'Cédula de extranjería',
+        '12' => 'Tarjeta de identidad',
+        '41' => 'Pasaporte',
+        '11' => 'Registro civil',
+        '21' => 'Tarjeta de extranjería',
+        '42' => 'Documento de identificación extranjero',
+        '47' => 'PEP (Permiso especial de permanencia)',
+        '50' => 'NIT de otro país',
+        '91' => 'NUIP',
+    ];
+
     /** Constrain a unique rule to the current tenant. */
     private function perTenant(): \Closure
     {
@@ -68,7 +86,7 @@ class ClientController extends Controller
             'birthdate' => 'nullable|date',
         ]);
 
-        $validated = array_merge($validated, $this->validatedWholesaleFields($request));
+        $validated = array_merge($validated, $this->validatedWholesaleFields($request), $this->validatedFiscalFields($request));
 
         $client = Client::create($validated);
         // Si la petición es Inertia, devolver redirect para Inertia
@@ -102,6 +120,41 @@ class ClientController extends Controller
         // on later without re-entering a value.
         if (empty($validated['is_wholesale'])) {
             $validated['wholesale_discount_pct'] = null;
+        }
+
+        return $validated;
+    }
+
+    /**
+     * The data the DIAN asks of a customer on an electronic invoice (optional "einvoicing" module): kind of
+     * document, kind of person, whether it is responsible for IVA and its municipality. Dropped silently for a
+     * business without the module, so its requests and its clients stay exactly as they were.
+     *
+     * @return array<string, mixed>
+     */
+    private function validatedFiscalFields(Request $request): array
+    {
+        if (! app(ElectronicInvoiceService::class)->enabled()) {
+            return [];
+        }
+
+        $validated = $request->validate([
+            'identification_type' => ['nullable', Rule::in(array_keys(self::IDENTIFICATION_TYPES))],
+            'legal_organization' => ['nullable', Rule::in(['1', '2'])],
+            'tribute_code' => ['nullable', Rule::in(['01', 'ZZ'])],
+            'municipality_code' => ['nullable', 'string', fn ($attribute, $value, $fail) => Municipalities::exists((string) $value) ? null : $fail('Elige un municipio de la lista.')],
+        ], [
+            'identification_type.in' => 'Elige un tipo de documento de la lista.',
+            'legal_organization.in' => 'Elige persona natural o jurídica.',
+            'tribute_code.in' => 'Elige si es responsable de IVA o no.',
+        ]);
+
+        // A NIT written with its check digit must have the right one: the DIAN refuses the invoice otherwise.
+        // The type the invoice will use: the chosen one, or NIT when none was chosen and it is written as one.
+        $type = $validated['identification_type'] ?? null;
+        $isNit = $type === '31' || ($type === null && Nit::looksLikeNit((string) $request->input('document')));
+        if ($isNit && ! Nit::hasValidCheckDigit((string) $request->input('document'))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['document' => 'El dígito de verificación del NIT no es correcto.']);
         }
 
         return $validated;
@@ -173,7 +226,7 @@ class ClientController extends Controller
             'birthdate' => 'nullable|date',
         ]);
 
-        $validated = array_merge($validated, $this->validatedWholesaleFields($request));
+        $validated = array_merge($validated, $this->validatedWholesaleFields($request), $this->validatedFiscalFields($request));
 
         $client->update($validated);
 
