@@ -34,11 +34,12 @@ class ElectronicDocumentController extends Controller
         ]);
 
         $user = Auth::user();
-        // A deleted sale keeps its documents (and the credit note that annulled it): they stay on the list.
+        // A deleted sale keeps its documents (and the credit note that annulled it): they stay on the list. Someone
+        // limited to a branch sees that branch only, and a user limited to a branch but without one sees nothing.
         $visible = fn () => ElectronicDocument::query()->whereHas('sale', function (Builder $sale) use ($user) {
             $sale->withTrashed();
-            if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
-                $sale->where('branch_id', $user->branch_id);
+            if ($user->isRestrictedToOwnBranch()) {
+                $user->branch_id === null ? $sale->whereRaw('1 = 0') : $sale->where('branch_id', $user->branch_id);
             }
         });
 
@@ -51,12 +52,13 @@ class ElectronicDocumentController extends Controller
             ->with(['sale' => fn ($query) => $query->withTrashed()->with('client:id,name')])
             ->when($filters['status'] ?? null, fn (Builder $query, string $group) => $query->whereIn('status', self::STATUS_GROUPS[$group]))
             ->when($filters['kind'] ?? null, fn (Builder $query, string $kind) => $query->where('kind', $kind))
-            ->when($filters['search'] ?? null, function (Builder $query, string $search) {
-                $like = '%'.addcslashes($search, '%_\\').'%';
+            ->when(isset($filters['search']) && $filters['search'] !== '', function (Builder $query) use ($filters) {
+                // "!" is the escape character: unlike a backslash it means the same in MySQL and in SQLite.
+                $like = '%'.strtr((string) $filters['search'], ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
                 $query->where(fn (Builder $query) => $query
-                    ->where('number', 'like', $like)
-                    ->orWhere('reference_code', 'like', $like)
-                    ->orWhereHas('sale', fn (Builder $sale) => $sale->withTrashed()->where('code', 'like', $like)));
+                    ->whereRaw("number like ? escape '!'", [$like])
+                    ->orWhereRaw("reference_code like ? escape '!'", [$like])
+                    ->orWhereHas('sale', fn (Builder $sale) => $sale->withTrashed()->whereRaw("code like ? escape '!'", [$like])));
             })
             ->latest('id')
             ->paginate(self::PER_PAGE)

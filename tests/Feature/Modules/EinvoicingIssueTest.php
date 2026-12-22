@@ -998,7 +998,10 @@ describe('the list of electronic invoices', function () {
         app(TenantManager::class)->runAs($world['tenant'], fn () => ElectronicDocument::create(['sale_id' => $sale->id, 'kind' => 'bill', 'reference_code' => 'STK-R-1', 'status' => 'rejected', 'environment' => 'sandbox', 'total' => 1000])
             ->forceFill(['last_error' => ['message' => 'x', 'details' => ['customer.identification' => ['El campo es obligatorio.', 'Debe ser numérico.'], 'FAK24' => 'FAK24 ya lo dice']]])->save());
 
-        seeList($this, $world)->assertInertia(fn (AssertableInertia $page) => $page->where('documents.data.0.rules', ['customer.identification: El campo es obligatorio. Debe ser numérico.', 'FAK24 ya lo dice']));
+        $rules = seeList($this, $world)->inertiaProps('documents.data.0.rules');
+
+        // MySQL keeps the keys of a JSON column in its own order, so only what each line says is checked.
+        expect($rules)->toHaveCount(2)->toContain('customer.identification: El campo es obligatorio. Debe ser numérico.')->toContain('FAK24 ya lo dice');
     });
 
     it('filters by state group, by kind and by what was typed', function () {
@@ -1028,6 +1031,32 @@ describe('the list of electronic invoices', function () {
 
         seeList($this, $world, ['search' => '%'])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 0));
         seeList($this, $world, ['search' => '_'])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 0));
+    });
+
+    it('searches for a zero and for a literal percent sign instead of ignoring them', function () {
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], null, ['code' => 'V-ABC']);
+        app(TenantManager::class)->runAs($world['tenant'], function () use ($sale) {
+            foreach (['STK-Z-1', 'STK-Z-0', 'STK-100%-X', 'STK-1000-X', 'STK-A_B'] as $reference) {
+                ElectronicDocument::create(['sale_id' => $sale->id, 'kind' => 'bill', 'reference_code' => $reference, 'status' => 'rejected', 'environment' => 'sandbox', 'total' => 1000]);
+            }
+        });
+        $refs = fn (string $term) => collect(seeList($this, $world, ['search' => $term])->inertiaProps('documents.data'))->pluck('reference_code')->sort()->values()->all();
+
+        expect($refs('0'))->toBe(['STK-100%-X', 'STK-1000-X', 'STK-Z-0'])
+            ->and($refs('0%'))->toBe(['STK-100%-X'])
+            ->and($refs('A_B'))->toBe(['STK-A_B'])
+            ->and($refs('A!B'))->toBe([]);
+    });
+
+    it('shows nothing to a branch-restricted user who has no branch', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        pharmInvoiced($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+        $lost = listUser($world, 'Encargado');
+        User::allTenants()->where('id', $lost->id)->update(['branch_id' => null]);
+
+        seeList($this, $world, as: $lost->fresh())->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 0)->where('counts', ['validated' => 0, 'pending' => 0, 'rejected' => 0]));
     });
 
     it('pages the documents twenty at a time', function () {
