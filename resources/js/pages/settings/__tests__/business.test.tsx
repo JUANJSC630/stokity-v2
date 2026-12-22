@@ -53,6 +53,10 @@ vi.mock('@/lib/image-upload', async (importOriginal) => ({
 }));
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/hooks/use-printer', () => ({ usePrinter: () => env.printer }));
+vi.mock('@/lib/browser-print', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/browser-print')>()),
+    printTicketHtml: vi.fn(),
+}));
 vi.mock('@/services/qzTray', () => ({ printBase64: (...args: unknown[]) => env.printBase64(...args) }));
 
 beforeAll(() => {
@@ -623,5 +627,63 @@ describe('Printer width ruler', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Imprimiendo…' })).toBeDisabled());
         finish();
         await waitFor(() => expect(screen.getByRole('button', { name: 'Imprimir regla' })).toBeEnabled());
+    });
+});
+
+describe('Printing without QZ Tray', () => {
+    const heading = () => screen.queryByText('Imprimir sin QZ Tray');
+
+    it('appears while QZ Tray is not connected and disappears once it is', () => {
+        env.printer = makePrinter({ status: 'unavailable' });
+        const { unmount } = render(<PrinterSettings />);
+        expect(heading()).toBeInTheDocument();
+        unmount();
+
+        env.printer = makePrinter({ status: 'connected', printers: ['POS-58'], selectedPrinter: 'POS-58' });
+        render(<PrinterSettings />);
+        expect(heading()).not.toBeInTheDocument();
+    });
+
+    it('tells how to set the browser print window for a receipt', () => {
+        env.printer = makePrinter({ status: 'idle' });
+        render(<PrinterSettings />);
+
+        expect(screen.getByText(/abre la ventana de impresión del navegador/)).toBeInTheDocument();
+        expect(screen.getByText('Ninguno')).toBeInTheDocument();
+        expect(screen.getByText('Encabezados y pies de página')).toBeInTheDocument();
+    });
+
+    it('lets the paper width be chosen without QZ Tray', () => {
+        const printer = makePrinter({ status: 'unavailable', paperWidth: 80 });
+        env.printer = printer;
+        render(<PrinterSettings />);
+
+        const section = screen.getByText('Imprimir sin QZ Tray').closest('section') ?? document.body;
+        fireEvent.click(within(section as HTMLElement).getByRole('button', { name: '58 mm' }));
+
+        expect(printer.setPaperWidth).toHaveBeenCalledWith(58);
+    });
+
+    it('prints a test ticket from the browser with the chosen width', async () => {
+        const { printTicketHtml } = await import('@/lib/browser-print');
+        env.printer = makePrinter({ status: 'unavailable', paperWidth: 58 });
+        render(<PrinterSettings />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir prueba desde el navegador' }));
+
+        await waitFor(() => expect(printTicketHtml).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(printTicketHtml).mock.calls[0][0]).toContain('Ancho: 58 mm');
+        expect(vi.mocked(printTicketHtml).mock.calls[0][1]).toBe(58);
+    });
+
+    it('says what went wrong when the test cannot be printed', async () => {
+        const { printTicketHtml } = await import('@/lib/browser-print');
+        vi.mocked(printTicketHtml).mockRejectedValueOnce(new Error('No se pudo preparar la impresión.'));
+        env.printer = makePrinter({ status: 'unavailable' });
+        render(<PrinterSettings />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir prueba desde el navegador' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Error: No se pudo preparar la impresión.'));
     });
 });

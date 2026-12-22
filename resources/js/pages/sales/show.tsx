@@ -9,12 +9,13 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { usePermissions } from '@/hooks/use-permissions';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
+import { printTicketHtml } from '@/lib/browser-print';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Product as ProductType, type Sale, type SaleProduct, type SaleReturn } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ChevronLeft, Edit, Eye, Printer, RotateCcw } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import QRCode from 'react-qr-code';
 
@@ -148,9 +149,25 @@ export default function Show({
         if (errors?.credit) toast.error(errors.credit);
     }, [errors?.credit]);
 
+    const printableRef = useRef<HTMLDivElement>(null);
+    const returnTicketRef = useRef<HTMLDivElement>(null);
+
+    // Without QZ Tray the ticket goes through the browser's print dialog, with the driver the computer already has.
+    const printInBrowser = async (ticket: HTMLElement | null) => {
+        if (!ticket?.innerHTML) {
+            toast.error('No se pudo preparar el recibo para imprimir.');
+            return;
+        }
+        try {
+            await printTicketHtml(ticket.innerHTML, printer.paperWidth);
+        } catch (err) {
+            toast.error('Error al imprimir: ' + (err as Error).message);
+        }
+    };
+
     const handleThermalPrint = async () => {
         if (printer.status !== 'connected' || !printer.selectedPrinter) {
-            toast.error('QZ Tray no conectado. Haz clic en el ícono de impresora en el POS para configurarla.');
+            await printInBrowser(printableRef.current);
             return;
         }
         try {
@@ -227,7 +244,8 @@ export default function Show({
 
     const handlePrintReturnReceipt = async (saleReturnId: number) => {
         if (printer.status !== 'connected' || !printer.selectedPrinter) {
-            toast.error('QZ Tray no conectado. Configura la impresora en el POS.');
+            // The receipt opens in its preview, which has the button to print it from the browser.
+            setShowReturnReceipt({ open: true, returnId: saleReturnId });
             return;
         }
         try {
@@ -303,7 +321,7 @@ export default function Show({
                 {/* Actions — hidden for deleted sales */}
                 {!deleted && (
                     <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                        <button onClick={handleThermalPrint} disabled={printer.status !== 'connected'} className={ACTION}>
+                        <button onClick={handleThermalPrint} className={ACTION}>
                             <Printer className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                             Imprimir
                         </button>
@@ -376,7 +394,7 @@ export default function Show({
                     </DialogContent>
                 </Dialog>
 
-                <div className="hidden print:block">
+                <div ref={printableRef} className="hidden print:block">
                     <SaleTicket
                         sale={sale}
                         businessName={businessName}
@@ -570,6 +588,7 @@ export default function Show({
                                             <DialogDescription>Visualización del recibo de devolución de productos</DialogDescription>
                                         </DialogHeader>
                                         <div
+                                            ref={returnTicketRef}
                                             className="flex justify-center bg-white p-4 dark:bg-neutral-900"
                                             style={{
                                                 maxWidth: '58mm',
@@ -628,8 +647,12 @@ export default function Show({
                                                     );
                                                 })()}
                                         </div>
+                                        <Button type="button" className="mt-4 w-full gap-2" onClick={() => printInBrowser(returnTicketRef.current)}>
+                                            <Printer className="size-4" aria-hidden="true" />
+                                            Imprimir desde el navegador
+                                        </Button>
                                         <DialogClose asChild>
-                                            <Button variant="outline" className="mt-4 w-full">
+                                            <Button variant="outline" className="mt-2 w-full">
                                                 Cerrar
                                             </Button>
                                         </DialogClose>
