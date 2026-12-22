@@ -166,7 +166,7 @@ class ElectronicInvoiceService
                 $units[$line->product_id] = $left;
             }
         }
-        $refundedCents = (int) round($sale->saleReturns()->with('lines')->get()->sum(fn (SaleReturn $return) => $return->lines->sum(fn ($line) => (float) $line->refund_amount)) * 100);
+        $refundedCents = (int) round(SaleReturn::query()->where('sale_id', $sale->id)->with('lines')->get()->sum(fn (SaleReturn $return) => (float) $return->lines->sum(fn ($line) => (float) $line->refund_amount)) * 100);
         $targetCents = (int) round((float) $sale->total * 100) - $refundedCents;
         if ($units === [] || $targetCents <= 0) {
             return null;

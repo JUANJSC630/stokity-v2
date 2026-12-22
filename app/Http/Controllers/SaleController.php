@@ -12,6 +12,7 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleAuditLog;
+use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Models\User;
 use App\Rules\TenantExists;
@@ -645,7 +646,7 @@ class SaleController extends Controller
     {
         $notes = ElectronicDocument::query()->where('sale_id', $sale->id)->where('kind', ElectronicDocument::KIND_CREDIT_NOTE)->whereNotNull('sale_return_id')->latest('id')->get()->unique('sale_return_id')->keyBy('sale_return_id');
 
-        return $sale->saleReturns()->orderBy('id')->get()->map(fn ($return) => [
+        return SaleReturn::query()->where('sale_id', $sale->id)->orderBy('id')->get()->map(fn (SaleReturn $return) => [
             'sale_return_id' => $return->id,
             'status' => $notes[$return->id]->status ?? null,
             'number' => $notes[$return->id]->number ?? null,
