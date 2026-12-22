@@ -30,6 +30,16 @@ class FactusClient
     }
 
     /**
+     * The packages of documents the NIT has bought: what is left and until when.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function subscriptions(): array
+    {
+        return $this->send('get', '/v2/subscriptions')->json('data') ?? [];
+    }
+
+    /**
      * Active numbering ranges of a DIAN document type: 21 invoices, 22 credit notes.
      *
      * @return list<array<string, mixed>>
