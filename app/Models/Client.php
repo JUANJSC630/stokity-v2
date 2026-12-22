@@ -18,6 +18,10 @@ class Client extends Model
         'address',
         'email',
         'birthdate',
+        'identification_type',
+        'legal_organization',
+        'tribute_code',
+        'municipality_code',
         'is_wholesale',
         'wholesale_discount_pct',
     ];

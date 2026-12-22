@@ -1,3 +1,4 @@
+import { FiscalDataFields, type FiscalData } from '@/components/clients/fiscal-data-fields';
 import { FormPanel, INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
@@ -11,6 +12,11 @@ export interface ClientFormData {
     birthdate: string;
     is_wholesale: boolean;
     wholesale_discount_pct: string;
+    /** Only filled for a business with the "einvoicing" module. */
+    identification_type?: string;
+    legal_organization?: string;
+    tribute_code?: string;
+    municipality_code?: string;
 }
 
 interface ClientFormFieldsProps {
@@ -20,10 +26,12 @@ interface ClientFormFieldsProps {
     /** The wholesale-order dialog asks by city, not by email. */
     simplified?: boolean;
     canManageWholesale?: boolean;
+    /** Ask for what the DIAN needs to invoice this client (optional "einvoicing" module). */
+    fiscal?: boolean;
 }
 
 /** The fields shared by the create page, the edit page and the "new client" dialogs. */
-export function ClientFormFields({ data, errors, setData, simplified = false, canManageWholesale = false }: ClientFormFieldsProps) {
+export function ClientFormFields({ data, errors, setData, simplified = false, canManageWholesale = false, fiscal = false }: ClientFormFieldsProps) {
     return (
         <>
             <FormPanel title="Datos del cliente">
@@ -95,6 +103,19 @@ export function ClientFormFields({ data, errors, setData, simplified = false, ca
                     />
                 </LabeledField>
             </FormPanel>
+
+            {fiscal && !simplified && (
+                <FiscalDataFields
+                    data={{
+                        identification_type: data.identification_type ?? '',
+                        legal_organization: data.legal_organization ?? '',
+                        tribute_code: data.tribute_code ?? '',
+                        municipality_code: data.municipality_code ?? '',
+                    }}
+                    errors={errors as Partial<Record<keyof FiscalData, string>>}
+                    setData={setData as never}
+                />
+            )}
 
             {canManageWholesale && (
                 <section className="rounded-2xl border border-border/60 bg-card">

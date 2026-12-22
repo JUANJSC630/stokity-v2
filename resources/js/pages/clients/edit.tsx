@@ -1,7 +1,9 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
 import { ClientFormFields } from '@/components/clients/client-form-fields';
+import { FISCAL_KEYS } from '@/components/clients/fiscal-data-fields';
 import { HoldToConfirm } from '@/components/ui/arc/hold-to-confirm';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
@@ -21,6 +23,10 @@ interface Client {
     birthdate: string | null;
     is_wholesale: boolean;
     wholesale_discount_pct: string | null;
+    identification_type?: string | null;
+    legal_organization?: string | null;
+    tribute_code?: string | null;
+    municipality_code?: string | null;
 }
 
 interface Props {
@@ -46,6 +52,7 @@ export default function Edit({ client }: Props) {
     const { can } = usePermissions();
     const onBrand = useOnBrandColor();
     const canManageWholesale = can('clients.wholesale.manage');
+    const fiscal = useModules().moduleEnabled('einvoicing');
 
     const form = useForm({
         name: client.name,
@@ -56,6 +63,10 @@ export default function Edit({ client }: Props) {
         birthdate: client.birthdate || '',
         is_wholesale: client.is_wholesale,
         wholesale_discount_pct: client.wholesale_discount_pct || '',
+        identification_type: client.identification_type || '',
+        legal_organization: client.legal_organization || '',
+        tribute_code: client.tribute_code || '',
+        municipality_code: client.municipality_code || '',
     });
 
     useScrollToError(form.errors);
@@ -64,6 +75,9 @@ export default function Edit({ client }: Props) {
 
     function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
+        form.transform((data) =>
+            fiscal ? data : (Object.fromEntries(Object.entries(data).filter(([key]) => !(FISCAL_KEYS as string[]).includes(key))) as typeof data),
+        );
         form.put(route('clients.update', client.id));
     }
 
@@ -90,7 +104,13 @@ export default function Edit({ client }: Props) {
                     </div>
                 </div>
 
-                <ClientFormFields data={form.data} errors={form.errors} setData={form.setData as never} canManageWholesale={canManageWholesale} />
+                <ClientFormFields
+                    data={form.data}
+                    errors={form.errors}
+                    setData={form.setData as never}
+                    canManageWholesale={canManageWholesale}
+                    fiscal={fiscal}
+                />
 
                 <StickyActions>
                     <button

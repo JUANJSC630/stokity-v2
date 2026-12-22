@@ -906,3 +906,37 @@ describe('the ticket', function () {
                 ->where('electronicInvoice.credit_notes.0.qr_url', notesOf($sale)[0]->qr_url));
     });
 });
+
+describe('the customer of the invoice', function () {
+    it('goes to the DIAN with what was kept on the client form', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $this->actingAs($world['admin'])->post(route('clients.store'), [
+            'name' => 'Droguería Aliada SAS', 'document' => '900123456-8', 'email' => 'compras@aliada.test', 'address' => 'Calle 1 # 2-3', 'phone' => '3001234567',
+            'identification_type' => '31', 'legal_organization' => '1', 'tribute_code' => '01', 'municipality_code' => '68679',
+        ])->assertSessionHasNoErrors();
+        $client = app(TenantManager::class)->runAs($world['tenant'], fn () => Client::where('document', '900123456-8')->firstOrFail());
+        $sale = pharmSale($world, [['price' => 25000, 'quantity' => 2, 'rate' => 19]], $client);
+
+        ask($this, $world, $sale);
+
+        expect($simulator->accepted()[0]['customer'])->toMatchArray([
+            'identification_document_code' => '31', 'identification' => '900123456', 'dv' => '8', 'company' => 'Droguería Aliada SAS',
+            'legal_organization_code' => '1', 'tribute_code' => '01', 'municipality_code' => '68679', 'address' => 'Calle 1 # 2-3', 'email' => 'compras@aliada.test',
+        ]);
+    });
+
+    it('takes a document written as a NIT with its check digit for a NIT, even if nobody said so', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $nit = pharmClient($world, ['identification_type' => null, 'legal_organization' => null, 'tribute_code' => null, 'municipality_code' => null]);
+        $cedula = pharmClient($world, ['name' => 'Ana Pérez', 'document' => '1020304050', 'identification_type' => null, 'legal_organization' => null, 'email' => 'ana@cliente.test']);
+
+        ask($this, $world, pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], $nit));
+        ask($this, $world, pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], $cedula));
+
+        [$first, $second] = $simulator->accepted();
+        expect($first['customer'])->toMatchArray(['identification_document_code' => '31', 'identification' => '900123456', 'legal_organization_code' => '1', 'company' => 'Droguería Aliada SAS'])
+            ->and($second['customer'])->toMatchArray(['identification_document_code' => '13', 'identification' => '1020304050', 'legal_organization_code' => '2', 'names' => 'Ana Pérez']);
+    });
+});

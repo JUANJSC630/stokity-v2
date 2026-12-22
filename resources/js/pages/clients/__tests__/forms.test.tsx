@@ -10,17 +10,19 @@ const form = vi.hoisted(() => ({
     errors: {} as Record<string, string>,
     post: vi.fn(),
     put: vi.fn(),
+    transform: vi.fn(),
     setData: vi.fn(),
     processing: false,
 }));
 const permissions = vi.hoisted(() => ({ granted: [] as string[] }));
+const env = vi.hoisted(() => ({ features: [] as string[] }));
 
 vi.mock('@inertiajs/react', () => ({
     router: { visit: vi.fn(), delete: vi.fn() },
     Head: () => null,
     Link: 'a',
     useForm: () => form,
-    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' } } })),
+    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' }, features: env.features } })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/use-permissions', () => ({ usePermissions: () => ({ can: (permission: string) => permissions.granted.includes(permission) }) }));
@@ -62,9 +64,30 @@ beforeAll(() => {
 beforeEach(() => {
     vi.clearAllMocks();
     permissions.granted = [];
+    env.features = [];
     form.errors = {};
     form.processing = false;
     form.data = { name: '', document: '', phone: '', address: '', email: '', birthdate: '', is_wholesale: false, wholesale_discount_pct: '' };
+});
+
+describe('Client forms without the einvoicing module', () => {
+    const everything = {
+        name: 'A',
+        document: '1',
+        identification_type: '31',
+        legal_organization: '1',
+        tribute_code: '01',
+        municipality_code: '68679',
+    };
+
+    it('do not show the fiscal panel and send exactly what they always sent', () => {
+        const { container } = render(<CardCreateClient />);
+        fireEvent.submit(container.querySelector('form')!);
+
+        expect(screen.queryByText(/Datos para la factura electrónica/)).toBeNull();
+        const transform = form.transform.mock.calls[0][0] as (data: typeof everything) => Record<string, unknown>;
+        expect(Object.keys(transform(everything))).toEqual(['name', 'document']);
+    });
 });
 
 describe('Client create', () => {
