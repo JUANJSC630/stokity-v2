@@ -286,6 +286,12 @@ describe('POS: cart and totals', () => {
         renderPos();
         await search('a');
         await screen.findByRole('button', { name: /Agregar Aretes dorados/ }, { timeout: 2000 });
+        // The list starts on its first product from an effect that runs just after the results are drawn: let it run
+        // before moving, or on a busy machine it can overwrite the first arrow.
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(screen.getAllByRole('button', { name: /^Agregar .* al carrito/ })[0]).toHaveAttribute('aria-current', 'true');
 
         fireEvent.keyDown(window, { key: 'ArrowDown' });
         fireEvent.keyDown(window, { key: 'ArrowDown' });
