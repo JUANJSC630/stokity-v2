@@ -5,6 +5,7 @@ import { StatusPill, TypePill, isLowStock } from '@/components/products/product-
 import { Section } from '@/components/sales/form-fields';
 import { GrowBar } from '@/components/ui/bencho/grow-bar';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
+import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
@@ -42,6 +43,8 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export default function ProductShow({ product, sameIngredientProducts, lots }: ProductShowProps) {
     const isService = product.type === 'servicio';
     const onBrand = useOnBrandColor();
+    // Only a business that tracks expiry (lots) talks about expired stock.
+    const tracksExpiry = useModules().moduleEnabled('batches');
     const printer = usePrinter();
     const [printingLabel, setPrintingLabel] = useState(false);
     const [imageFailed, setImageFailed] = useState(false);
@@ -194,10 +197,10 @@ export default function ProductShow({ product, sameIngredientProducts, lots }: P
                                     <Link
                                         href={`/stock-movements/create?product_id=${product.id}&type=write_off`}
                                         className={cn(ACTION, 'text-orange-600 dark:text-orange-400')}
-                                        title="Saca unidades del inventario porque se vencieron, se dañaron o se perdieron. El producto sigue activo."
+                                        title={`Saca unidades del inventario porque ${tracksExpiry ? 'se vencieron, ' : ''}se dañaron o se perdieron. El producto sigue activo.`}
                                     >
                                         <MinusCircle className="size-4" aria-hidden="true" />
-                                        Retirar vencidos o dañados
+                                        {tracksExpiry ? 'Retirar vencidos o dañados' : 'Retirar dañados o perdidos'}
                                     </Link>
                                 </>
                             )}

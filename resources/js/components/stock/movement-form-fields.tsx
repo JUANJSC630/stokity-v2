@@ -7,10 +7,18 @@ import { type Product } from '@/types';
 import axios from 'axios';
 import { Loader2, Minus, MoveRight, Package, Plus, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { MOVEMENT_TYPES, stockAfter, typeStyle, type MovementType } from './stock-meta';
+import { MOVEMENT_TYPES, stockAfter, typeHint, typeStyle, type MovementType } from './stock-meta';
 
 /** Five ways to move stock, as big buttons instead of a list, so the choice is one tap with the effect visible. */
-export function MovementTypePicker({ value, onChange }: { value: MovementType; onChange: (type: MovementType) => void }) {
+export function MovementTypePicker({
+    value,
+    onChange,
+    tracksExpiry = false,
+}: {
+    value: MovementType;
+    onChange: (type: MovementType) => void;
+    tracksExpiry?: boolean;
+}) {
     return (
         <div role="group" aria-label="Tipo de movimiento" className="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-3">
             {MOVEMENT_TYPES.map((type) => {
@@ -37,7 +45,7 @@ export function MovementTypePicker({ value, onChange }: { value: MovementType; o
                         <span className="flex min-w-0 flex-col">
                             {style.longLabel}
                             <span id={`movement-type-${type}-hint`} className="text-xs font-normal opacity-80">
-                                {style.hint}
+                                {typeHint(type, tracksExpiry)}
                             </span>
                         </span>
                     </button>

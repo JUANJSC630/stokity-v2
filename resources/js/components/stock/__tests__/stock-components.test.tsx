@@ -69,10 +69,21 @@ describe('type picker hints', () => {
 
         const writeOff = screen.getByRole('button', { name: 'Baja de Inventario' });
 
-        expect(screen.getByText('Vencido, dañado o perdido')).toBeInTheDocument();
-        expect(writeOff).toHaveAccessibleDescription('Vencido, dañado o perdido');
+        expect(screen.getByText('Dañado o perdido')).toBeInTheDocument();
+        expect(writeOff).toHaveAccessibleDescription('Dañado o perdido');
         expect(screen.getByRole('button', { name: 'Ajuste de Stock' })).toHaveAccessibleDescription('Corrige el stock que contaste');
         expect(screen.getByRole('button', { name: 'Salida' })).toHaveAccessibleDescription('Sale stock sin ser una venta');
+    });
+});
+
+describe('type picker hints with expiry', () => {
+    it('mentions expired stock only when the business tracks expiry', () => {
+        const { rerender } = render(<MovementTypePicker value="ingreso" onChange={vi.fn()} />);
+        expect(screen.queryByText(/Vencido/)).toBeNull();
+
+        rerender(<MovementTypePicker value="ingreso" onChange={vi.fn()} tracksExpiry />);
+
+        expect(screen.getByRole('button', { name: 'Baja de Inventario' })).toHaveAccessibleDescription('Vencido, dañado o perdido');
     });
 });
 

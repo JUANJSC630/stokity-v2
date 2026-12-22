@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProductShow from '../show';
 
 const env = vi.hoisted(() => ({
+    features: [] as string[],
     printer: { status: 'idle', selectedPrinter: '', printLabels: vi.fn() } as {
         status: string;
         selectedPrinter: string;
@@ -17,7 +18,7 @@ vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     Link: 'a',
     router: { visit: vi.fn() },
-    usePage: () => ({ props: { business: { brand_color: '#C4686F' } } }),
+    usePage: () => ({ props: { business: { brand_color: '#C4686F' }, features: env.features } }),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/use-printer', () => ({ usePrinter: () => env.printer }));
@@ -112,11 +113,26 @@ describe('Product detail', () => {
     it('says what the write-off button does, in words that cannot be read as deactivating the product', () => {
         renderShow();
 
-        const link = screen.getByRole('link', { name: 'Retirar vencidos o dañados' });
+        const link = screen.getByRole('link', { name: 'Retirar dañados o perdidos' });
 
         expect(link).toHaveAttribute('href', '/stock-movements/create?product_id=7&type=write_off');
-        expect(link).toHaveAttribute('title', expect.stringContaining('El producto sigue activo'));
+        expect(link).toHaveAttribute('title', 'Saca unidades del inventario porque se dañaron o se perdieron. El producto sigue activo.');
         expect(screen.queryByText('Registrar baja')).toBeNull();
+        expect(screen.queryByText(/vencidos/)).toBeNull();
+    });
+
+    it('talks about expired stock only for a business that tracks expiry', () => {
+        env.features = ['batches'];
+        try {
+            renderShow();
+
+            expect(screen.getByRole('link', { name: 'Retirar vencidos o dañados' })).toHaveAttribute(
+                'title',
+                expect.stringContaining('se vencieron, se dañaron o se perdieron'),
+            );
+        } finally {
+            env.features = [];
+        }
     });
 
     it('presents a service without stock or movements, with its own wording', () => {

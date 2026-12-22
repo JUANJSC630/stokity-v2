@@ -41,7 +41,7 @@ const TYPES: Record<MovementType, TypeStyle> = {
     write_off: {
         label: 'Baja',
         longLabel: 'Baja de Inventario',
-        hint: 'Vencido, dañado o perdido',
+        hint: 'Dañado o perdido',
         icon: Trash2,
         sign: -1,
         pill: 'bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300',
@@ -68,6 +68,16 @@ const TYPES: Record<MovementType, TypeStyle> = {
 };
 
 const FALLBACK: TypeStyle = { ...TYPES.adjustment, label: 'Desconocido', longLabel: 'Desconocido', hint: '' };
+
+/**
+ * What the type is for, in one line. Only a business that tracks expiry (the "batches" module) talks about
+ * expired stock: for any other business "vencido" would be noise.
+ */
+export const typeHint = (type: string, tracksExpiry = false): string => {
+    const style = typeStyle(type);
+
+    return type === 'write_off' && tracksExpiry ? 'Vencido, dañado o perdido' : style.hint;
+};
 
 export const typeStyle = (type: string): TypeStyle => TYPES[type as MovementType] ?? FALLBACK;
 
