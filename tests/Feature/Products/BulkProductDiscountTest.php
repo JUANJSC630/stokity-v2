@@ -213,3 +213,97 @@ describe('who may do it and where', function () {
         expect(promoOf($this->remote)[0])->toBe(10.0)->and(promoOf($this->aspirin)[0])->toBeNull();
     });
 });
+
+describe('the list to pick products from', function () {
+    function pickerList(array $query = [], ?User $as = null)
+    {
+        return test()->actingAs($as ?? test()->admin)->getJson(route('products.picker', $query));
+    }
+
+    it('lists the products by name, with what each one has now', function () {
+        Product::withoutGlobalScopes()->whereKey($this->aspirin->id)->update(['discount_percent' => 10, 'discount_ends_on' => '2027-02-01', 'commission_percent' => 5]);
+
+        $response = pickerList()->assertOk();
+
+        expect($response->json('truncated'))->toBeFalse()
+            ->and(collect($response->json('products'))->pluck('name')->all())->toBe(['Aspirina 100 mg', 'Champú', 'Ibuprofeno 400 mg', 'Producto de otra sede', 'Producto inactivo', 'Trabajo a cotizar']);
+        $aspirin = collect($response->json('products'))->firstWhere('id', $this->aspirin->id);
+        expect($aspirin)->toMatchArray(['code' => 'ASP', 'type' => 'producto', 'variable_price' => false, 'status' => true, 'discount_ends_on' => '2027-02-01'])
+            ->and((float) $aspirin['discount_percent'])->toBe(10.0)
+            ->and((float) $aspirin['commission_percent'])->toBe(5.0)
+            ->and($aspirin['category']['name'])->toBe($this->meds->name);
+    });
+
+    it('includes the inactive products and the services priced at each sale, marked as such', function () {
+        $products = collect(pickerList()->json('products'));
+
+        expect($products->firstWhere('id', $this->inactive->id)['status'])->toBeFalse()
+            ->and($products->firstWhere('id', $this->quoted->id))->toMatchArray(['type' => 'servicio', 'variable_price' => true]);
+    });
+
+    it('searches by name or by code', function (string $search, string $expected) {
+        expect(collect(pickerList(['search' => $search])->json('products'))->pluck('name')->all())->toContain($expected);
+    })->with([['ibupro', 'Ibuprofeno 400 mg'], ['ASP', 'Aspirina 100 mg'], ['champ', 'Champú']]);
+
+    it('narrows to a category', function () {
+        $names = collect(pickerList(['category' => $this->care->id])->json('products'))->pluck('name')->all();
+
+        expect($names)->toBe(['Champú']);
+    });
+
+    it('returns nothing, not an error, when nothing matches', function () {
+        pickerList(['search' => 'zzzz'])->assertOk()->assertJson(['products' => [], 'truncated' => false]);
+    });
+
+    it('ignores empty filters like the catalog does', function () {
+        expect(pickerList(['search' => '', 'category' => ''])->json('products'))->toHaveCount(6);
+    });
+
+    it('rejects a search that is not valid', function () {
+        pickerList(['search' => str_repeat('a', 101)])->assertUnprocessable();
+        pickerList(['category' => 'abc'])->assertUnprocessable();
+    });
+
+    it('shows a branch manager only the products of their own branch', function () {
+        $names = collect(pickerList([], $this->manager)->json('products'))->pluck('name');
+
+        expect($names)->toContain('Aspirina 100 mg')->not->toContain('Producto de otra sede');
+    });
+
+    it('is not for a seller, nor for a guest', function () {
+        pickerList([], $this->seller)->assertForbidden();
+        test()->getJson(route('products.picker'))->assertForbidden();
+    });
+
+    it('never lists the products of another business', function () {
+        $foreign = app(TenantManager::class)->runAs(
+            Tenant::create(['name' => 'Otro', 'slug' => 'otro', 'status' => 'active']),
+            function () {
+                $branch = Branch::factory()->create();
+
+                return Product::factory()->create(['branch_id' => $branch->id, 'category_id' => Category::factory()->create()->id, 'name' => 'Producto ajeno', 'code' => 'AJENO']);
+            },
+        );
+
+        expect(collect(pickerList()->json('products'))->pluck('id'))->not->toContain($foreign->id);
+        expect(collect(pickerList(['search' => 'ajeno'])->json('products')))->toBeEmpty();
+    });
+
+    it('says when there are more products than it shows, and lets many be chosen at once', function () {
+        app(TenantManager::class)->runAs($this->tenant, fn () => Product::factory()->count(1000)->create([
+            'branch_id' => $this->branch->id, 'category_id' => $this->meds->id, 'type' => 'producto', 'variable_price' => false, 'tax' => 0, 'status' => true,
+        ]));
+
+        $response = pickerList()->assertOk();
+        expect($response->json('products'))->toHaveCount(1000)->and($response->json('truncated'))->toBeTrue();
+
+        $ids = Product::withoutGlobalScopes()->where('tenant_id', $this->tenant->id)->where('id', '!=', $this->quoted->id)->limit(600)->pluck('id')->all();
+        bulkDiscount(['scope' => 'selected', 'product_ids' => $ids, 'discount_percent' => 10])->assertSessionHasNoErrors();
+
+        expect(Product::withoutGlobalScopes()->where('tenant_id', $this->tenant->id)->whereNotNull('discount_percent')->count())->toBe(600);
+    });
+
+    it('still refuses a selection of more than 2000 products', function () {
+        bulkDiscount(['scope' => 'selected', 'product_ids' => range(1, 2001), 'discount_percent' => 10])->assertSessionHasErrors('product_ids');
+    });
+});

@@ -19,7 +19,7 @@ class BulkProductDiscountRequest extends FormRequest
     {
         return [
             'scope' => ['required', 'in:selected,filtered'],
-            'product_ids' => ['required_if:scope,selected', 'array', 'min:1', 'max:500'],
+            'product_ids' => ['required_if:scope,selected', 'array', 'min:1', 'max:2000'],
             'product_ids.*' => ['integer', 'distinct', TenantExists::in('products')],
             'filters' => ['nullable', 'array'],
             'filters.search' => ['nullable', 'string', 'max:255'],
@@ -42,7 +42,7 @@ class BulkProductDiscountRequest extends FormRequest
     {
         return [
             'product_ids.required_if' => 'Selecciona al menos un producto.',
-            'product_ids.max' => 'Puedes cambiar hasta 500 productos marcados a la vez; usa el filtro para cambiar más.',
+            'product_ids.max' => 'Puedes elegir hasta 2.000 productos a la vez; usa el filtro para cambiar más.',
             'discount_percent.max' => 'El descuento no puede ser mayor que 99,99 %.',
         ];
     }

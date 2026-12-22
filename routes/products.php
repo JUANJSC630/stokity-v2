@@ -22,6 +22,7 @@ Route::middleware(['auth', BranchFilterMiddleware::class])->group(function () {
         Route::put('/product-tags/{product_tag}', [ProductTagController::class, 'update'])->name('product-tags.update');
         Route::delete('/product-tags/{product_tag}', [ProductTagController::class, 'destroy'])->name('product-tags.destroy');
 
+        Route::get('/products/picker', [ProductController::class, 'picker'])->name('products.picker');
         Route::post('/products/bulk-discount', [ProductController::class, 'bulkDiscount'])->name('products.bulk-discount');
         Route::post('/products/bulk-commission', [ProductController::class, 'bulkCommission'])->middleware('module:commissions')->name('products.bulk-commission');
     });

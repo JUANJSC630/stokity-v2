@@ -698,6 +698,39 @@ class ProductController extends Controller
         return back()->with('success', $message);
     }
 
+    /** Most products the bulk picker lists at once; a business with more refines the search or picks a category. */
+    private const PICKER_LIMIT = 1000;
+
+    /**
+     * The products the bulk discount and commission dialogs let a person pick from: searched by name or code and
+     * narrowed to a category, with what each one has now. It follows the same catalog rules as the list (a
+     * branch-restricted user sees only their branch) and says when there were more than it shows.
+     */
+    public function picker(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'category' => ['nullable', 'integer'],
+        ]);
+
+        $query = Product::query();
+        $this->applyCatalogFilters($query, new Request(array_filter($validated, fn ($value) => $value !== null && $value !== '')), $request->user());
+
+        $products = $query
+            ->with('category:id,name')
+            ->orderBy('products.name')
+            ->limit(self::PICKER_LIMIT + 1)
+            ->get([
+                'products.id', 'products.name', 'products.code', 'products.category_id', 'products.type', 'products.variable_price',
+                'products.tax', 'products.status', 'products.discount_percent', 'products.discount_ends_on', 'products.commission_percent',
+            ]);
+
+        return response()->json([
+            'products' => $products->take(self::PICKER_LIMIT)->values(),
+            'truncated' => $products->count() > self::PICKER_LIMIT,
+        ]);
+    }
+
     /**
      * The ids a bulk action reaches: the ticked ones (a branch-restricted user may only tick their own) or
      * everything the catalog filter shows.
