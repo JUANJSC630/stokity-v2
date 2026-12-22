@@ -27,6 +27,9 @@ class BillPayloadBuilder
 
     private const MAX_CASH_ROUNDING_CENTS = 50000;
 
+    /** What the total of a credit may differ from its products with IVA: the cents the taxes of each line round by, not a discount. */
+    private const CREDIT_TOTAL_TOLERANCE_CENTS = 100;
+
     /**
      * @return array{payload: array<string, mixed>, total: string}
      *
@@ -58,7 +61,7 @@ class BillPayloadBuilder
         }
         // A credit sale has no discount: if its total is not what its products add up to, with their IVA, the
         // difference would go out as a discount nobody gave.
-        if ($credit !== null && abs($totalCents - array_sum(array_column($lines, 'gross_cents'))) > self::MAX_CASH_ROUNDING_CENTS) {
+        if ($credit !== null && abs($totalCents - array_sum(array_column($lines, 'gross_cents'))) > self::CREDIT_TOTAL_TOLERANCE_CENTS) {
             throw new EinvoicingException('El total de este crédito no es el de sus productos con IVA: no se puede facturar sin inventar un descuento. Revisa el crédito.');
         }
 

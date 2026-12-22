@@ -1446,6 +1446,53 @@ describe('credit sales', function () {
         expect(CreditSale::find($credit->id)->status)->toBe('active');
     });
 
+    it('does not let a gap of a hundred pesos go out as a discount', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = creditSaleOf($this, $world);
+        Sale::allTenants()->where('id', $sale->id)->update(['total' => 23700]);
+
+        ask($this, $world, $sale);
+
+        expect(billOf($world, $sale)->last_error['message'])->toContain('sin inventar un descuento')->and($simulator->requests)->toBeEmpty();
+    });
+
+    it('does not let the due date change once the invoice says it, and lets it before', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $before = creditSaleOf($this, $world);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+        $newDate = now()->addMonths(5)->format('Y-m-d');
+
+        $this->actingAs($world['admin'])->patch(route('credits.installments.update', $credit), ['installments_count' => 3, 'due_date' => $newDate])->assertSessionHasNoErrors();
+        expect(CreditSale::find($credit->id)->due_date->format('Y-m-d'))->toBe($newDate);
+
+        pharmInvoiced($this, $world, $before);
+        $this->actingAs($world['admin'])->patch(route('credits.installments.update', $credit), ['installments_count' => 4, 'due_date' => now()->addMonths(7)->format('Y-m-d')])->assertSessionHasErrors();
+
+        expect(CreditSale::find($credit->id)->due_date->format('Y-m-d'))->toBe($newDate);
+    });
+
+    it('does not cancel a credit, or delete a sale, while another document holds the NIT', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $creditSale = creditSaleOf($this, $world);
+        $plain = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $plain);
+        $credit = app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::firstOrFail());
+        $lock = Cache::lock('einvoicing:'.$world['tenant']->id, 60);
+        $lock->get();
+
+        $this->actingAs($world['admin'])->post(route('credits.cancel', $credit))->assertSessionHasErrors('cancel');
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $plain))->assertSessionHas('error');
+        $lock->release();
+
+        expect(CreditSale::find($credit->id)->status)->toBe('active')->and(Sale::find($plain->id))->not->toBeNull()->and($simulator->notes)->toBeEmpty();
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $plain))->assertRedirect(route('sales.index'));
+        expect(Sale::onlyTrashed()->find($plain->id))->not->toBeNull();
+    });
+
     it('cancels a credit that was never invoiced as always, without calling Factus', function () {
         $simulator = (new FactusSimulator)->install();
         $world = pharmWorld();

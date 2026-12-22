@@ -32,6 +32,9 @@ class ElectronicInvoiceService
 
     public const CONCEPT_ANNULMENT = 2;
 
+    /** Whether this instance holds the NIT already (see exclusively()). */
+    private bool $holding = false;
+
     public function __construct(private BillPayloadBuilder $builder, private SaleRefunds $refunds) {}
 
     /** Whether the current business has the optional "einvoicing" module on (it fails closed). */
@@ -232,6 +235,10 @@ class ElectronicInvoiceService
      */
     private function withLock(EinvoicingAccount $account, Closure $send): ElectronicDocument
     {
+        if ($this->holding) {
+            return $send();
+        }
+
         $lock = Cache::lock('einvoicing:'.$account->tenant_id, self::LOCK_SECONDS);
         if (! $lock->get()) {
             throw new EinvoicingException('Hay otro documento en proceso. Inténtalo de nuevo en unos segundos.');
@@ -242,6 +249,51 @@ class ElectronicInvoiceService
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Runs something while holding the NIT, so that no invoice of this business starts in the middle of it. A sale or a
+     * credit is cancelled this way: the invoice check, the credit note and the cancellation itself happen with no
+     * invoice able to slip in between, and the credit note taken inside does not ask for the NIT again.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $then
+     * @return T
+     *
+     * @throws EinvoicingException when another document of the business is in process
+     */
+    public function exclusively(Closure $then): mixed
+    {
+        $account = $this->enabled() ? EinvoicingAccount::query()->first() : null;
+        if ($account === null || $this->holding) {
+            return $then();
+        }
+
+        $lock = Cache::lock('einvoicing:'.$account->tenant_id, self::LOCK_SECONDS);
+        if (! $lock->get()) {
+            throw new EinvoicingException('Hay otro documento en proceso. Inténtalo de nuevo en unos segundos.');
+        }
+
+        $this->holding = true;
+        try {
+            return $then();
+        } finally {
+            $this->holding = false;
+            $lock->release();
+        }
+    }
+
+    /**
+     * The reason the due date of the credit cannot change: its invoice already says it.
+     */
+    public function blocksDueDateChange(Sale $sale): ?string
+    {
+        $bill = $this->billOf($sale);
+
+        return $bill !== null && $bill->status !== ElectronicDocument::STATUS_REJECTED
+            ? 'Este crédito ya tiene factura electrónica: la fecha de vencimiento está en la factura y no se puede cambiar.'
+            : null;
     }
 
     private function refuseIfSending(?ElectronicDocument $existing): void

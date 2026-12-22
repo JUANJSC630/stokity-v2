@@ -1004,9 +1004,28 @@ class SaleController extends Controller
             abort(422, 'Esta venta está vinculada a un crédito. Cancélala desde el módulo de créditos.');
         }
 
+        try {
+            $invoices = app(ElectronicInvoiceService::class);
+            $result = $invoices->exclusively(fn () => $this->removeSale($request, $sale, $user, $invoices));
+        } catch (EinvoicingException $e) {
+            return back()->with('error', 'No se eliminó la venta: '.$e->getMessage());
+        }
+
+        if ($result !== null) {
+            return $result;
+        }
+
+        return redirect()->route('sales.index')->with('success', 'Venta eliminada exitosamente.');
+    }
+
+    /**
+     * The checks and the deletion of a sale, run holding the NIT (see ElectronicInvoiceService::exclusively()).
+     * Null when the sale was deleted; otherwise the redirect that says why not.
+     */
+    private function removeSale(Request $request, Sale $sale, User $user, ElectronicInvoiceService $invoices): ?\Illuminate\Http\RedirectResponse
+    {
         // A sale with a validated electronic invoice is annulled with its credit note first: deleting it without one
         // would leave the invoice standing at the DIAN.
-        $invoices = app(ElectronicInvoiceService::class);
         if ($invoices->enabled()) {
             if ($reason = $invoices->blocksDeletion($sale)) {
                 return back()->with('error', $reason);
@@ -1070,7 +1089,7 @@ class SaleController extends Controller
             $sale->delete();
         });
 
-        return redirect()->route('sales.index')->with('success', 'Venta eliminada exitosamente.');
+        return null;
     }
 
     /**

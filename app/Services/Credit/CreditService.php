@@ -112,18 +112,30 @@ class CreditService
      */
     public function cancel(CreditSale $credit, User $user): void
     {
-        if (! in_array($credit->status, [CreditSale::STATUS_ACTIVE, CreditSale::STATUS_OVERDUE])) {
-            throw new \RuntimeException('Solo se pueden cancelar créditos activos.');
+        $invoices = app(ElectronicInvoiceService::class);
+
+        // With the electronic invoice the NIT is held from the check of the invoice to the end of the cancellation, so an
+        // invoice cannot start for a credit that is being cancelled.
+        try {
+            $invoices->exclusively(function () use ($credit, $user, $invoices) {
+                $credit->refresh();
+
+                if (! in_array($credit->status, [CreditSale::STATUS_ACTIVE, CreditSale::STATUS_OVERDUE])) {
+                    throw new \RuntimeException('Solo se pueden cancelar créditos activos.');
+                }
+
+                $this->annulElectronicInvoice($credit, $invoices);
+
+                $strategy = $this->resolveStrategy($credit->type);
+
+                DB::transaction(function () use ($credit, $user, $strategy) {
+                    $credit->load('items');
+                    $strategy->handleCancellation($credit, $user);
+                });
+            });
+        } catch (EinvoicingException $e) {
+            throw new \RuntimeException($e->getMessage());
         }
-
-        $strategy = $this->resolveStrategy($credit->type);
-
-        $this->annulElectronicInvoice($credit);
-
-        DB::transaction(function () use ($credit, $user, $strategy) {
-            $credit->load('items');
-            $strategy->handleCancellation($credit, $user);
-        });
     }
 
     /**
@@ -156,6 +168,11 @@ class CreditService
 
         if (bccomp((string) $credit->amount_paid, '0', 2) !== 0) {
             throw new \RuntimeException('No se puede editar el plan de cuotas de un crédito que ya tiene abonos registrados.');
+        }
+
+        $invoices = app(ElectronicInvoiceService::class);
+        if ($invoices->enabled() && $credit->sale !== null && ($reason = $invoices->blocksDueDateChange($credit->sale))) {
+            throw new \RuntimeException($reason);
         }
 
         $credit->update([
@@ -207,9 +224,8 @@ class CreditService
      *
      * @throws \RuntimeException when the credit cannot be cancelled yet
      */
-    private function annulElectronicInvoice(CreditSale $credit): void
+    private function annulElectronicInvoice(CreditSale $credit, ElectronicInvoiceService $invoices): void
     {
-        $invoices = app(ElectronicInvoiceService::class);
         if (! $invoices->enabled() || $credit->sale === null) {
             return;
         }
