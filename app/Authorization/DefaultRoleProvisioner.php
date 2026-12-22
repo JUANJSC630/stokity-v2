@@ -242,6 +242,7 @@ class DefaultRoleProvisioner
             // Optional modules — hidden and denied while the tenant has them off.
             'batches.view',
             'commissions.view_own',
+            'einvoicing.issue',
         ];
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\BusinessSetting;
 use App\Models\CashSession;
 use App\Models\Client;
+use App\Models\ElectronicDocument;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
+use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
@@ -603,7 +605,33 @@ class SaleController extends Controller
             'ticketConfig' => $business->getTicketConfig(),
             'auditLogs' => $this->auditLogsFor($sale, $user),
             ...$this->lotsSoldIn($sale, $user),
+            ...$this->electronicInvoiceOf($sale, $user),
         ]);
+    }
+
+    /**
+     * The electronic invoice of the sale and whether this user can ask for it (optional "einvoicing" module).
+     * Nothing at all, not even the key, for a business without the module.
+     *
+     * @return array{electronicInvoice?: array<string, mixed>}
+     */
+    private function electronicInvoiceOf(Sale $sale, User $user): array
+    {
+        if (! app(ElectronicInvoiceService::class)->enabled()) {
+            return [];
+        }
+
+        $document = ElectronicDocument::query()->where('sale_id', $sale->id)->where('kind', ElectronicDocument::KIND_BILL)->latest('id')->first();
+
+        return ['electronicInvoice' => [
+            'can_issue' => $user->can('einvoicing.issue') && $sale->status === 'completed' && $sale->credit_sale_id === null,
+            'status' => $document?->status,
+            'number' => $document?->number,
+            'document_key' => $document?->document_key,
+            'qr_url' => $document?->qr_url,
+            'validated_at' => $document?->validated_at?->toIso8601String(),
+            'error' => $document?->last_error['message'] ?? null,
+        ]];
     }
 
     /**

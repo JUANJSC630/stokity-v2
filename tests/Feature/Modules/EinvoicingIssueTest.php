@@ -1,0 +1,408 @@
+<?php
+
+use App\Models\Branch;
+use App\Models\BusinessSetting;
+use App\Models\Category;
+use App\Models\Client;
+use App\Models\EinvoicingAccount;
+use App\Models\ElectronicDocument;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\SaleProduct;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Einvoicing\ElectronicInvoiceService;
+use App\Tenancy\TenantManager;
+use App\Tenancy\TenantProvisioner;
+use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\Cache;
+use Inertia\Testing\AssertableInertia;
+use Spatie\Permission\Models\Role;
+use Tests\Support\FactusSimulator;
+
+/**
+ * M6 part 2: asking for the electronic invoice of a sale, against a simulated Factus that behaves like the real
+ * sandbox (see FactusSimulator). The business is a pharmacy with the NIT 1113656855-7, a branch with its numbering
+ * range and the "einvoicing" module on. Nothing here reaches the internet.
+ */
+beforeEach(function () {
+    $this->seed(PermissionSeeder::class);
+    config(['feature_modules.released' => [...config('feature_modules.released'), 'einvoicing']]);
+    Cache::flush();
+});
+
+afterEach(fn () => app(TenantManager::class)->forget());
+
+/**
+ * @return array{tenant: Tenant, admin: User, branch: Branch, category: Category, account: EinvoicingAccount}
+ */
+function pharmWorld(string $name = 'Farmacia Piloto', bool $moduleOn = true, int $range = 389): array
+{
+    $tenant = app(TenantProvisioner::class)->create([
+        'business_name' => $name,
+        'admin_name' => "{$name} Admin",
+        'admin_email' => str($name)->slug().'@pharm.test',
+        'admin_password' => 'password123',
+    ]);
+    $tenant->forceFill(['features' => $moduleOn ? ['einvoicing' => true] : null])->save();
+
+    $admin = User::allTenants()->where('tenant_id', $tenant->id)->where('role', 'administrador')->firstOrFail();
+    $branch = Branch::allTenants()->findOrFail($admin->branch_id);
+    $branch->forceFill(['einvoice_numbering_range_id' => $range])->save();
+
+    return app(TenantManager::class)->runAs($tenant->fresh(), function () use ($tenant, $admin, $branch, $name) {
+        BusinessSetting::getSettings()->forceFill(['name' => $name, 'nit' => '1113656855-7'])->save();
+
+        return [
+            'tenant' => $tenant->fresh(),
+            'admin' => $admin,
+            'branch' => $branch->fresh(),
+            'category' => Category::factory()->create(),
+            'account' => EinvoicingAccount::factory()->connected()->create(),
+        ];
+    });
+}
+
+/**
+ * A completed sale whose lines are stamped with their IVA by the sale itself, as the POS does.
+ *
+ * @param  list<array{price: float|int, quantity: int, rate: int}>  $lines
+ */
+function pharmSale(array $world, array $lines, ?Client $client = null, array $attributes = []): Sale
+{
+    return app(TenantManager::class)->runAs($world['tenant'], function () use ($world, $lines, $client, $attributes) {
+        $total = array_sum(array_map(fn (array $line) => round($line['price'] * $line['quantity'] * (100 + $line['rate']) / 100, 2), $lines));
+
+        $sale = Sale::factory()->create(array_merge([
+            'branch_id' => $world['branch']->id,
+            'client_id' => ($client ?? Client::where('document', '0000000000')->firstOrFail())->id,
+            'seller_id' => $world['admin']->id,
+            'code' => 'V-'.fake()->unique()->numerify('######'),
+            'tax' => 0, 'net' => $total, 'total' => $total, 'payment_method' => 'cash', 'status' => 'completed',
+        ], $attributes));
+
+        foreach ($lines as $index => $line) {
+            $product = Product::factory()->create([
+                'name' => "Medicamento {$index}", 'code' => "MED-{$index}", 'sale_price' => $line['price'], 'tax' => $line['rate'],
+                'category_id' => $world['category']->id, 'branch_id' => $world['branch']->id,
+            ]);
+            SaleProduct::create([
+                'sale_id' => $sale->id, 'product_id' => $product->id, 'quantity' => $line['quantity'],
+                'price' => $line['price'], 'subtotal' => $line['price'] * $line['quantity'],
+            ]);
+        }
+
+        return $sale->fresh();
+    });
+}
+
+function pharmClient(array $world, array $attributes = []): Client
+{
+    return app(TenantManager::class)->runAs($world['tenant'], fn () => Client::factory()->create(array_merge([
+        'name' => 'Droguería Aliada SAS', 'document' => '900123456-8', 'identification_type' => '31', 'legal_organization' => '1',
+        'tribute_code' => 'ZZ', 'email' => 'compras@aliada.test', 'address' => 'Calle 1 # 2-3', 'municipality_code' => '68679',
+    ], $attributes)));
+}
+
+function ask(object $test, array $world, Sale $sale, ?User $as = null)
+{
+    return $test->actingAs($as ?? $world['admin'])->post(route('einvoicing.sales.store', $sale));
+}
+
+function billOf(array $world, Sale $sale): ?ElectronicDocument
+{
+    return app(TenantManager::class)->runAs($world['tenant'], fn () => ElectronicDocument::where('sale_id', $sale->id)->latest('id')->first());
+}
+
+describe('a sale with the module on', function () {
+    it('keeps the IVA of each line at the moment of the sale, and only with the module on', function () {
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0], ['price' => 12000, 'quantity' => 1, 'rate' => 19]]);
+        Product::allTenants()->where('tax', 19)->update(['tax' => 5]);
+
+        $off = pharmWorld('Sin Modulo', moduleOn: false);
+        $offSale = pharmSale($off, [['price' => 100, 'quantity' => 1, 'rate' => 19]]);
+
+        expect($sale->saleProducts->map(fn ($line) => (float) $line->tax_rate)->all())->toBe([0.0, 19.0])
+            ->and($offSale->saleProducts->first()->tax_rate)->toBeNull();
+    });
+});
+
+describe('issuing the invoice', function () {
+    it('sends a pharmacy sale to a final consumer and keeps the number, the CUFE and the QR', function () {
+        $simulator = (new FactusSimulator('1113656855'))->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0], ['price' => 12000, 'quantity' => 1, 'rate' => 19], ['price' => 7800, 'quantity' => 3, 'rate' => 5]]);
+
+        ask($this, $world, $sale)->assertRedirect(route('sales.show', $sale))->assertSessionHas('success');
+
+        $document = billOf($world, $sale);
+        $payload = $simulator->accepted()[0];
+        expect($document->status)->toBe('validated')
+            ->and($document->number)->toStartWith('SETP')
+            ->and($document->document_key)->toHaveLength(96)
+            ->and($document->qr_url)->toContain('documentkey='.$document->document_key)
+            ->and($document->reference_code)->toBe("STK-{$world['tenant']->id}-S{$sale->id}-1")
+            ->and($document->environment)->toBe('sandbox')
+            ->and($document->total)->toBe($sale->total)
+            ->and($document->validated_at)->not->toBeNull()
+            ->and($payload['customer']['identification'])->toBe('222222222222')
+            ->and(FactusSimulator::totalOf($payload))->toEqualWithDelta((float) $sale->total, 0.5)
+            ->and($payload['numbering_range_id'])->toBe(389);
+    });
+
+    it('invoices a company customer with its NIT and the check digit separate', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 25000, 'quantity' => 4, 'rate' => 19]], pharmClient($world));
+
+        ask($this, $world, $sale);
+
+        $customer = $simulator->accepted()[0]['customer'];
+        expect($customer)->toMatchArray(['identification_document_code' => '31', 'identification' => '900123456', 'dv' => '8', 'company' => 'Droguería Aliada SAS', 'legal_organization_code' => '1', 'email' => 'compras@aliada.test'])
+            ->and($simulator->accepted()[0]['send_email'])->toBeTrue();
+    });
+
+    it('does not send it twice: asking again for a validated sale changes nothing', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 1, 'rate' => 19]]);
+
+        ask($this, $world, $sale);
+        $first = billOf($world, $sale);
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        expect($simulator->sent('POST /v2/bills/validate'))->toBe(1)
+            ->and(ElectronicDocument::allTenants()->count())->toBe(1)
+            ->and(billOf($world, $sale)->number)->toBe($first->number);
+    });
+
+    it('settles the sale with the DIAN rules when it is refused, removes it from Factus and lets the business try again', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->dianRejection = ['message' => 'Documento rechazado por la DIAN', 'errors' => ['FAK24' => 'Regla: FAK24, Rechazo: El NIT del adquirente no es válido.']];
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 15000, 'quantity' => 2, 'rate' => 19]], pharmClient($world, ['document' => '900123456-1']));
+
+        ask($this, $world, $sale)->assertSessionHas('error', 'Documento rechazado por la DIAN');
+        $rejected = billOf($world, $sale);
+        expect($rejected->status)->toBe('rejected')
+            ->and($rejected->last_error['details'])->toHaveKey('FAK24')
+            ->and($simulator->bills)->toBeEmpty()
+            ->and($simulator->sent('DELETE /v2/bills/destroy/reference/'))->toBe(1);
+
+        $simulator->dianRejection = null;
+        app(TenantManager::class)->runAs($world['tenant'], fn () => Client::findOrFail($sale->client_id)->update(['document' => '900123456-8']));
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        $retried = billOf($world, $sale);
+        expect($retried->status)->toBe('validated')
+            ->and($retried->reference_code)->toEndWith('-2')
+            ->and(ElectronicDocument::allTenants()->where('sale_id', $sale->id)->count())->toBe(2);
+    });
+
+    it('says what is wrong with a sale instead of sending it', function (array $attributes, string $message) {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], null, $attributes);
+
+        ask($this, $world, $sale);
+
+        expect($simulator->requests)->toBeEmpty()
+            ->and(billOf($world, $sale)->status)->toBe('rejected')
+            ->and(billOf($world, $sale)->last_error['message'])->toContain($message);
+    })->with([
+        'a quote' => [['status' => 'pending'], 'completadas'],
+        'a cancelled sale' => [['status' => 'cancelled'], 'completadas'],
+    ]);
+
+    it('refuses a sale made before the module was on, because it has no IVA kept', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 19]]);
+        SaleProduct::allTenants()->where('sale_id', $sale->id)->update(['tax_rate' => null]);
+
+        ask($this, $world, $sale);
+
+        expect($simulator->requests)->toBeEmpty()
+            ->and(billOf($world, $sale)->last_error['message'])->toContain('anterior a la facturación electrónica');
+    });
+});
+
+describe('when Factus cannot answer', function () {
+    it('keeps the invoice waiting while another invoice of the NIT is pending, then sends it', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->foreignPending = true;
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 6000, 'quantity' => 1, 'rate' => 0]]);
+
+        ask($this, $world, $sale)->assertSessionHas('error');
+        expect(billOf($world, $sale)->status)->toBe('queued')
+            ->and(billOf($world, $sale)->last_error['message'])->toContain('por confirmar');
+
+        $simulator->foreignPending = false;
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        expect(billOf($world, $sale)->status)->toBe('validated')
+            ->and(billOf($world, $sale)->reference_code)->toEndWith('-1')
+            ->and(billOf($world, $sale)->attempts)->toBe(2);
+    });
+
+    it('takes the result of an invoice Factus validated although the answer was lost', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->dropNextAnswer = true;
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 18000, 'quantity' => 1, 'rate' => 19]]);
+
+        ask($this, $world, $sale)->assertSessionHas('error');
+        expect(billOf($world, $sale)->status)->toBe('queued')
+            ->and($simulator->bills)->toHaveCount(1);
+
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        $document = billOf($world, $sale);
+        expect($document->status)->toBe('validated')
+            ->and($document->number)->toBe(array_values($simulator->bills)[0]['number'])
+            ->and($simulator->bills)->toHaveCount(1)
+            ->and(ElectronicDocument::allTenants()->count())->toBe(1);
+    });
+
+    it('waits when Factus is down, without calling the invoice a rejection', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->down = true;
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 3000, 'quantity' => 1, 'rate' => 0]]);
+
+        ask($this, $world, $sale)->assertSessionHas('error');
+
+        expect(billOf($world, $sale)->status)->toBe('queued')
+            ->and($simulator->sent('DELETE'))->toBe(0);
+
+        $simulator->down = false;
+        ask($this, $world, $sale)->assertSessionHas('success');
+        expect(billOf($world, $sale)->status)->toBe('validated');
+    });
+
+    it('waits when the credentials of the business are refused, and says whom to tell', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->badCredentials = true;
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 3000, 'quantity' => 1, 'rate' => 0]]);
+
+        ask($this, $world, $sale)->assertSessionHas('error');
+
+        expect(billOf($world, $sale)->status)->toBe('queued')
+            ->and(billOf($world, $sale)->last_error['message'])->toContain('credenciales');
+    });
+
+    it('does not start a second send while one holds the NIT', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 3000, 'quantity' => 1, 'rate' => 0]]);
+        $lock = Cache::lock('einvoicing:'.$world['tenant']->id, 60);
+        $lock->get();
+
+        ask($this, $world, $sale)->assertSessionHas('error', 'Hay otra factura en proceso. Inténtalo de nuevo en unos segundos.');
+
+        expect($simulator->sent('/v2/bills/validate'))->toBe(0);
+        $lock->release();
+    });
+});
+
+describe('who can ask, and for what', function () {
+    it('is not there for a business without the module', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld('Sin Modulo', moduleOn: false);
+        $sale = pharmSale($world, [['price' => 100, 'quantity' => 1, 'rate' => 0]]);
+
+        ask($this, $world, $sale)->assertNotFound();
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))
+            ->assertInertia(fn (AssertableInertia $page) => $page->missing('electronicInvoice'));
+    });
+
+    it('needs the permission', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 100, 'quantity' => 1, 'rate' => 0]]);
+        $guest = app(TenantManager::class)->runAs($world['tenant'], function () use ($world) {
+            $user = User::create([
+                'name' => 'Sin permiso', 'email' => 'nada@pharm.test', 'password' => bcrypt('x'), 'role' => 'vendedor',
+                'branch_id' => $world['branch']->id, 'status' => true, 'email_verified_at' => now(),
+            ]);
+            $role = Role::create(['name' => 'Solo ver ventas', 'guard_name' => 'web', 'tenant_id' => $world['tenant']->id]);
+            $role->givePermissionTo('sales.view');
+            $user->assignRole($role);
+
+            return $user;
+        });
+
+        ask($this, $world, $sale, $guest)->assertForbidden();
+    });
+
+    it('keeps each business to its own sales and its own account', function () {
+        $simulator = (new FactusSimulator)->install();
+        $first = pharmWorld('Farmacia Uno');
+        $second = pharmWorld('Farmacia Dos');
+        $saleOfFirst = pharmSale($first, [['price' => 100, 'quantity' => 1, 'rate' => 0]]);
+
+        ask($this, $second, $saleOfFirst)->assertNotFound();
+
+        expect($simulator->requests)->toBeEmpty()
+            ->and(ElectronicDocument::allTenants()->count())->toBe(0);
+    });
+
+    it('shows the state of the invoice on the sale and who can ask', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 1, 'rate' => 19]]);
+
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('electronicInvoice.can_issue', true)->where('electronicInvoice.status', null));
+
+        ask($this, $world, $sale);
+
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('electronicInvoice.status', 'validated')
+                ->where('electronicInvoice.number', billOf($world, $sale)->number)
+                ->has('electronicInvoice.qr_url'));
+    });
+
+    it('never sends the credentials of the business to the browser', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 1, 'rate' => 19]]);
+
+        $html = $this->actingAs($world['admin'])->get(route('sales.show', $sale))->getContent();
+
+        expect($html)->not->toContain($world['account']->password)->and($html)->not->toContain($world['account']->client_secret);
+    });
+
+    it('needs the branch to have a numbering range', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $world['branch']->forceFill(['einvoice_numbering_range_id' => null])->save();
+        $sale = pharmSale($world, [['price' => 100, 'quantity' => 1, 'rate' => 0]]);
+
+        ask($this, $world, $sale)->assertSessionHas('error', 'La sede de esta venta no tiene un rango de numeración de facturas asignado.');
+
+        expect($simulator->requests)->toBeEmpty();
+    });
+
+    it('needs the account to have its credentials', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $world['account']->forceFill(['client_secret' => null])->save();
+        $sale = pharmSale($world, [['price' => 100, 'quantity' => 1, 'rate' => 0]]);
+
+        ask($this, $world, $sale)->assertSessionHas('error');
+        expect(billOf($world, $sale))->toBeNull();
+    });
+});
+
+it('reports the module as on only for the business that has it', function () {
+    $on = pharmWorld('Con Modulo');
+    $off = pharmWorld('Sin Modulo', moduleOn: false);
+
+    expect(app(TenantManager::class)->runAs($on['tenant'], fn () => app(ElectronicInvoiceService::class)->enabled()))->toBeTrue()
+        ->and(app(TenantManager::class)->runAs($off['tenant'], fn () => app(ElectronicInvoiceService::class)->enabled()))->toBeFalse();
+});

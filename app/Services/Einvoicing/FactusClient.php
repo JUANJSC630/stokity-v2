@@ -49,6 +49,29 @@ class FactusClient
         return $this->send('post', '/v2/credit-notes/validate', $payload);
     }
 
+    /**
+     * The invoice Factus holds under our reference code, if it holds one: how a 409 or a lost answer is settled.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findBillByReference(string $referenceCode): ?array
+    {
+        $found = $this->send('get', '/v2/bills', ['filter' => ['reference_code' => $referenceCode]]);
+
+        foreach ($found->json('data.data') ?? [] as $bill) {
+            if (($bill['reference_code'] ?? null) === $referenceCode) {
+                return $bill;
+            }
+        }
+
+        return null;
+    }
+
+    public function bill(string $number): Response
+    {
+        return $this->send('get', '/v2/bills/'.rawurlencode($number));
+    }
+
     /** Removes a document the DIAN did not validate, so it stops blocking the NIT. */
     public function deleteBill(string $referenceCode): Response
     {

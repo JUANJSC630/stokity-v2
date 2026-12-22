@@ -55,6 +55,7 @@ class PermissionCatalog
             self::stockMovements(),
             self::batches(),
             self::commissions(),
+            self::einvoicing(),
             self::paymentMethods(),
             self::cashSessions(),
             self::finances(),
@@ -473,6 +474,19 @@ class PermissionCatalog
         return [
             'commissions.view_own' => ['module' => 'commissions', 'label' => 'Ver mis comisiones', 'feature' => 'commissions'],
             'commissions.view' => ['module' => 'commissions', 'label' => 'Ver las comisiones de todos los vendedores', 'requires' => ['commissions.view_own'], 'feature' => 'commissions'],
+        ];
+    }
+
+    /**
+     * Optional "einvoicing" module (electronic invoice of a sale, through Factus). Hidden and denied for every
+     * tenant without the module.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function einvoicing(): array
+    {
+        return [
+            'einvoicing.issue' => ['module' => 'einvoicing', 'label' => 'Emitir la factura electrónica de una venta', 'requires' => ['sales.view'], 'feature' => 'einvoicing'],
         ];
     }
 
