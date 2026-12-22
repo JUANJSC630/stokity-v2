@@ -3,6 +3,7 @@
 namespace App\Services\Einvoicing;
 
 use App\Models\Client;
+use App\Models\CreditSale;
 use App\Models\EinvoicingAccount;
 use App\Models\Sale;
 use App\Models\SaleProduct;
@@ -33,11 +34,12 @@ class BillPayloadBuilder
      */
     public function build(Sale $sale, EinvoicingAccount $account, int $numberingRangeId, string $referenceCode): array
     {
-        if ($sale->status !== 'completed') {
-            throw new EinvoicingException('Solo se facturan ventas completadas.');
+        if ($sale->wholesale_sale_id !== null) {
+            throw new EinvoicingException('Las ventas mayoristas todavía no se facturan electrónicamente.');
         }
-        if ($sale->credit_sale_id !== null || $sale->wholesale_sale_id !== null) {
-            throw new EinvoicingException('Las ventas a crédito y mayoristas todavía no se facturan electrónicamente.');
+        $credit = $this->creditOf($sale);
+        if (! in_array($sale->status, $credit === null ? ['completed'] : ['completed', 'credit_pending'], true)) {
+            throw new EinvoicingException('Solo se facturan ventas completadas.');
         }
 
         $sale->loadMissing(['saleProducts.product' => fn ($query) => $query->withTrashed(), 'client']);
@@ -54,18 +56,19 @@ class BillPayloadBuilder
         if (abs($roundingCents) > self::MAX_CASH_ROUNDING_CENTS) {
             throw new EinvoicingException('Los totales de la venta no cuadran con los de la factura. Revisa los precios y el descuento.');
         }
+        // A credit sale has no discount: if its total is not what its products add up to, with their IVA, the
+        // difference would go out as a discount nobody gave.
+        if ($credit !== null && abs($totalCents - array_sum(array_column($lines, 'gross_cents'))) > self::MAX_CASH_ROUNDING_CENTS) {
+            throw new EinvoicingException('El total de este crédito no es el de sus productos con IVA: no se puede facturar sin inventar un descuento. Revisa el crédito.');
+        }
 
         $payload = [
             'reference_code' => $referenceCode,
             'document' => '01',
             'numbering_range_id' => $numberingRangeId,
             'operation_type' => '10',
-            'observation' => "Venta {$sale->code}",
-            'payment_details' => [[
-                'payment_form' => '1',
-                'payment_method_code' => self::paymentMethodCode((string) $sale->payment_method),
-                'amount' => self::money($totalCents),
-            ]],
+            'observation' => $credit === null ? "Venta {$sale->code}" : "Venta a crédito {$sale->code}",
+            'payment_details' => [self::paymentDetail($sale, $credit, $totalCents)],
             'cash_rounding_amount' => self::money($roundingCents),
             'customer' => self::customer($sale->client),
             'items' => array_map(fn (array $line) => $line['item'], $lines),
@@ -112,17 +115,59 @@ class BillPayloadBuilder
                 'bill_number' => $billNumber,
                 'numbering_range_id' => $numberingRangeId,
                 'observation' => $observation,
-                'payment_details' => [[
-                    'payment_form' => '1',
-                    'payment_method_code' => self::paymentMethodCode((string) $sale->payment_method),
-                    'amount' => self::money($targetCents),
-                ]],
+                'payment_details' => [self::paymentDetail($sale, $this->creditOf($sale), $targetCents)],
                 'cash_rounding_amount' => self::money($roundingCents),
                 'customer' => self::customer($sale->client),
                 'items' => array_map(fn (array $line) => $line['item'], $lines),
             ],
             'total' => self::money($targetCents),
         ];
+    }
+
+    /**
+     * The credit behind a sale, when it is one the module can invoice: a credit whose goods were delivered at once
+     * (installments or due date). Layaways and holds are sold when they are completed and stay out for now.
+     *
+     * @throws EinvoicingException
+     */
+    private function creditOf(Sale $sale): ?CreditSale
+    {
+        if ($sale->credit_sale_id === null) {
+            return null;
+        }
+
+        $credit = CreditSale::query()->find($sale->credit_sale_id);
+        if ($credit === null || ! in_array($credit->type, [CreditSale::TYPE_INSTALLMENTS, CreditSale::TYPE_DUE_DATE], true)) {
+            throw new EinvoicingException('Los apartados y retenciones todavía no se facturan electrónicamente.');
+        }
+        if ($credit->status === CreditSale::STATUS_CANCELLED) {
+            throw new EinvoicingException('Este crédito está cancelado: no se factura.');
+        }
+        if ($credit->due_date === null) {
+            throw new EinvoicingException('El crédito no tiene fecha de vencimiento: ponla antes de facturar.');
+        }
+
+        return $credit;
+    }
+
+    /**
+     * How the document is paid: in cash on the spot, or on credit with the date it is due.
+     *
+     * @return array<string, string>
+     */
+    private static function paymentDetail(Sale $sale, ?CreditSale $credit, int $amountCents): array
+    {
+        $detail = [
+            'payment_form' => $credit === null ? '1' : '2',
+            'payment_method_code' => self::paymentMethodCode((string) $sale->payment_method),
+            'amount' => self::money($amountCents),
+        ];
+
+        if ($credit !== null) {
+            $detail['due_date'] = $credit->due_date->format('Y-m-d');
+        }
+
+        return $detail;
     }
 
     /**
@@ -263,6 +308,8 @@ class BillPayloadBuilder
             'credit_card', 'tarjeta_credito' => '48',
             'debit_card', 'tarjeta_debito' => '49',
             'bank_transfer', 'transfer', 'transferencia', 'nequi', 'daviplata', 'pse', 'bancolombia' => '47',
+            // On credit nothing is paid yet: "instrument not defined" (DIAN code 1).
+            'credito' => '1',
             default => 'ZZZ',
         };
     }

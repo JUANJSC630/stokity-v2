@@ -9,6 +9,8 @@ use App\Services\Batches\BatchLedger;
 use App\Services\Credit\Strategies\CreditStrategyInterface;
 use App\Services\Credit\Strategies\DeferredSaleStrategy;
 use App\Services\Credit\Strategies\ImmediateSaleStrategy;
+use App\Services\Einvoicing\EinvoicingException;
+use App\Services\Einvoicing\ElectronicInvoiceService;
 use Illuminate\Support\Facades\DB;
 
 class CreditService
@@ -116,6 +118,8 @@ class CreditService
 
         $strategy = $this->resolveStrategy($credit->type);
 
+        $this->annulElectronicInvoice($credit);
+
         DB::transaction(function () use ($credit, $user, $strategy) {
             $credit->load('items');
             $strategy->handleCancellation($credit, $user);
@@ -193,6 +197,35 @@ class CreditService
                     .($sellable < $product->stock ? ' (sin contar unidades vencidas)' : '')
                 );
             }
+        }
+    }
+
+    /**
+     * A credit whose sale has a validated electronic invoice is annulled with its credit note first: cancelling it
+     * without one would leave the invoice standing at the DIAN. Nothing happens for a business without the module
+     * or for a credit that was never invoiced.
+     *
+     * @throws \RuntimeException when the credit cannot be cancelled yet
+     */
+    private function annulElectronicInvoice(CreditSale $credit): void
+    {
+        $invoices = app(ElectronicInvoiceService::class);
+        if (! $invoices->enabled() || $credit->sale === null) {
+            return;
+        }
+
+        if ($reason = $invoices->blocksDeletion($credit->sale)) {
+            throw new \RuntimeException($reason);
+        }
+
+        try {
+            $note = $invoices->annul($credit->sale);
+        } catch (EinvoicingException $e) {
+            throw new \RuntimeException('No se canceló el crédito: '.$e->getMessage());
+        }
+
+        if ($note !== null && ! $note->isValidated()) {
+            throw new \RuntimeException('No se canceló el crédito: la nota crédito que anula su factura electrónica no pasó. '.($note->last_error['message'] ?? 'Inténtalo de nuevo.'));
         }
     }
 }

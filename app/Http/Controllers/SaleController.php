@@ -629,7 +629,7 @@ class SaleController extends Controller
             'id' => $document?->id,
             'public_url' => $document?->public_url,
             'client_email' => $sale->client?->email,
-            'can_issue' => $user->can('einvoicing.issue') && $sale->status === 'completed' && $sale->credit_sale_id === null,
+            'can_issue' => $user->can('einvoicing.issue') && in_array($sale->status, ['completed', 'credit_pending'], true) && $sale->wholesale_sale_id === null,
             'status' => $document?->status,
             'number' => $document?->number,
             'document_key' => $document?->document_key,
