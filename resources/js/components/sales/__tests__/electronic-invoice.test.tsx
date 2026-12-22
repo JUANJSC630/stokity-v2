@@ -11,7 +11,11 @@ const setup = (invoice: Partial<ElectronicInvoice>) => render(<ElectronicInvoice
 
 beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubGlobal('route', (name: string, id: number) => `/${name}/${id}`);
+    vi.stubGlobal(
+        'route',
+        (name: string, params: number | Record<string, number>) =>
+            `/${name}/${typeof params === 'number' ? params : Object.values(params).join('/')}`,
+    );
 });
 
 describe('ElectronicInvoiceNotice', () => {
@@ -63,5 +67,35 @@ describe('ElectronicInvoiceNotice', () => {
         setup({ status: 'rejected', can_issue: false, error: 'x' });
 
         expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    describe('credit notes of the returns', () => {
+        const validatedBill = { status: 'validated' as const, number: 'SETP1', document_key: 'a'.repeat(96), qr_url: null, validated_at: null };
+
+        it('lists each return with its note and asks again only for those that need it', () => {
+            setup({
+                ...validatedBill,
+                credit_notes: [
+                    { sale_return_id: 7, status: 'validated', number: 'CRTE2114', error: null, can_issue: false },
+                    { sale_return_id: 9, status: 'rejected', number: null, error: 'Regla CAD04', can_issue: true },
+                    { sale_return_id: 11, status: null, number: null, error: null, can_issue: true },
+                ],
+            });
+
+            expect(screen.getByText(/nota crédito CRTE2114 validada por la DIAN/)).toBeInTheDocument();
+            expect(screen.getByText(/la nota crédito no pasó/)).toBeInTheDocument();
+            expect(screen.getByText('Regla CAD04')).toBeInTheDocument();
+            expect(screen.getByText(/sin nota crédito electrónica/)).toBeInTheDocument();
+            expect(screen.getAllByRole('button')).toHaveLength(2);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+            expect(router.post).toHaveBeenCalledWith('/einvoicing.returns.store/42/9', {}, expect.objectContaining({ preserveScroll: true }));
+        });
+
+        it('shows nothing extra when the sale has no returns', () => {
+            setup({ ...validatedBill, credit_notes: [] });
+
+            expect(screen.queryByRole('list')).toBeNull();
+        });
     });
 });

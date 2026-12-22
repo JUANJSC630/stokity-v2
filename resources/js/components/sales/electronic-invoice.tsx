@@ -4,6 +4,14 @@ import { router } from '@inertiajs/react';
 import { FileCheck2, FileWarning, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 
+export interface CreditNote {
+    sale_return_id: number;
+    status: 'queued' | 'sending' | 'validated' | 'rejected' | null;
+    number: string | null;
+    error: string | null;
+    can_issue: boolean;
+}
+
 export interface ElectronicInvoice {
     can_issue: boolean;
     status: 'queued' | 'sending' | 'validated' | 'rejected' | null;
@@ -12,10 +20,11 @@ export interface ElectronicInvoice {
     qr_url: string | null;
     validated_at: string | null;
     error: string | null;
+    credit_notes?: CreditNote[];
 }
 
 /** The electronic invoice of a sale (optional "einvoicing" module): its state, and the button to ask for it. */
-export function ElectronicInvoiceNotice({ saleId, invoice }: { saleId: number; invoice: ElectronicInvoice }) {
+function BillNotice({ saleId, invoice }: { saleId: number; invoice: ElectronicInvoice }) {
     const [sending, setSending] = useState(false);
     const send = () =>
         router.post(
@@ -76,5 +85,60 @@ export function ElectronicInvoiceNotice({ saleId, invoice }: { saleId: number; i
                 </Button>
             )}
         </section>
+    );
+}
+
+/** One line per return of an invoiced sale: its credit note, or what is missing and a way to ask for it. */
+function CreditNotes({ saleId, notes }: { saleId: number; notes: CreditNote[] }) {
+    const [sending, setSending] = useState<number | null>(null);
+    if (notes.length === 0) return null;
+
+    const send = (returnId: number) =>
+        router.post(
+            route('einvoicing.returns.store', { sale: saleId, saleReturn: returnId }),
+            {},
+            { preserveScroll: true, onStart: () => setSending(returnId), onFinish: () => setSending(null) },
+        );
+
+    return (
+        <ul aria-label="Notas crédito electrónicas" className="flex flex-col gap-1 rounded-xl border border-border/60 bg-card px-4 py-3 text-sm">
+            {notes.map((note, index) => (
+                <li key={note.sale_return_id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="flex flex-col">
+                        <span className={note.status === 'validated' ? 'text-emerald-700 dark:text-emerald-300' : 'font-medium'}>
+                            Devolución {index + 1}: {note.status === 'validated' && `nota crédito ${note.number} validada por la DIAN`}
+                            {note.status === 'rejected' && 'la nota crédito no pasó'}
+                            {note.status === 'queued' && 'la nota crédito quedó pendiente'}
+                            {note.status === 'sending' && 'la nota crédito se está enviando'}
+                            {note.status === null && 'sin nota crédito electrónica'}
+                        </span>
+                        {note.error && <span className="text-xs text-muted-foreground">{note.error}</span>}
+                    </span>
+                    {note.can_issue && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => send(note.sale_return_id)}
+                            disabled={sending === note.sale_return_id}
+                            className="self-start sm:self-auto"
+                        >
+                            {sending === note.sale_return_id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                            {note.status === null ? 'Emitir nota crédito' : 'Reintentar'}
+                        </Button>
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** The electronic invoice of a sale and the credit notes of its returns (optional "einvoicing" module). */
+export function ElectronicInvoiceNotice({ saleId, invoice }: { saleId: number; invoice: ElectronicInvoice }) {
+    return (
+        <>
+            <BillNotice saleId={saleId} invoice={invoice} />
+            <CreditNotes saleId={saleId} notes={invoice.credit_notes ?? []} />
+        </>
     );
 }

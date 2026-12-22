@@ -76,9 +76,59 @@ class BillPayloadBuilder
     }
 
     /**
+     * The body of POST /v2/credit-notes/validate for units that go back: a partial return (concept 1) or the
+     * annulment of what is left of the invoice (concept 2). The note carries the same prices, IVA and discount
+     * logic as the invoice, and adds up to what the customer gets back, $targetCents, exactly like the invoice
+     * adds up to what was paid.
+     *
+     * @param  array<int, int>  $units  product_id => units credited
+     * @return array{payload: array<string, mixed>, total: string}
+     *
+     * @throws EinvoicingException
+     */
+    public function buildCreditNote(Sale $sale, EinvoicingAccount $account, int $numberingRangeId, string $referenceCode, string $billNumber, int $concept, array $units, int $targetCents, string $observation): array
+    {
+        $sale->loadMissing(['saleProducts.product' => fn ($query) => $query->withTrashed(), 'client']);
+
+        $lines = $sale->saleProducts
+            ->filter(fn (SaleProduct $line) => ($units[$line->product_id] ?? 0) > 0)
+            ->map(fn (SaleProduct $line) => $this->line($line, $account, (int) $units[$line->product_id]))
+            ->values()->all();
+        if ($lines === [] || $targetCents <= 0) {
+            throw new EinvoicingException('No hay nada que acreditar en esta nota crédito.');
+        }
+
+        $lines = $this->spreadDiscount($lines, $targetCents);
+        $roundingCents = $targetCents - array_sum(array_column($lines, 'total_cents'));
+        if (abs($roundingCents) > self::MAX_CASH_ROUNDING_CENTS) {
+            throw new EinvoicingException('Los totales de la devolución no cuadran con los de la nota crédito. Revisa los precios y el descuento.');
+        }
+
+        return [
+            'payload' => [
+                'reference_code' => $referenceCode,
+                'correction_concept_code' => (string) $concept,
+                'customization_id' => '20',
+                'bill_number' => $billNumber,
+                'numbering_range_id' => $numberingRangeId,
+                'observation' => $observation,
+                'payment_details' => [[
+                    'payment_form' => '1',
+                    'payment_method_code' => self::paymentMethodCode((string) $sale->payment_method),
+                    'amount' => self::money($targetCents),
+                ]],
+                'cash_rounding_amount' => self::money($roundingCents),
+                'customer' => self::customer($sale->client),
+                'items' => array_map(fn (array $line) => $line['item'], $lines),
+            ],
+            'total' => self::money($targetCents),
+        ];
+    }
+
+    /**
      * @return array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}
      */
-    private function line(SaleProduct $line, EinvoicingAccount $account): array
+    private function line(SaleProduct $line, EinvoicingAccount $account, ?int $units = null): array
     {
         $product = $line->product;
         if ($line->tax_rate === null) {
@@ -93,7 +143,7 @@ class BillPayloadBuilder
             throw new EinvoicingException("La tarifa de IVA {$rate} % de «{$product?->name}» no es válida para la factura (solo 0, 5 o 19 %).");
         }
 
-        $quantity = (int) $line->quantity;
+        $quantity = $units ?? (int) $line->quantity;
         $baseCents = self::cents($line->price) * $quantity;
         $rateOrNull = $account->is_vat_responsible ? (int) $rate : null;
         $grossCents = $baseCents + self::taxCents($baseCents, $rateOrNull);

@@ -58,7 +58,7 @@ function pharmWorld(string $name = 'Farmacia Piloto', bool $moduleOn = true, int
             'admin' => $admin,
             'branch' => $branch->fresh(),
             'category' => Category::factory()->create(),
-            'account' => EinvoicingAccount::factory()->connected()->create(),
+            'account' => tap(EinvoicingAccount::factory()->connected()->create(), fn (EinvoicingAccount $account) => $account->forceFill(['credit_note_range_id' => 1776])->save()),
         ];
     });
 }
@@ -83,7 +83,7 @@ function pharmSale(array $world, array $lines, ?Client $client = null, array $at
 
         foreach ($lines as $index => $line) {
             $product = Product::factory()->create([
-                'name' => "Medicamento {$index}", 'code' => "MED-{$index}", 'sale_price' => $line['price'], 'tax' => $line['rate'],
+                'name' => "Medicamento {$index}", 'code' => 'MED-'.uniqid(), 'sale_price' => $line['price'], 'tax' => $line['rate'],
                 'category_id' => $world['category']->id, 'branch_id' => $world['branch']->id,
             ]);
             SaleProduct::create([
@@ -301,7 +301,7 @@ describe('when Factus cannot answer', function () {
         $lock = Cache::lock('einvoicing:'.$world['tenant']->id, 60);
         $lock->get();
 
-        ask($this, $world, $sale)->assertSessionHas('error', 'Hay otra factura en proceso. Inténtalo de nuevo en unos segundos.');
+        ask($this, $world, $sale)->assertSessionHas('error', 'Hay otro documento en proceso. Inténtalo de nuevo en unos segundos.');
 
         expect($simulator->sent('/v2/bills/validate'))->toBe(0);
         $lock->release();
@@ -405,4 +405,317 @@ it('reports the module as on only for the business that has it', function () {
 
     expect(app(TenantManager::class)->runAs($on['tenant'], fn () => app(ElectronicInvoiceService::class)->enabled()))->toBeTrue()
         ->and(app(TenantManager::class)->runAs($off['tenant'], fn () => app(ElectronicInvoiceService::class)->enabled()))->toBeFalse();
+});
+
+/** Sends the invoice of the sale and returns the document. */
+function pharmInvoiced(object $test, array $world, Sale $sale): ElectronicDocument
+{
+    ask($test, $world, $sale);
+    $document = billOf($world, $sale);
+    expect($document->status)->toBe('validated');
+
+    return $document;
+}
+
+/** @param  array<int, int>  $units  index of the sale line => units to return */
+function giveBack(object $test, array $world, Sale $sale, array $units)
+{
+    $products = [];
+    foreach ($units as $index => $quantity) {
+        $products[] = ['product_id' => $sale->saleProducts[$index]->product_id, 'quantity' => $quantity];
+    }
+
+    return $test->actingAs($world['admin'])->post(route('sales.returns.store', $sale), ['products' => $products, 'reason' => 'Cambio de opinión']);
+}
+
+/** @return list<ElectronicDocument> */
+function notesOf(Sale $sale): array
+{
+    return ElectronicDocument::allTenants()->where('sale_id', $sale->id)->where('kind', 'credit_note')->orderBy('id')->get()->all();
+}
+
+describe('credit note of a partial return', function () {
+    it('credits the units that came back, for what the customer got back, referring to the invoice', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 4, 'rate' => 0], ['price' => 12000, 'quantity' => 2, 'rate' => 19]]);
+        $bill = pharmInvoiced($this, $world, $sale);
+
+        giveBack($this, $world, $sale, [1 => 1])->assertSessionHas('success');
+
+        [$note] = notesOf($sale);
+        $payload = array_values($simulator->notes)[0]['payload'];
+        expect($note->status)->toBe('validated')
+            ->and($note->number)->toStartWith('CRTE')
+            ->and($note->document_key)->toHaveLength(96)
+            ->and($note->parent_id)->toBe($bill->id)
+            ->and($note->sale_return_id)->not->toBeNull()
+            ->and($note->reference_code)->toBe("STK-{$world['tenant']->id}-R{$note->sale_return_id}-1")
+            ->and($note->total)->toBe('14280.00')
+            ->and($payload['bill_number'])->toBe($bill->number)
+            ->and($payload['correction_concept_code'])->toBe('1')
+            ->and($payload['customization_id'])->toBe('20')
+            ->and($payload['numbering_range_id'])->toBe(1776)
+            ->and($payload['items'])->toHaveCount(1)
+            ->and($payload['items'][0]['quantity'])->toBe('1.00')
+            ->and(FactusSimulator::totalOf($payload))->toEqualWithDelta(14280.0, 0.5);
+    });
+
+    it('adds up to the invoice when a sale with a discount is returned in pieces', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 12605.04, 'quantity' => 3, 'rate' => 19], ['price' => 4761.9, 'quantity' => 4, 'rate' => 5], ['price' => 1990, 'quantity' => 6, 'rate' => 0]], null, ['discount_type' => 'fixed', 'total' => 61500, 'net' => 61500]);
+        pharmInvoiced($this, $world, $sale);
+
+        giveBack($this, $world, $sale, [0 => 1, 2 => 2]);
+        giveBack($this, $world, $sale, [1 => 4, 2 => 1]);
+        giveBack($this, $world, $sale, [0 => 2, 2 => 3]);
+
+        $notes = notesOf($sale);
+        $credited = array_sum(array_map(fn ($note) => (float) $note->total, $notes));
+        expect($notes)->toHaveCount(3)
+            ->and(collect($notes)->every(fn ($note) => $note->status === 'validated'))->toBeTrue()
+            ->and($credited)->toBe(61500.0)
+            ->and(Sale::find($sale->id)->status)->toBe('cancelled');
+    });
+
+    it('does nothing for a sale that was never invoiced', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+
+        giveBack($this, $world, $sale, [0 => 1])->assertSessionHas('success', 'Devolución registrada correctamente.');
+
+        expect($simulator->requests)->toBeEmpty()->and(notesOf($sale))->toBeEmpty();
+    });
+
+    it('does nothing for a business without the module', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld('Sin Modulo', moduleOn: false);
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+
+        giveBack($this, $world, $sale, [0 => 1])->assertSessionHas('success', 'Devolución registrada correctamente.');
+
+        expect($simulator->requests)->toBeEmpty();
+    });
+
+    it('keeps the return when the note is refused, says so, and settles it on the second try', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+        $simulator->noteRejection = ['message' => 'Nota rechazada por la DIAN', 'errors' => ['CAD04' => 'Regla: CAD04, Rechazo: Referencia a factura inválida.']];
+
+        giveBack($this, $world, $sale, [0 => 1])->assertSessionHas('warning');
+
+        [$note] = notesOf($sale);
+        expect($note->status)->toBe('rejected')
+            ->and($note->last_error['details'])->toHaveKey('CAD04')
+            ->and($simulator->notes)->toBeEmpty()
+            ->and($simulator->sent('DELETE /v2/credit-notes/reference/'))->toBe(1)
+            ->and(app(TenantManager::class)->runAs($world['tenant'], fn () => $sale->saleReturns()->count()))->toBe(1);
+
+        $simulator->noteRejection = null;
+        $this->actingAs($world['admin'])->post(route('einvoicing.returns.store', [$sale, $note->sale_return_id]))->assertSessionHas('success');
+
+        $notes = notesOf($sale);
+        expect($notes)->toHaveCount(2)
+            ->and($notes[0]->status)->toBe('rejected')
+            ->and($notes[1]->status)->toBe('validated')
+            ->and($notes[1]->reference_code)->toEndWith('-2')
+            ->and($simulator->notes)->toHaveCount(1);
+    });
+
+    it('waits when Factus is down and takes the note once it is back', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+
+        $simulator->down = true;
+        giveBack($this, $world, $sale, [0 => 2])->assertSessionHas('warning');
+        expect(notesOf($sale)[0]->status)->toBe('queued');
+
+        $simulator->down = false;
+        $this->actingAs($world['admin'])->post(route('einvoicing.returns.store', [$sale, notesOf($sale)[0]->sale_return_id]))->assertSessionHas('success');
+
+        expect(notesOf($sale)[0]->status)->toBe('validated')->and($simulator->notes)->toHaveCount(1);
+    });
+
+    it('takes the note Factus validated although the answer was lost, without crediting twice', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+
+        $simulator->dropNextAnswer = true;
+        giveBack($this, $world, $sale, [0 => 1])->assertSessionHas('warning');
+        $this->actingAs($world['admin'])->post(route('einvoicing.returns.store', [$sale, notesOf($sale)[0]->sale_return_id]))->assertSessionHas('success');
+
+        expect(notesOf($sale))->toHaveCount(1)
+            ->and(notesOf($sale)[0]->number)->toBe(array_values($simulator->notes)[0]['number'])
+            ->and($simulator->notes)->toHaveCount(1);
+    });
+
+    it('registers the return and explains it when the business has no credit note range', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+        $world['account']->forceFill(['credit_note_range_id' => null])->save();
+
+        giveBack($this, $world, $sale, [0 => 1])->assertSessionHas('warning');
+
+        expect(session('warning'))->toContain('rango de numeración de notas crédito')
+            ->and(app(TenantManager::class)->runAs($world['tenant'], fn () => $sale->saleReturns()->count()))->toBe(1);
+    });
+
+    it('does not invoice a sale that already has returns', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        giveBack($this, $world, $sale, [0 => 1]);
+
+        ask($this, $world, $sale)->assertSessionHas('error', 'Esta venta ya tiene devoluciones: la factura electrónica se emite antes de devolver productos.');
+
+        expect($simulator->requests)->toBeEmpty();
+    });
+
+    it('is closed for another business and for a return of another sale', function () {
+        (new FactusSimulator)->install();
+        $first = pharmWorld('Farmacia Uno');
+        $second = pharmWorld('Farmacia Dos');
+        $sale = pharmSale($first, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        $other = pharmSale($first, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $first, $sale);
+        giveBack($this, $first, $sale, [0 => 1]);
+        $returnId = notesOf($sale)[0]->sale_return_id;
+
+        $this->actingAs($second['admin'])->post(route('einvoicing.returns.store', [$sale, $returnId]))->assertNotFound();
+        $this->actingAs($first['admin'])->post(route('einvoicing.returns.store', [$other, $returnId]))->assertNotFound();
+    });
+
+    it('lists each return with its note on the sale', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+        giveBack($this, $world, $sale, [0 => 1]);
+
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('electronicInvoice.credit_notes', 1)
+                ->where('electronicInvoice.credit_notes.0.status', 'validated')
+                ->where('electronicInvoice.credit_notes.0.number', notesOf($sale)[0]->number)
+                ->where('electronicInvoice.credit_notes.0.can_issue', false));
+    });
+});
+
+describe('annulment when an invoiced sale is deleted', function () {
+    it('does not delete a sale while a return of it has no validated credit note', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 4, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $sale);
+        $simulator->noteRejection = ['message' => 'Nota rechazada por la DIAN', 'errors' => ['CAD04' => 'x']];
+        giveBack($this, $world, $sale, [0 => 1]);
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $sale))->assertSessionHas('error');
+
+        expect(Sale::find($sale->id))->not->toBeNull()->and($simulator->notes)->toBeEmpty();
+    });
+
+    it('cancels the whole invoice with a credit note before deleting the sale', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0], ['price' => 12000, 'quantity' => 1, 'rate' => 19]]);
+        $bill = pharmInvoiced($this, $world, $sale);
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $sale))->assertRedirect(route('sales.index'));
+
+        [$note] = notesOf($sale);
+        $payload = array_values($simulator->notes)[0]['payload'];
+        expect($note->status)->toBe('validated')
+            ->and($note->sale_return_id)->toBeNull()
+            ->and($note->parent_id)->toBe($bill->id)
+            ->and($note->reference_code)->toBe("STK-{$world['tenant']->id}-A{$sale->id}-1")
+            ->and($payload['correction_concept_code'])->toBe('2')
+            ->and($payload['bill_number'])->toBe($bill->number)
+            ->and((float) $note->total)->toBe((float) $sale->total)
+            ->and(Sale::onlyTrashed()->find($sale->id))->not->toBeNull();
+    });
+
+    it('credits only what is left after partial returns, as a return and not as an annulment', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 4, 'rate' => 0], ['price' => 12000, 'quantity' => 2, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $sale);
+        giveBack($this, $world, $sale, [0 => 1]);
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $sale));
+
+        $notes = notesOf($sale);
+        expect($notes)->toHaveCount(2)
+            ->and(collect($notes)->pluck('status')->unique()->all())->toBe(['validated'])
+            ->and(array_sum(array_map(fn ($note) => (float) $note->total, $notes)))->toBe((float) $sale->total)
+            ->and(array_values($simulator->notes)[1]['concept'])->toBe('1')
+            ->and(Sale::onlyTrashed()->find($sale->id))->not->toBeNull();
+    });
+
+    it('does not delete the sale when the credit note does not go through', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $sale);
+        $simulator->noteRejection = ['message' => 'Nota rechazada por la DIAN', 'errors' => ['CAD04' => 'x']];
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $sale))->assertSessionHas('error');
+
+        expect(Sale::find($sale->id))->not->toBeNull()->and(notesOf($sale)[0]->status)->toBe('rejected');
+
+        $simulator->noteRejection = null;
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $sale))->assertRedirect(route('sales.index'));
+
+        expect(Sale::onlyTrashed()->find($sale->id))->not->toBeNull()->and(notesOf($sale)[1]->status)->toBe('validated');
+    });
+
+    it('does not delete a sale whose invoice is still pending at the DIAN', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->foreignPending = true;
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        ask($this, $world, $sale);
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $sale))->assertSessionHas('error');
+
+        expect(Sale::find($sale->id))->not->toBeNull();
+    });
+
+    it('deletes a sale that was never invoiced, or whose invoice the DIAN refused, without any note', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $plain = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $refused = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $simulator->dianRejection = ['message' => 'Rechazada', 'errors' => ['FAK24' => 'x']];
+        ask($this, $world, $refused);
+        $simulator->requests = [];
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $plain))->assertRedirect(route('sales.index'));
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $refused))->assertRedirect(route('sales.index'));
+
+        expect($simulator->requests)->toBeEmpty()->and(notesOf($plain))->toBeEmpty()->and(notesOf($refused))->toBeEmpty();
+    });
+
+    it('does not credit twice a sale already returned in full', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $sale);
+        giveBack($this, $world, $sale, [0 => 2]);
+        $before = count($simulator->notes);
+
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $sale))->assertRedirect(route('sales.index'));
+
+        expect(count($simulator->notes))->toBe($before)->and(notesOf($sale))->toHaveCount(1);
+    });
 });

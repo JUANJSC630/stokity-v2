@@ -67,6 +67,27 @@ class FactusClient
         return null;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function findCreditNoteByReference(string $referenceCode): ?array
+    {
+        $found = $this->send('get', '/v2/credit-notes', ['filter' => ['reference_code' => $referenceCode]]);
+
+        foreach ($found->json('data.data') ?? [] as $note) {
+            if (($note['reference_code'] ?? null) === $referenceCode) {
+                return $note;
+            }
+        }
+
+        return null;
+    }
+
+    public function creditNote(string $number): Response
+    {
+        return $this->send('get', '/v2/credit-notes/'.rawurlencode($number));
+    }
+
     public function bill(string $number): Response
     {
         return $this->send('get', '/v2/bills/'.rawurlencode($number));

@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
+use App\Services\Einvoicing\EinvoicingException;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
@@ -631,7 +632,26 @@ class SaleController extends Controller
             'qr_url' => $document?->qr_url,
             'validated_at' => $document?->validated_at?->toIso8601String(),
             'error' => $document?->last_error['message'] ?? null,
+            'credit_notes' => $document?->isValidated() ? $this->creditNotesOf($sale, $user) : [],
         ]];
+    }
+
+    /**
+     * One entry per return of an invoiced sale: its credit note, or null while it has none.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function creditNotesOf(Sale $sale, User $user): array
+    {
+        $notes = ElectronicDocument::query()->where('sale_id', $sale->id)->where('kind', ElectronicDocument::KIND_CREDIT_NOTE)->whereNotNull('sale_return_id')->latest('id')->get()->unique('sale_return_id')->keyBy('sale_return_id');
+
+        return $sale->saleReturns()->orderBy('id')->get()->map(fn ($return) => [
+            'sale_return_id' => $return->id,
+            'status' => $notes[$return->id]->status ?? null,
+            'number' => $notes[$return->id]->number ?? null,
+            'error' => $notes[$return->id]->last_error['message'] ?? null,
+            'can_issue' => $user->can('einvoicing.issue') && ($notes[$return->id]->status ?? null) !== ElectronicDocument::STATUS_VALIDATED,
+        ])->all();
     }
 
     /**
@@ -964,6 +984,24 @@ class SaleController extends Controller
         // Block deletion of credit-linked sales
         if ($sale->credit_sale_id) {
             abort(422, 'Esta venta está vinculada a un crédito. Cancélala desde el módulo de créditos.');
+        }
+
+        // A sale with a validated electronic invoice is annulled with its credit note first: deleting it without one
+        // would leave the invoice standing at the DIAN.
+        $invoices = app(ElectronicInvoiceService::class);
+        if ($invoices->enabled()) {
+            if ($reason = $invoices->blocksDeletion($sale)) {
+                return back()->with('error', $reason);
+            }
+
+            try {
+                $note = $invoices->annul($sale);
+            } catch (EinvoicingException $e) {
+                return back()->with('error', 'No se eliminó la venta: '.$e->getMessage());
+            }
+            if ($note !== null && ! $note->isValidated()) {
+                return back()->with('error', 'No se eliminó la venta: la nota crédito que anula su factura electrónica no pasó. '.($note->last_error['message'] ?? 'Inténtalo de nuevo.'));
+            }
         }
 
         DB::transaction(function () use ($sale, $user, $request) {

@@ -36,9 +36,17 @@ class FactusSimulator
 
     public bool $badCredentials = false;
 
+    /** @var array<string, array<string, mixed>> reference => stored credit note */
+    public array $notes = [];
+
+    /** @var array{message: string, errors: array<string, string>}|null the DIAN refuses every credit note while set */
+    public ?array $noteRejection = null;
+
+    private int $nextNote = 2114;
+
     private int $nextNumber = 990049710;
 
-    public function __construct(public string $nit = '1113656855', public int $rangeId = 389) {}
+    public function __construct(public string $nit = '1113656855', public int $rangeId = 389, public int $creditRangeId = 1776) {}
 
     public function install(): static
     {
@@ -77,6 +85,10 @@ class FactusSimulator
             $path === '/v2/companies' => Http::response(['status' => 'OK', 'data' => ['nit' => $this->nit, 'dv' => (string) self::dv($this->nit)]]),
             $path === '/v2/numbering-ranges' => Http::response(['status' => 'OK', 'data' => ['data' => [['id' => $this->rangeId, 'document' => 'Factura de Venta', 'prefix' => 'SETP', 'is_active' => 1]]]]),
             $path === '/v2/bills/validate' && $request->method() === 'POST' => $this->validateBill($request->data()),
+            $path === '/v2/credit-notes/validate' && $request->method() === 'POST' => $this->validateNote($request->data()),
+            $path === '/v2/credit-notes' && $request->method() === 'GET' => $this->listNotes((string) ($request->data()['filter']['reference_code'] ?? '')),
+            $request->method() === 'DELETE' && str_starts_with($path, '/v2/credit-notes/reference/') => $this->deleteNote(rawurldecode(substr($path, strlen('/v2/credit-notes/reference/')))),
+            $request->method() === 'GET' && str_starts_with($path, '/v2/credit-notes/') => $this->showNote(rawurldecode(substr($path, strlen('/v2/credit-notes/')))),
             $path === '/v2/bills' && $request->method() === 'GET' => $this->listBills((string) ($request->data()['filter']['reference_code'] ?? '')),
             $request->method() === 'DELETE' && str_starts_with($path, '/v2/bills/destroy/reference/') => $this->deleteBill(rawurldecode(substr($path, strlen('/v2/bills/destroy/reference/')))),
             $request->method() === 'GET' && str_starts_with($path, '/v2/bills/') => $this->showBill(rawurldecode(substr($path, strlen('/v2/bills/')))),
@@ -125,6 +137,106 @@ class FactusSimulator
         }
 
         return Http::response(['status' => 'Created', 'message' => "Documento con el código de referencia {$reference} registrado y validado con éxito", 'data' => $this->view($reference)], 201);
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private function validateNote(array $payload): mixed
+    {
+        $conflict = ['status' => 'Conflict', 'message' => 'Se encontró una factura pendiente por enviar a la DIAN'];
+        $invalid = fn (string $field, string $message) => Http::response(['status' => 'Unprocessable Entity', 'message' => 'Error de validación', 'errors' => [$field => [$message]]], 422);
+
+        $reference = (string) ($payload['reference_code'] ?? '');
+        if ($this->foreignPending || isset($this->notes[$reference])) {
+            return Http::response($conflict, 409);
+        }
+        if ((int) ($payload['numbering_range_id'] ?? 0) !== $this->creditRangeId) {
+            return $invalid('numbering_range_id', 'El rango de numeración seleccionado no es válido.');
+        }
+
+        $billReference = collect($this->bills)->search(fn (array $bill) => $bill['number'] === ($payload['bill_number'] ?? null));
+        if ($billReference === false || ! $this->bills[$billReference]['validated']) {
+            return $invalid('bill_number', 'La factura referenciada no existe o no está validada.');
+        }
+        if (! in_array((string) ($payload['correction_concept_code'] ?? ''), ['1', '2'], true)) {
+            return $invalid('correction_concept_code', 'El concepto de corrección no es válido.');
+        }
+
+        $total = self::totalOf($payload);
+        $paid = array_sum(array_map(fn (array $payment) => (float) $payment['amount'], $payload['payment_details'] ?? []));
+        if (abs($total - $paid) >= 1) {
+            return Http::response(['status' => 'Unprocessable Entity', 'message' => 'La suma de los pagos no coincide con el total de la nota. Total esperado: '.number_format($total, 2, '.', '')], 422);
+        }
+
+        $billTotal = self::totalOf($this->bills[$billReference]['payload']);
+        $credited = collect($this->notes)->where('bill_number', $payload['bill_number'])->sum('total');
+        if ($credited + $total > $billTotal + 1) {
+            return Http::response(['status' => 'Unprocessable Entity', 'message' => 'La nota crédito supera el valor de la factura.'], 422);
+        }
+        if ((string) $payload['correction_concept_code'] === '2' && ($credited > 0 || abs($total - $billTotal) >= 1)) {
+            return Http::response(['status' => 'Unprocessable Entity', 'message' => 'La anulación debe acreditar el total de la factura.'], 422);
+        }
+
+        if ($this->noteRejection !== null) {
+            return Http::response(['status' => 'Unprocessable Entity', 'message' => $this->noteRejection['message'], 'data' => ['errors' => $this->noteRejection['errors']]], 422);
+        }
+
+        $number = 'CRTE'.$this->nextNote++;
+        $cude = hash('sha384', $reference.$number);
+        $this->notes[$reference] = ['number' => $number, 'cude' => $cude, 'validated' => true, 'bill_number' => $payload['bill_number'], 'concept' => (string) $payload['correction_concept_code'], 'total' => $total, 'payload' => $payload];
+
+        if ($this->dropNextAnswer) {
+            $this->dropNextAnswer = false;
+
+            throw new ConnectionException('cURL error 28: Operation timed out');
+        }
+
+        return Http::response(['status' => 'Created', 'message' => "Documento con el código de referencia {$reference} registrado y validado con éxito", 'data' => $this->noteView($reference)], 201);
+    }
+
+    private function listNotes(string $reference): mixed
+    {
+        $found = isset($this->notes[$reference]) ? [['number' => $this->notes[$reference]['number'], 'reference_code' => $reference]] : [];
+
+        return Http::response(['status' => 'OK', 'data' => ['data' => $found, 'pagination' => ['total' => count($found)]]]);
+    }
+
+    private function showNote(string $number): mixed
+    {
+        foreach (array_keys($this->notes) as $reference) {
+            if ($this->notes[$reference]['number'] === $number) {
+                return Http::response(['status' => 'OK', 'message' => 'Solicitud exitosa', 'data' => $this->noteView($reference)]);
+            }
+        }
+
+        return Http::response(['status' => 'Not Found', 'message' => 'Nota crédito no encontrada'], 404);
+    }
+
+    private function deleteNote(string $reference): mixed
+    {
+        if (! isset($this->notes[$reference])) {
+            return Http::response(['status' => 'Not Found', 'message' => "No existe un documento con código de referencia {$reference}"], 404);
+        }
+        if ($this->notes[$reference]['validated']) {
+            return Http::response(['status' => 'Conflict', 'message' => "Documento con código de referencia {$reference} se encuentra validado"], 409);
+        }
+        unset($this->notes[$reference]);
+
+        return Http::response(['status' => 'OK', 'message' => 'Documento eliminado']);
+    }
+
+    /** @return array<string, mixed> */
+    private function noteView(string $reference): array
+    {
+        $note = $this->notes[$reference];
+
+        return [
+            'reference_code' => $reference,
+            'number' => $note['number'],
+            'is_validated' => $note['validated'],
+            'validated_at' => now()->format('d-m-Y h:i:s A'),
+            'cude' => $note['cude'],
+            'links' => ['qr' => 'https://catalogo-vpfe-hab.dian.gov.co/document/searchqr?documentkey='.$note['cude'], 'public_url' => 'https://app-sandbox.factus.com.co/documents/credit-notes/'.substr($note['cude'], 0, 40)],
+        ];
     }
 
     private function listBills(string $reference): mixed
