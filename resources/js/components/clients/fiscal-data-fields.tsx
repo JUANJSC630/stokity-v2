@@ -1,6 +1,7 @@
 import { FormPanel, INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
 import { cn } from '@/lib/utils';
 import axios from 'axios';
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 /** DIAN codes of the kinds of identification document (same list as ClientController::IDENTIFICATION_TYPES). */
@@ -163,9 +164,12 @@ export function FiscalDataFields({
     const failed = FISCAL_KEYS.some((key) => errors[key]);
 
     return (
-        <details open={filled || failed} className="group rounded-2xl border border-border/60 bg-card">
-            <summary className="cursor-pointer list-none px-5 py-4 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                Datos para la factura electrónica <span className="font-normal normal-case">(solo si el cliente la pide)</span>
+        <details open={filled || failed} className="group flex flex-col gap-3">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl border border-border/60 bg-card px-5 py-4 text-sm font-medium group-open:border-transparent group-open:bg-transparent group-open:px-1 group-open:pb-0">
+                <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
+                <span>
+                    Datos para la factura electrónica <span className="font-normal text-muted-foreground">(solo si el cliente la pide)</span>
+                </span>
             </summary>
             <FormPanel title="" description="Sin estos datos se factura como persona natural con cédula. Para una empresa elige NIT.">
                 <LabeledField id="identification_type" label="Tipo de documento" error={errors.identification_type}>
