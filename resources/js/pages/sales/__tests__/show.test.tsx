@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,9 +16,12 @@ vi.mock('@/components/SaleReturnTicket', () => ({ default: () => <div>return-tic
 vi.mock('@/components/sales/SaleReturnForm', () => ({ default: () => null }));
 vi.mock('react-qr-code', () => ({ default: () => <svg data-testid="qr" /> }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
-vi.mock('@/hooks/use-printer', () => ({
-    usePrinter: () => ({ status: 'disconnected', selectedPrinter: null, printReceipt: vi.fn(), printReturn: vi.fn() }),
+const env = vi.hoisted(() => ({
+    printer: { status: 'disconnected', selectedPrinter: null as string | null, paperWidth: 58, printReceipt: vi.fn(), printReturn: vi.fn() },
+    printTicketHtml: vi.fn(),
 }));
+vi.mock('@/hooks/use-printer', () => ({ usePrinter: () => env.printer }));
+vi.mock('@/lib/browser-print', () => ({ printTicketHtml: env.printTicketHtml }));
 
 const permissions = vi.hoisted(() => ({ granted: [] as string[] }));
 const page = vi.hoisted(() => ({ errors: {} as Record<string, string> }));
@@ -79,6 +82,9 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    env.printer.status = 'disconnected';
+    env.printer.selectedPrinter = null;
+    env.printer.paperWidth = 58;
     permissions.granted = ['sales.update'];
     page.errors = {};
 });
@@ -141,9 +147,70 @@ describe('Sales show', () => {
         expect(screen.getByRole('button', { name: 'Editar' })).toBeDisabled();
     });
 
-    it('explains that the printer is missing instead of failing silently', () => {
+    it('prints through the browser, with the paper width of this computer, when QZ Tray is not connected', async () => {
+        env.printer.paperWidth = 80;
         renderShow();
-        expect(screen.getByRole('button', { name: 'Imprimir' })).toBeDisabled();
+
+        const button = screen.getByRole('button', { name: 'Imprimir' });
+        expect(button).toBeEnabled();
+        fireEvent.click(button);
+
+        await waitFor(() => expect(env.printTicketHtml).toHaveBeenCalledTimes(1));
+        expect(env.printTicketHtml).toHaveBeenCalledWith('<div>ticket</div>', 80);
+        expect(env.printer.printReceipt).not.toHaveBeenCalled();
+    });
+
+    it('prints through QZ Tray, not the browser, when it is connected with a printer', async () => {
+        env.printer.status = 'connected';
+        env.printer.selectedPrinter = 'POS-58';
+        env.printer.printReceipt.mockResolvedValue(undefined);
+        renderShow();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
+
+        await waitFor(() => expect(env.printer.printReceipt).toHaveBeenCalledWith(5));
+        expect(env.printTicketHtml).not.toHaveBeenCalled();
+    });
+
+    it('prints through the browser when QZ Tray is connected but no printer was chosen', async () => {
+        env.printer.status = 'connected';
+        renderShow();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
+
+        await waitFor(() => expect(env.printTicketHtml).toHaveBeenCalledTimes(1));
+        expect(env.printer.printReceipt).not.toHaveBeenCalled();
+    });
+
+    it('says what went wrong when the browser could not print', async () => {
+        env.printTicketHtml.mockRejectedValueOnce(new Error('No se pudo preparar la impresión.'));
+        renderShow();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Error al imprimir: No se pudo preparar la impresión.'));
+    });
+
+    it('opens the return receipt to print it from the browser when QZ Tray is not connected', async () => {
+        renderShow({
+            saleReturns: [
+                {
+                    id: 1,
+                    reason: 'Talla',
+                    created_at: '2026-10-08T12:00:00Z',
+                    products: [{ id: 11, name: 'Collar', pivot: { quantity: 1, refund_amount: '42750.00' } }],
+                },
+            ],
+        });
+
+        const returns = screen.getByRole('heading', { name: 'Devoluciones' }).closest('section') as HTMLElement;
+        fireEvent.click(within(returns).getByRole('button', { name: 'Imprimir' }));
+
+        expect(await screen.findByText('Recibo de devolución')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Imprimir desde el navegador' }));
+
+        await waitFor(() => expect(env.printTicketHtml).toHaveBeenCalledWith('<div>return-ticket</div>', 58));
+        expect(env.printer.printReturn).not.toHaveBeenCalled();
     });
 
     it('opens the invoice preview', () => {

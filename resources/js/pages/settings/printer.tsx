@@ -5,6 +5,7 @@ import { Switch } from '@/components/ui/switch';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { printTicketHtml, testTicketHtml } from '@/lib/browser-print';
 import { CALIBRATION_VARIANTS, sameProfile, type CalibrationVariant } from '@/lib/print-profile';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -97,6 +98,14 @@ export default function PrinterSettings() {
             toast.error('Error: ' + (err instanceof Error ? err.message : 'Error desconocido'));
         } finally {
             setTesting(false);
+        }
+    };
+
+    const handleBrowserTest = async () => {
+        try {
+            await printTicketHtml(testTicketHtml(printer.paperWidth), printer.paperWidth);
+        } catch (err) {
+            toast.error('Error: ' + (err instanceof Error ? err.message : 'Error desconocido'));
         }
     };
 
@@ -321,6 +330,39 @@ export default function PrinterSettings() {
                         )}
                     </div>
                 </SettingsSection>
+
+                {printer.status !== 'connected' && (
+                    <SettingsSection
+                        title="Imprimir sin QZ Tray"
+                        description="Si no instalas QZ Tray, los recibos se imprimen desde el navegador con la impresora que ya usa tu computador."
+                    >
+                        <div className="flex flex-col gap-4">
+                            <p className="text-sm text-muted-foreground">
+                                En el detalle de una venta, <strong>Imprimir</strong> abre la ventana de impresión del navegador. Ahí elige tu
+                                impresora y, en «Más ajustes», pon los márgenes en <strong>Ninguno</strong> y desactiva{' '}
+                                <strong>Encabezados y pies de página</strong>.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm text-muted-foreground">Ancho del papel</span>
+                                {([58, 80] as const).map((width) => (
+                                    <button
+                                        key={width}
+                                        type="button"
+                                        aria-pressed={printer.paperWidth === width}
+                                        className={chip(printer.paperWidth === width)}
+                                        onClick={() => printer.setPaperWidth(width)}
+                                    >
+                                        {width} mm
+                                    </button>
+                                ))}
+                                <button type="button" className={cn(actionButton, 'sm:ml-auto')} onClick={handleBrowserTest}>
+                                    <Printer className="size-3.5" aria-hidden="true" />
+                                    Imprimir prueba desde el navegador
+                                </button>
+                            </div>
+                        </div>
+                    </SettingsSection>
+                )}
 
                 {printer.status === 'connected' && printer.selectedPrinter && (
                     <SettingsSection
