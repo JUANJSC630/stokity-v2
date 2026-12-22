@@ -140,8 +140,17 @@ export async function printCalibration(printerName: string, paperWidth: 58 | 80,
     }
 }
 
-async function fetchTestPage(paperWidth: number, profile: PrintProfile, variant?: string): Promise<string> {
-    const query = `width=${paperWidth}&${printProfileQuery(profile)}${variant ? `&variant=${variant}` : ''}`;
+/**
+ * Prints a ruler of 48 characters. It does not depend on the width chosen: an 80 mm printer holds it in one line
+ * and a 58 mm one breaks it in two, which tells the paper width without knowing the printer's model.
+ */
+export async function printRuler(printerName: string, profile: PrintProfile): Promise<void> {
+    const data = await fetchTestPage(80, profile, undefined, true);
+    await printBase64(printerName, data);
+}
+
+async function fetchTestPage(paperWidth: number, profile: PrintProfile, variant?: string, ruler = false): Promise<string> {
+    const query = `width=${paperWidth}&${printProfileQuery(profile)}${variant ? `&variant=${variant}` : ''}${ruler ? '&ruler=1' : ''}`;
     const res = await fetch(`/print/test?${query}`, {
         cache: 'no-cache',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },

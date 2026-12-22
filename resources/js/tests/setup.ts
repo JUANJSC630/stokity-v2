@@ -10,6 +10,7 @@ vi.mock('@/services/qzTray', () => ({
     printCashSession: vi.fn().mockResolvedValue(undefined),
     printTest: vi.fn().mockResolvedValue(undefined),
     printCalibration: vi.fn().mockResolvedValue(undefined),
+    printRuler: vi.fn().mockResolvedValue(undefined),
 }));
 
 // ── AudioContext stub ─────────────────────────────────────────────

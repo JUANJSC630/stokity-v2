@@ -9,6 +9,7 @@ import {
     printLabels as qzPrintLabels,
     printReceipt as qzPrintReceipt,
     printReturn as qzPrintReturn,
+    printRuler as qzPrintRuler,
     printTest as qzPrintTest,
 } from '@/services/qzTray';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -42,6 +43,8 @@ export interface PrinterState {
     printTest: () => Promise<void>;
     /** Prints a variant's test page twice in a row, to see whether the second ticket keeps its first lines. */
     printCalibration: (variant: CalibrationVariant) => Promise<void>;
+    /** Prints a ruler of 48 characters: it comes out whole on 80 mm paper and broken in two on 58 mm. */
+    printRuler: () => Promise<void>;
     errorMessage: string | null;
 }
 
@@ -191,6 +194,13 @@ export function usePrinter(): PrinterState {
         [selectedPrinter, paperWidth, status],
     );
 
+    const printRuler = useCallback(async () => {
+        if (!selectedPrinter) throw new Error('No hay impresora seleccionada');
+        if (status !== 'connected') throw new Error('QZ Tray no está conectado');
+
+        await qzPrintRuler(selectedPrinter, printProfile);
+    }, [selectedPrinter, status, printProfile]);
+
     return {
         status,
         printers,
@@ -210,6 +220,7 @@ export function usePrinter(): PrinterState {
         printLabels,
         printTest,
         printCalibration,
+        printRuler,
         errorMessage,
     };
 }

@@ -100,6 +100,27 @@ export default function PrinterSettings() {
         }
     };
 
+    const [rulerPrinted, setRulerPrinted] = useState(false);
+    const [measuring, setMeasuring] = useState(false);
+
+    const handleRuler = async () => {
+        setMeasuring(true);
+        try {
+            await printer.printRuler();
+            setRulerPrinted(true);
+            toast.success('Regla impresa. Mira el papel y elige abajo lo que ves.');
+        } catch (err) {
+            toast.error('Error: ' + (err instanceof Error ? err.message : 'Error desconocido'));
+        } finally {
+            setMeasuring(false);
+        }
+    };
+
+    const chooseWidth = (width: 58 | 80) => {
+        printer.setPaperWidth(width);
+        toast.success(`Ancho guardado: ${width} mm.`);
+    };
+
     const handleCalibrate = async (variant: CalibrationVariant) => {
         setCalibrating(variant.id);
         try {
@@ -300,6 +321,39 @@ export default function PrinterSettings() {
                         )}
                     </div>
                 </SettingsSection>
+
+                {printer.status === 'connected' && printer.selectedPrinter && (
+                    <SettingsSection
+                        title="Averiguar el ancho del papel"
+                        description="Si no sabes si tu impresora es de 58 u 80 mm, no hace falta saber el modelo."
+                    >
+                        <div className="flex flex-col gap-4">
+                            <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
+                                <li>
+                                    Pulsa <strong>Imprimir regla</strong>.
+                                </li>
+                                <li>Mira el papel: hay una línea de 48 números seguidos.</li>
+                                <li>Elige abajo lo que ves.</li>
+                            </ol>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button type="button" className={actionButton} onClick={handleRuler} disabled={measuring}>
+                                    <Printer className="size-3.5" aria-hidden="true" />
+                                    {measuring ? 'Imprimiendo…' : 'Imprimir regla'}
+                                </button>
+                                {rulerPrinted && (
+                                    <>
+                                        <button type="button" className={actionButton} onClick={() => chooseWidth(80)}>
+                                            Los números salen en una sola línea: 80 mm
+                                        </button>
+                                        <button type="button" className={actionButton} onClick={() => chooseWidth(58)}>
+                                            Los números se parten en dos líneas: 58 mm
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    </SettingsSection>
+                )}
 
                 {printer.status === 'connected' && printer.selectedPrinter && (
                     <SettingsSection title="Calibrar márgenes y corte">
