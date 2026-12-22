@@ -376,3 +376,13 @@ describe('describeFilters', () => {
         expect(describeFilters({ category: '99' }, categories, branches)).toBe('categoría 99');
     });
 });
+
+describe('BulkDiscountDialog: layout on narrow screens', () => {
+    it('keeps long product names from widening the dialog', () => {
+        setup();
+
+        const dialog = screen.getByRole('dialog');
+        expect(dialog.className).toContain('grid-cols-[minmax(0,1fr)]');
+        expect(dialog.className).toContain('overflow-x-hidden');
+    });
+});

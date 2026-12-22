@@ -100,7 +100,7 @@ export function BulkDiscountDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+            <DialogContent className="max-h-[92vh] grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle>
                         {step === 'confirm' ? 'Confirma el cambio' : commission ? 'Comisión a varios productos' : 'Descuento a varios productos'}

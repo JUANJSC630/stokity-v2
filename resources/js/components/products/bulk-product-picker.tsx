@@ -101,35 +101,42 @@ export function BulkProductPicker({ kind, categories, picked, onChange }: BulkPr
     };
 
     return (
-        <div className="flex flex-col gap-3 rounded-xl border border-border/60 p-3">
-            <div className="flex flex-col gap-2 sm:flex-row">
-                <div className="relative min-w-0 flex-1">
-                    <Search
-                        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                        aria-hidden="true"
-                    />
-                    <input
-                        type="search"
-                        aria-label="Buscar productos para elegir"
-                        placeholder="Buscar por nombre o código…"
-                        autoComplete="off"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        className={cn(SELECT_CLASS, 'w-full pl-9')}
+        <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 p-3">
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+                <div className="flex min-w-0 flex-1 gap-2">
+                    <div className="relative min-w-0 flex-1">
+                        <Search
+                            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                            aria-hidden="true"
+                        />
+                        <input
+                            type="search"
+                            aria-label="Buscar productos para elegir"
+                            placeholder="Buscar por nombre o código…"
+                            autoComplete="off"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            className={cn(SELECT_CLASS, 'w-full pl-9')}
+                        />
+                    </div>
+                    <ScanButton
+                        mode="single"
+                        title="Buscar un producto con la cámara"
+                        label="Buscar un producto para elegir con la cámara"
+                        className="sm:h-10"
+                        onDetect={(code) => {
+                            setQuery(code);
+                            return { kind: 'ok', text: code };
+                        }}
                     />
                 </div>
-                <ScanButton
-                    mode="single"
-                    title="Buscar un producto con la cámara"
-                    label="Buscar un producto para elegir con la cámara"
-                    className="sm:h-10"
-                    onDetect={(code) => {
-                        setQuery(code);
-                        return { kind: 'ok', text: code };
-                    }}
-                />
                 {categories.length > 0 && (
-                    <select aria-label="Categoría" value={category} onChange={(event) => setCategory(event.target.value)} className={SELECT_CLASS}>
+                    <select
+                        aria-label="Categoría"
+                        value={category}
+                        onChange={(event) => setCategory(event.target.value)}
+                        className={cn(SELECT_CLASS, 'w-full min-w-0 sm:w-48 sm:shrink-0')}
+                    >
                         <option value="">Todas las categorías</option>
                         {categories.map((item) => (
                             <option key={item.id} value={item.id}>
@@ -161,7 +168,7 @@ export function BulkProductPicker({ kind, categories, picked, onChange }: BulkPr
                 </span>
             </div>
 
-            <div className="max-h-64 overflow-y-auto rounded-lg border border-border/40" aria-busy={loading}>
+            <div className="max-h-56 overflow-x-hidden overflow-y-auto rounded-lg border border-border/40 sm:max-h-64" aria-busy={loading}>
                 {failed ? (
                     <div role="alert" className="flex flex-col items-center gap-2 px-4 py-6 text-center text-sm">
                         <p>No se pudo cargar la lista de productos.</p>
@@ -202,7 +209,9 @@ export function BulkProductPicker({ kind, categories, picked, onChange }: BulkPr
                                             onChange={() => toggle(product.id)}
                                         />
                                         <span className="min-w-0 flex-1">
-                                            <span className="block truncate font-medium">{product.name}</span>
+                                            <span className="block truncate font-medium" title={product.name}>
+                                                {product.name}
+                                            </span>
                                             <span className="block truncate text-xs text-muted-foreground">
                                                 <span className="font-mono">{product.code}</span>
                                                 {product.category && ` · ${product.category.name}`}

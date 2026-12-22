@@ -329,7 +329,7 @@ export default function Products({
                             {products.total === 1 ? 'artículo' : 'artículos'} entre productos y servicios
                         </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                         {can('products.delete') && (
                             <Link
                                 href="/products/trashed"
@@ -635,7 +635,7 @@ export default function Products({
                 <div
                     aria-busy={isSearching}
                     className={cn(
-                        'overflow-hidden rounded-2xl border border-border/60 bg-card transition-opacity',
+                        'overflow-x-auto rounded-2xl border border-border/60 bg-card transition-opacity',
                         isSearching && 'pointer-events-none opacity-60',
                     )}
                 >
