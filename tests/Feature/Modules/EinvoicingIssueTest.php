@@ -935,7 +935,11 @@ describe('the customer of the invoice', function () {
         ask($this, $world, pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], $nit));
         ask($this, $world, pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], $cedula));
 
-        [$first, $second] = $simulator->accepted();
+        $noise = pharmClient($world, ['name' => 'Raro', 'document' => '......-9', 'identification_type' => null, 'legal_organization' => null, 'email' => 'raro@cliente.test']);
+        ask($this, $world, pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], $noise));
+
+        [$first, $second, $third] = $simulator->accepted();
+        expect($third['customer']['identification_document_code'])->toBe('13');
         expect($first['customer'])->toMatchArray(['identification_document_code' => '31', 'identification' => '900123456', 'legal_organization_code' => '1', 'company' => 'Droguería Aliada SAS'])
             ->and($second['customer'])->toMatchArray(['identification_document_code' => '13', 'identification' => '1020304050', 'legal_organization_code' => '2', 'names' => 'Ana Pérez']);
     });

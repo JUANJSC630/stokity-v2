@@ -104,6 +104,16 @@ describe('keeping the fiscal data of a client', function () {
         expect(savedClient($world, '900123456-8'))->not->toBeNull()->and(savedClient($world, '900777888'))->not->toBeNull()->and(savedClient($world, '1020304-5'))->not->toBeNull();
     });
 
+    it('checks the check digit also when the type was left empty and the document is written as a NIT', function () {
+        $world = fiscalWorld();
+
+        $this->actingAs($world['admin'])->post(route('clients.store'), fiscalClientData(['document' => '900123456-9', 'identification_type' => '']))->assertSessionHasErrors('document');
+        $this->actingAs($world['admin'])->post(route('clients.store'), fiscalClientData(['document' => '900123456-8', 'identification_type' => '', 'email' => 'b@aliada.test']))->assertSessionHasNoErrors();
+        $this->actingAs($world['admin'])->post(route('clients.store'), fiscalClientData(['document' => '1020304-5', 'identification_type' => '13', 'email' => 'c@aliada.test']))->assertSessionHasNoErrors();
+
+        expect(savedClient($world, '900123456-9'))->toBeNull()->and(savedClient($world, '900123456-8'))->not->toBeNull();
+    });
+
     it('does not touch the clients of another business', function () {
         $first = fiscalWorld('Farmacia Uno');
         $second = fiscalWorld('Farmacia Dos');
@@ -180,6 +190,14 @@ describe('the lists', function () {
         'the pharmacy' => ['1113656855', 7],
         'a company' => ['900123456', 8],
     ]);
+
+    it('tells a NIT written with its check digit from a cédula and from noise', function () {
+        expect(Nit::looksLikeNit('900123456-8'))->toBeTrue()
+            ->and(Nit::looksLikeNit('900.123.456-8'))->toBeTrue()
+            ->and(Nit::looksLikeNit('1020304050'))->toBeFalse()
+            ->and(Nit::looksLikeNit('......-9'))->toBeFalse()
+            ->and(Nit::looksLikeNit('abc-1'))->toBeFalse();
+    });
 
     it('reads a NIT written in the usual ways and refuses what is not one', function () {
         expect(Nit::parse('900.123.456-8'))->toBe(['digits' => '900123456', 'dv' => '8'])

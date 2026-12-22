@@ -128,6 +128,18 @@ describe('FiscalDataFields', () => {
     });
 });
 
+describe('a saved municipality whose name cannot be read', () => {
+    it('keeps the code visible with the way to change it', async () => {
+        get.mockRejectedValue(new Error('network'));
+        render(<Harness initial={{ ...empty, municipality_code: '68679' }} />);
+
+        await waitFor(() => expect(screen.getByText('Municipio con código 68679')).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }));
+
+        expect(state().municipality_code).toBe('');
+    });
+});
+
 describe('ClientFormFields', () => {
     const data: ClientFormData = {
         name: '',

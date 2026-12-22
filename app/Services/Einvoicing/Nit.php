@@ -39,6 +39,14 @@ class Nit
         return ['digits' => $digits, 'dv' => $matches[2] ?? null];
     }
 
+    /** Whether a document is written as a NIT with its check digit ("900123456-8"): a cédula never carries one. */
+    public static function looksLikeNit(string $document): bool
+    {
+        $parsed = self::parse($document);
+
+        return $parsed !== null && $parsed['dv'] !== null;
+    }
+
     /** Whether a document written with its check digit has the right one. A document without one passes. */
     public static function hasValidCheckDigit(string $document): bool
     {

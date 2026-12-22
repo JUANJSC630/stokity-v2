@@ -150,7 +150,9 @@ class ClientController extends Controller
         ]);
 
         // A NIT written with its check digit must have the right one: the DIAN refuses the invoice otherwise.
-        $isNit = ($validated['identification_type'] ?? null) === '31';
+        // The type the invoice will use: the chosen one, or NIT when none was chosen and it is written as one.
+        $type = $validated['identification_type'] ?? null;
+        $isNit = $type === '31' || ($type === null && Nit::looksLikeNit((string) $request->input('document')));
         if ($isNit && ! Nit::hasValidCheckDigit((string) $request->input('document'))) {
             throw \Illuminate\Validation\ValidationException::withMessages(['document' => 'El dígito de verificación del NIT no es correcto.']);
         }

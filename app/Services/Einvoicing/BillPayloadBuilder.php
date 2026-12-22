@@ -219,7 +219,7 @@ class BillPayloadBuilder
         $document = trim((string) $client->document);
         // A document written as a NIT with its check digit ("900123456-8") is a NIT even if nobody said so: a cédula
         // never carries one. Anything else without a type is taken for a cédula.
-        $inferredNit = ! $client->identification_type && preg_match('/^[\d.]{6,14}\s*-\s*\d$/', $document) === 1;
+        $inferredNit = ! $client->identification_type && Nit::looksLikeNit($document);
         $type = $client->identification_type ?: ($inferredNit ? '31' : '13');
         $legalOrganization = $client->legal_organization ?: ($type === '31' ? '1' : '2');
 

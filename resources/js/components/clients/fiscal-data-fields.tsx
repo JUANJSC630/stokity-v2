@@ -35,7 +35,7 @@ interface Municipality {
 }
 
 const SELECT_CLASS = cn(INPUT_CLASS, 'appearance-auto');
-const label = (municipality: Municipality) => `${municipality.name} · ${municipality.department}`;
+const label = (municipality: Municipality) => (municipality.department ? `${municipality.name} · ${municipality.department}` : municipality.name);
 
 /** Picks a municipality by typing part of its name; the form keeps its DANE code. */
 function MunicipalityField({ value, onChange, error }: { value: string; onChange: (code: string) => void; error?: string }) {
@@ -56,7 +56,10 @@ function MunicipalityField({ value, onChange, error }: { value: string; onChange
         axios
             .get<{ data: Municipality[] }>(route('einvoicing.municipalities', { code: value }), { signal: controller.signal })
             .then((response) => setSelected(response.data.data[0] ?? { code: value, name: value, department: '' }))
-            .catch(() => undefined);
+            .catch(() => {
+                // Keep the saved code visible, with its way to change it, instead of an empty box hiding a value that would be sent.
+                if (!controller.signal.aborted) setSelected({ code: value, name: `Municipio con código ${value}`, department: '' });
+            });
 
         return () => controller.abort();
         // eslint-disable-next-line react-hooks/exhaustive-deps
