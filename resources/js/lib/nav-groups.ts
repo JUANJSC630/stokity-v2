@@ -8,6 +8,7 @@ import {
     Building2,
     CalendarClock,
     CreditCard,
+    FileCheck2,
     Gem,
     HandCoins,
     History,
@@ -56,6 +57,14 @@ export const tenantNavGroups: NavGroup[] = [
                 href: '/sales',
                 icon: Banknote,
                 permission: 'sales.view',
+            },
+            {
+                title: 'Facturas electrónicas',
+                href: '/einvoicing',
+                icon: FileCheck2,
+                permission: 'einvoicing.view',
+                // Optional catalog module — fails closed (useModules).
+                module: 'einvoicing',
             },
             {
                 title: 'Clientes',

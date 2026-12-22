@@ -944,3 +944,218 @@ describe('the customer of the invoice', function () {
             ->and($second['customer'])->toMatchArray(['identification_document_code' => '13', 'identification' => '1020304050', 'legal_organization_code' => '2', 'names' => 'Ana Pérez']);
     });
 });
+
+describe('the list of electronic invoices', function () {
+    /** A user of the business with a default role (Encargado: sees only its branch). */
+    function listUser(array $world, string $role, ?Branch $branch = null): User
+    {
+        return app(TenantManager::class)->runAs($world['tenant'], function () use ($world, $role, $branch) {
+            $user = User::create([
+                'name' => $role.fake()->unique()->numerify('###'), 'email' => fake()->unique()->safeEmail(), 'password' => bcrypt('x'), 'role' => 'vendedor',
+                'branch_id' => ($branch ?? $world['branch'])->id, 'status' => true, 'email_verified_at' => now(),
+            ]);
+            $user->assignRole(Role::where('tenant_id', $world['tenant']->id)->where('name', $role)->firstOrFail());
+
+            return $user;
+        });
+    }
+
+    function seeList(object $test, array $world, array $query = [], ?User $as = null)
+    {
+        return $test->actingAs($as ?? $world['admin'])->get(route('einvoicing.index', $query));
+    }
+
+    it('shows each document with its state, newest first, and counts them by state', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $ok = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $refused = pharmSale($world, [['price' => 9000, 'quantity' => 1, 'rate' => 19]]);
+        $waiting = pharmSale($world, [['price' => 3000, 'quantity' => 1, 'rate' => 0]]);
+        ask($this, $world, $ok);
+        $simulator->dianRejection = ['message' => 'Documento rechazado por la DIAN', 'errors' => ['FAK24' => 'Regla: FAK24, Rechazo: El NIT del adquirente no es válido.']];
+        ask($this, $world, $refused);
+        $simulator->dianRejection = null;
+        $simulator->down = true;
+        ask($this, $world, $waiting);
+
+        seeList($this, $world)->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('einvoicing/index')
+            ->where('counts', ['validated' => 1, 'pending' => 1, 'rejected' => 1])
+            ->has('documents.data', 3)
+            ->where('documents.data.0.status', 'queued')
+            ->where('documents.data.0.sale.code', $waiting->code)
+            ->where('documents.data.1.status', 'rejected')
+            ->where('documents.data.1.error', 'Documento rechazado por la DIAN')
+            ->where('documents.data.1.rules', ['Regla: FAK24, Rechazo: El NIT del adquirente no es válido.'])
+            ->where('documents.data.2.status', 'validated')
+            ->where('documents.data.2.kind', 'bill')
+            ->where('documents.data.2.number', billOf($world, $ok)->number));
+    });
+
+    it('puts the key before a rule that does not carry it', function () {
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]]);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => ElectronicDocument::create(['sale_id' => $sale->id, 'kind' => 'bill', 'reference_code' => 'STK-R-1', 'status' => 'rejected', 'environment' => 'sandbox', 'total' => 1000])
+            ->forceFill(['last_error' => ['message' => 'x', 'details' => ['customer.identification' => ['El campo es obligatorio.', 'Debe ser numérico.'], 'FAK24' => 'FAK24 ya lo dice']]])->save());
+
+        $rules = seeList($this, $world)->inertiaProps('documents.data.0.rules');
+
+        // MySQL keeps the keys of a JSON column in its own order, so only what each line says is checked.
+        expect($rules)->toHaveCount(2)->toContain('customer.identification: El campo es obligatorio. Debe ser numérico.')->toContain('FAK24 ya lo dice');
+    });
+
+    it('filters by state group, by kind and by what was typed', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $first = pharmSale($world, [['price' => 4500, 'quantity' => 4, 'rate' => 0]]);
+        $second = pharmSale($world, [['price' => 9000, 'quantity' => 1, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $first);
+        giveBack($this, $world, $first, [0 => 1]);
+        $simulator->down = true;
+        ask($this, $world, $second);
+        $bill = billOf($world, $first);
+
+        seeList($this, $world, ['status' => 'pending'])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 1)->where('documents.data.0.sale.code', $second->code));
+        seeList($this, $world, ['status' => 'validated'])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 2));
+        seeList($this, $world, ['kind' => 'credit_note'])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 1)->where('documents.data.0.is_annulment', false));
+        seeList($this, $world, ['search' => $bill->number])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 1)->where('documents.data.0.number', $bill->number));
+        seeList($this, $world, ['search' => $first->code])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 2));
+        seeList($this, $world, ['search' => 'no-existe'])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 0));
+        seeList($this, $world, ['status' => 'cualquiera'])->assertSessionHasErrors('status');
+    });
+
+    it('takes a percent sign or an underscore in the search as plain text', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        pharmInvoiced($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+
+        seeList($this, $world, ['search' => '%'])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 0));
+        seeList($this, $world, ['search' => '_'])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 0));
+    });
+
+    it('searches for a zero and for a literal percent sign instead of ignoring them', function () {
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], null, ['code' => 'V-ABC']);
+        app(TenantManager::class)->runAs($world['tenant'], function () use ($sale) {
+            foreach (['STK-Z-1', 'STK-Z-0', 'STK-100%-X', 'STK-1000-X', 'STK-A_B'] as $reference) {
+                ElectronicDocument::create(['sale_id' => $sale->id, 'kind' => 'bill', 'reference_code' => $reference, 'status' => 'rejected', 'environment' => 'sandbox', 'total' => 1000]);
+            }
+        });
+        $refs = fn (string $term) => collect(seeList($this, $world, ['search' => $term])->inertiaProps('documents.data'))->pluck('reference_code')->sort()->values()->all();
+
+        expect($refs('0'))->toBe(['STK-100%-X', 'STK-1000-X', 'STK-Z-0'])
+            ->and($refs('0%'))->toBe(['STK-100%-X'])
+            ->and($refs('A_B'))->toBe(['STK-A_B'])
+            ->and($refs('A!B'))->toBe([]);
+    });
+
+    it('shows nothing to a branch-restricted user who has no branch', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        pharmInvoiced($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+        $lost = listUser($world, 'Encargado');
+        User::allTenants()->where('id', $lost->id)->update(['branch_id' => null]);
+
+        seeList($this, $world, as: $lost->fresh())->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 0)->where('counts', ['validated' => 0, 'pending' => 0, 'rejected' => 0]));
+    });
+
+    it('pages the documents twenty at a time', function () {
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]]);
+        app(TenantManager::class)->runAs($world['tenant'], function () use ($sale) {
+            foreach (range(1, 25) as $n) {
+                ElectronicDocument::create(['sale_id' => $sale->id, 'kind' => 'bill', 'reference_code' => "STK-P-{$n}", 'status' => 'rejected', 'environment' => 'sandbox', 'total' => 1000]);
+            }
+        });
+
+        seeList($this, $world)->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 20)->where('documents.total', 25)->where('documents.last_page', 2));
+        seeList($this, $world, ['page' => 2])->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 5));
+    });
+
+    it('shows a branch-restricted user only the documents of its branch, and never those of another business', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $other = app(TenantManager::class)->runAs($world['tenant'], fn () => Branch::factory()->create());
+        $otherBranchSale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]], null, ['branch_id' => $other->id]);
+        $own = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => $other->forceFill(['einvoice_numbering_range_id' => 389])->save());
+        pharmInvoiced($this, $world, $own);
+        pharmInvoiced($this, $world, $otherBranchSale);
+        $stranger = pharmWorld('Otra Farmacia');
+        pharmInvoiced($this, $stranger, pharmSale($stranger, [['price' => 100, 'quantity' => 1, 'rate' => 0]]));
+        $manager = listUser($world, 'Encargado');
+
+        seeList($this, $world, as: $manager)->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 1)->where('documents.data.0.sale.code', $own->code)->where('counts.validated', 1));
+        seeList($this, $world)->assertInertia(fn (AssertableInertia $page) => $page->has('documents.data', 2));
+    });
+
+    it('is for those with the permission, and only for a business with the module', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $off = pharmWorld('Sin Modulo', moduleOn: false);
+
+        seeList($this, $world, as: listUser($world, 'Vendedor'))->assertForbidden();
+        seeList($this, $world, as: listUser($world, 'Encargado'))->assertOk();
+        seeList($this, $off)->assertNotFound();
+        auth()->logout();
+        $this->get(route('einvoicing.index'))->assertRedirect();
+        expect(app(TenantManager::class)->runAs($world['tenant'], fn () => $world['admin']->can('einvoicing.view')))->toBeTrue();
+    });
+
+    it('says how to ask again for what is not settled, and for nothing else', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $bill = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $bill);
+        $simulator->noteRejection = ['message' => 'Nota rechazada por la DIAN', 'errors' => ['CAD04' => 'x']];
+        giveBack($this, $world, $bill, [0 => 1]);
+        $simulator->noteRejection = null;
+        $deleted = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $deleted);
+        $this->actingAs($world['admin'])->delete(route('sales.destroy', $deleted));
+
+        seeList($this, $world)->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('documents.data.0.kind', 'credit_note')
+            ->where('documents.data.0.is_annulment', true)
+            ->where('documents.data.0.sale.deleted', true)
+            ->where('documents.data.0.retry', null)
+            ->where('documents.data.1.status', 'validated')
+            ->where('documents.data.1.retry', null)
+            ->where('documents.data.2.status', 'rejected')
+            ->where('documents.data.2.retry.sale_return_id', notesOf($bill)[0]->sale_return_id)
+            ->where('documents.data.2.retry.annulment', false)
+            ->where('documents.data.3.status', 'validated')
+            ->where('documents.data.3.retry', null));
+    });
+
+    it('does not offer to retry to someone who cannot issue', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->down = true;
+        $world = pharmWorld();
+        ask($this, $world, pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]));
+        app(TenantManager::class)->runAs($world['tenant'], fn () => Role::where('tenant_id', $world['tenant']->id)->where('name', 'Encargado')->firstOrFail()->revokePermissionTo('einvoicing.issue'));
+
+        seeList($this, $world, as: listUser($world, 'Encargado'))->assertInertia(fn (AssertableInertia $page) => $page->where('can_issue', false)->where('documents.data.0.retry', null));
+    });
+
+    it('goes back to the list after a retry that started there, and to the sale otherwise', function () {
+        $simulator = (new FactusSimulator)->install();
+        $simulator->down = true;
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        ask($this, $world, $sale);
+        $simulator->down = false;
+
+        $this->actingAs($world['admin'])->post(route('einvoicing.sales.store', [$sale, 'from' => 'list']))->assertRedirect(route('einvoicing.index'))->assertSessionHas('success');
+        $this->actingAs($world['admin'])->post(route('einvoicing.sales.store', $sale))->assertRedirect(route('sales.show', $sale));
+
+        $note = pharmSale($world, [['price' => 9000, 'quantity' => 3, 'rate' => 19]]);
+        pharmInvoiced($this, $world, $note);
+        $simulator->down = true;
+        giveBack($this, $world, $note, [0 => 1]);
+        $simulator->down = false;
+        $returnId = notesOf($note)[0]->sale_return_id;
+
+        $this->actingAs($world['admin'])->post(route('einvoicing.returns.store', [$note, $returnId, 'from' => 'list']))->assertRedirect(route('einvoicing.index'))->assertSessionHas('success');
+    });
+});

@@ -180,7 +180,7 @@ class SaleReturnController extends Controller
     /**
      * Asks again for the electronic credit note of a return whose note did not go through the first time.
      */
-    public function creditNote(Sale $sale, SaleReturn $saleReturn): RedirectResponse
+    public function creditNote(Request $request, Sale $sale, SaleReturn $saleReturn): RedirectResponse
     {
         abort_unless($saleReturn->sale_id === $sale->id, 404);
         $user = Auth::user();
@@ -189,16 +189,16 @@ class SaleReturnController extends Controller
         try {
             $document = $this->invoices->issueCreditNote($saleReturn);
         } catch (EinvoicingException $e) {
-            return redirect()->route('sales.show', $sale)->with('error', $e->getMessage());
+            return $this->backTo($request, $sale)->with('error', $e->getMessage());
         }
 
         if ($document === null) {
-            return redirect()->route('sales.show', $sale)->with('error', 'Esta venta no tiene una factura electrónica validada: no hay nada que acreditar.');
+            return $this->backTo($request, $sale)->with('error', 'Esta venta no tiene una factura electrónica validada: no hay nada que acreditar.');
         }
 
         return $document->isValidated()
-            ? redirect()->route('sales.show', $sale)->with('success', "Nota crédito electrónica {$document->number} validada por la DIAN.")
-            : redirect()->route('sales.show', $sale)->with('error', $document->last_error['message'] ?? 'No se pudo emitir la nota crédito electrónica.');
+            ? $this->backTo($request, $sale)->with('success', "Nota crédito electrónica {$document->number} validada por la DIAN.")
+            : $this->backTo($request, $sale)->with('error', $document->last_error['message'] ?? 'No se pudo emitir la nota crédito electrónica.');
     }
 
     /**
@@ -222,5 +222,11 @@ class SaleReturnController extends Controller
         }
 
         return $response->with('warning', 'La devolución quedó registrada, pero la nota crédito electrónica quedó pendiente: '.($document->last_error['message'] ?? 'inténtalo de nuevo desde la venta.'));
+    }
+
+    /** Back to where the request came from: the list of electronic invoices, or the sale. */
+    private function backTo(Request $request, Sale $sale): RedirectResponse
+    {
+        return $request->query('from') === 'list' ? redirect()->route('einvoicing.index') : redirect()->route('sales.show', $sale);
     }
 }
