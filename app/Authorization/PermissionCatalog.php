@@ -487,6 +487,7 @@ class PermissionCatalog
     {
         return [
             'einvoicing.issue' => ['module' => 'einvoicing', 'label' => 'Emitir la factura electrónica de una venta', 'requires' => ['sales.view'], 'feature' => 'einvoicing'],
+            'einvoicing.view' => ['module' => 'einvoicing', 'label' => 'Ver la lista de facturas electrónicas del negocio', 'requires' => ['sales.view'], 'feature' => 'einvoicing'],
         ];
     }
 
