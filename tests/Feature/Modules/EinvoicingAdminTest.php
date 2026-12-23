@@ -121,6 +121,31 @@ describe('credentials', function () {
     });
 });
 
+describe('IVA of the products at zero', function () {
+    it('starts as excluded, lets the business choose exempt and keeps the choice when nothing is sent', function () {
+        $world = einvoicingTenant();
+
+        saveAccount($this, $world['tenant'])->assertSessionHasNoErrors();
+        expect(einvoicingAccountOf($world['tenant'])->zero_rate_vat)->toBe('excluded');
+
+        saveAccount($this, $world['tenant'], ['zero_rate_vat' => 'exempt'])->assertSessionHasNoErrors();
+        expect(einvoicingAccountOf($world['tenant'])->zero_rate_vat)->toBe('exempt');
+
+        saveAccount($this, $world['tenant'])->assertSessionHasNoErrors();
+        expect(einvoicingAccountOf($world['tenant'])->zero_rate_vat)->toBe('exempt');
+
+        $this->actingAs(einvoicingOwner())->get(route('admin.tenants.einvoicing.show', $world['tenant']))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('account.zero_rate_vat', 'exempt'));
+    });
+
+    it('refuses a treatment that is not a choice for a product at 0 %', function () {
+        $world = einvoicingTenant();
+
+        saveAccount($this, $world['tenant'], ['zero_rate_vat' => 'taxed'])->assertSessionHasErrors('zero_rate_vat');
+        saveAccount($this, $world['tenant'], ['zero_rate_vat' => 'cualquiera'])->assertSessionHasErrors('zero_rate_vat');
+    });
+});
+
 describe('connection and ranges', function () {
     it('checks the connection, finds the company and the package that is left, and marks it verified', function () {
         (new FactusSimulator('1113656855'))->install();

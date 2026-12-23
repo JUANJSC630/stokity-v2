@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $mode
  * @property \Illuminate\Support\Carbon|null $automatic_since
  * @property bool $is_vat_responsible
+ * @property string $zero_rate_vat
  * @property int|null $credit_note_range_id
  * @property \Illuminate\Support\Carbon|null $verified_at
  */

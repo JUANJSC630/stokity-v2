@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\ProductManufacturing;
+use App\Enums\VatTreatment;
 use App\Models\ProductTag;
 use App\Rules\TenantExists;
 use App\Rules\UploadableImage;
@@ -75,6 +76,7 @@ class ProductRequest extends FormRequest
             'discount_ends_on' => 'nullable|date',
             'commission_percent' => 'nullable|numeric|min:0|max:100',
             'tax' => 'required|numeric|min:0|max:100',
+            'vat_treatment' => ['nullable', Rule::in(VatTreatment::atZeroRate())],
             'stock' => $this->isMethod('POST') && $this->input('type', 'producto') === 'producto'
                 ? 'required|integer|min:0'
                 : 'sometimes|nullable|integer|min:0',
@@ -123,6 +125,7 @@ class ProductRequest extends FormRequest
             'discount_ends_on' => 'fecha fin del descuento',
             'commission_percent' => 'comisión',
             'tax' => 'impuesto',
+            'vat_treatment' => 'tratamiento del IVA',
             'stock' => 'inventario',
             'min_stock' => 'inventario mínimo',
             'image' => 'imagen',

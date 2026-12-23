@@ -3,7 +3,16 @@ import { ImageUpload } from '@/components/image-upload';
 import { ControlFlagsFields, emptyControlFlags, type ControlFlagsData } from '@/components/products/control-flags';
 import { DrugInfoFields, emptyDrugInfo, type DrugInfoData } from '@/components/products/drug-info-fields';
 import { emptyPresentations, PresentationFields, type PresentationData } from '@/components/products/presentation-fields';
-import { CommissionField, MoneyField, NumberField, PromotionFields, SwitchRow, TaxField, TypeSwitch } from '@/components/products/product-fields';
+import {
+    CommissionField,
+    MoneyField,
+    NumberField,
+    PromotionFields,
+    SwitchRow,
+    TaxField,
+    TypeSwitch,
+    VatTreatmentField,
+} from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields, type StorefrontInfoData } from '@/components/products/storefront-info-fields';
 import { TagPicker } from '@/components/products/tag-picker';
 import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect } from '@/components/sales/form-fields';
@@ -75,6 +84,7 @@ export default function Create({ categories = [], branches = [], tags = [], user
             discount_percent: number | '';
             discount_ends_on: string;
             commission_percent: number | '';
+            vat_treatment: '' | 'exempt' | 'excluded';
             tax: number;
             stock: number | '';
             min_stock: number | '';
@@ -98,6 +108,7 @@ export default function Create({ categories = [], branches = [], tags = [], user
         discount_percent: '',
         discount_ends_on: '',
         commission_percent: '',
+        vat_treatment: '',
         tax: defaultTax,
         stock: '',
         min_stock: '',
@@ -397,6 +408,17 @@ export default function Create({ categories = [], branches = [], tags = [], user
                                     onEndsOn={(value) => form.setData('discount_ends_on', value)}
                                     percentError={form.errors.discount_percent}
                                     endsOnError={form.errors.discount_ends_on}
+                                />
+                            )}
+                            {moduleEnabled('einvoicing') && (
+                                <VatTreatmentField
+                                    value={form.data.vat_treatment}
+                                    tax={Number(form.data.tax)}
+                                    onChange={(value) => {
+                                        form.setData('vat_treatment', value);
+                                        form.clearErrors('vat_treatment');
+                                    }}
+                                    error={form.errors.vat_treatment}
                                 />
                             )}
                             {moduleEnabled('commissions') && (

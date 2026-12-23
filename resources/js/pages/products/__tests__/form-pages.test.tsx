@@ -202,6 +202,7 @@ describe('New product', () => {
             discount_percent: '',
             discount_ends_on: '',
             commission_percent: '',
+            vat_treatment: '',
             tax: 19,
             stock: 12,
             min_stock: 3,
@@ -324,6 +325,47 @@ describe('Product forms without a web store', () => {
         expect(screen.queryByText('Etiquetas')).not.toBeInTheDocument();
         expect(screen.queryByText('Ley 1480', { exact: false })).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Material')).not.toBeInTheDocument();
+    });
+});
+
+describe('Product forms: IVA of a product at 0 % on an electronic invoice', () => {
+    it('has no such field without the module', () => {
+        renderCreate();
+        fireEvent.click(screen.getByRole('button', { name: 'Sin IVA (0%)' }));
+
+        expect(document.getElementById('vat_treatment')).toBeNull();
+    });
+
+    it('offers it with the module only while the product has no IVA, empty by default, and sends the choice', () => {
+        env.features = ['einvoicing'];
+        renderCreate();
+        expect(document.getElementById('vat_treatment')).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sin IVA (0%)' }));
+        expect((document.getElementById('vat_treatment') as HTMLSelectElement).value).toBe('');
+
+        typeInto('name', 'Acetaminofén');
+        typeInto('code', 'ACE-1');
+        fireEvent.change(combos()[0], { target: { value: '1' } });
+        fireEvent.change(combos()[1], { target: { value: '2' } });
+        typeInto('sale_price', '1000');
+        typeInto('stock', '1');
+        typeInto('min_stock', '1');
+        fireEvent.change(document.getElementById('vat_treatment') as HTMLSelectElement, { target: { value: 'excluded' } });
+        submitForm(/Guardar Producto/);
+
+        expect(env.post).toHaveBeenCalledWith('/products', expect.anything(), expect.objectContaining({ vat_treatment: 'excluded' }));
+    });
+
+    it('takes the field away again when the product starts paying IVA', () => {
+        env.features = ['einvoicing'];
+        renderCreate();
+        fireEvent.click(screen.getByRole('button', { name: 'Sin IVA (0%)' }));
+        expect(document.getElementById('vat_treatment')).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'IVA 19%' }));
+
+        expect(document.getElementById('vat_treatment')).toBeNull();
     });
 });
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\VatTreatment;
 use App\Models\EinvoicingAccount;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -33,6 +34,7 @@ class UpdateEinvoicingAccountRequest extends FormRequest
             'mode' => ['nullable', Rule::in(EinvoicingAccount::MODES)],
             'confirm_automatic' => ['nullable', 'boolean'],
             'is_vat_responsible' => ['required', 'boolean'],
+            'zero_rate_vat' => ['nullable', Rule::in(VatTreatment::atZeroRate())],
             'credit_note_range_id' => ['nullable', 'integer', 'min:1'],
         ];
     }

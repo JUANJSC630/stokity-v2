@@ -234,6 +234,8 @@ export interface Product {
     discount_ends_on?: string | null;
     /** Percentage of the list price the seller earns (optional commissions module). */
     commission_percent?: number | null;
+    /** How a product at 0 % of IVA goes on an electronic invoice (optional einvoicing module); null follows the business. */
+    vat_treatment?: 'exempt' | 'excluded' | null;
     /** POS only: the list price when `sale_price` already carries the promotion. */
     list_price?: number | null;
     created_at: string;

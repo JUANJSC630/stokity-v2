@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\VatTreatment;
 use App\Models\Concerns\BelongsToTenant;
 use App\Services\Commissions\CommissionService;
 use App\Tenancy\TenantManager;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property float|null $list_price
  * @property float $subtotal
  * @property float|null $tax_rate
+ * @property string|null $vat_treatment
  * @property float|null $commission_percent
  * @property float|null $commission_amount
  * @property \App\Models\Sale $sale
@@ -55,11 +57,15 @@ class SaleProduct extends Model
      */
     private function stampTaxRate(): void
     {
-        if ($this->tax_rate !== null || ! (app(TenantManager::class)->get()?->hasFeature('einvoicing') ?? false)) {
+        if (! (app(TenantManager::class)->get()?->hasFeature('einvoicing') ?? false)) {
             return;
         }
 
-        $this->tax_rate = $this->product?->tax ?? 0;
+        $this->tax_rate ??= $this->product?->tax ?? 0;
+        // What an item at 0 % was when it was sold: the product's own choice, or what the business decided for them.
+        $this->vat_treatment ??= (float) $this->tax_rate > 0
+            ? VatTreatment::Taxed->value
+            : (data_get($this->product, 'vat_treatment') ?? EinvoicingAccount::query()->value('zero_rate_vat') ?? VatTreatment::Excluded->value);
     }
 
     protected $fillable = [

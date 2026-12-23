@@ -1746,3 +1746,87 @@ describe('switching a business to automatic', function () {
         $this->actingAs($manual['admin'])->get(route('sales.show', $saleManual))->assertInertia(fn (AssertableInertia $page) => $page->where('electronicInvoice.automatic', false));
     });
 });
+
+describe('IVA treatment of the products', function () {
+    function vatProductPayload(array $world, array $overrides = []): array
+    {
+        return array_merge([
+            'name' => 'Producto IVA '.uniqid(), 'code' => 'IVA-'.uniqid(), 'sale_price' => 5000, 'purchase_price' => 3000, 'tax' => 0, 'stock' => 10, 'min_stock' => 1,
+            'category_id' => $world['category']->id, 'branch_id' => $world['branch']->id, 'type' => 'producto', 'status' => true,
+        ], $overrides);
+    }
+
+    function savedVat(array $world, string $code): ?string
+    {
+        return app(TenantManager::class)->runAs($world['tenant'], fn () => Product::where('code', $code)->value('vat_treatment'));
+    }
+
+    it('keeps on the sale line what the product was treated as then, and invoices it that way even if it changes after', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0], ['price' => 10000, 'quantity' => 1, 'rate' => 19]]);
+        $lines = SaleProduct::allTenants()->where('sale_id', $sale->id)->orderBy('id')->get();
+
+        expect($lines->pluck('vat_treatment')->all())->toBe(['excluded', 'taxed']);
+
+        app(TenantManager::class)->runAs($world['tenant'], fn () => $world['account']->forceFill(['zero_rate_vat' => 'exempt'])->save());
+        ask($this, $world, $sale);
+
+        expect($simulator->accepted()[0]['items'][0]['taxes'])->toBe([['is_excluded' => true]])->and($simulator->accepted()[0]['items'][1]['taxes'])->toBe([['code' => '01', 'rate' => '19.00']]);
+    });
+
+    it('stamps what the product itself says, and the business default for the rest', function () {
+        $world = pharmWorld();
+        app(TenantManager::class)->runAs($world['tenant'], fn () => $world['account']->forceFill(['zero_rate_vat' => 'exempt'])->save());
+        $sale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0], ['price' => 3000, 'quantity' => 1, 'rate' => 0]]);
+        $first = SaleProduct::allTenants()->where('sale_id', $sale->id)->orderBy('id')->first();
+        Product::allTenants()->where('id', $first->product_id)->update(['vat_treatment' => 'excluded']);
+        $again = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]]);
+        Product::allTenants()->where('id', SaleProduct::allTenants()->where('sale_id', $again->id)->value('product_id'))->update(['vat_treatment' => 'excluded']);
+        $third = app(TenantManager::class)->runAs($world['tenant'], fn () => SaleProduct::create(['sale_id' => $again->id, 'product_id' => $first->product_id, 'quantity' => 1, 'price' => 5000, 'subtotal' => 5000]));
+
+        expect(SaleProduct::allTenants()->where('sale_id', $sale->id)->pluck('vat_treatment')->all())->toBe(['exempt', 'exempt'])
+            ->and($third->fresh()->vat_treatment)->toBe('excluded');
+    });
+
+    it('leaves the line alone for a business without the module', function () {
+        $world = pharmWorld('Sin Modulo', moduleOn: false);
+        $sale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]]);
+
+        expect(SaleProduct::allTenants()->where('sale_id', $sale->id)->value('vat_treatment'))->toBeNull();
+    });
+
+    it('lets the product form choose it for a product at 0 % and clears it for a taxed one', function () {
+        $world = pharmWorld();
+
+        $this->actingAs($world['admin'])->post(route('products.store'), vatProductPayload($world, ['code' => 'V-EXE', 'vat_treatment' => 'exempt']))->assertSessionHasNoErrors();
+        $this->actingAs($world['admin'])->post(route('products.store'), vatProductPayload($world, ['code' => 'V-EXC', 'vat_treatment' => 'excluded']))->assertSessionHasNoErrors();
+        $this->actingAs($world['admin'])->post(route('products.store'), vatProductPayload($world, ['code' => 'V-GRA', 'tax' => 19, 'vat_treatment' => 'exempt']))->assertSessionHasNoErrors();
+        $this->actingAs($world['admin'])->post(route('products.store'), vatProductPayload($world, ['code' => 'V-DEF']))->assertSessionHasNoErrors();
+
+        expect(savedVat($world, 'V-EXE'))->toBe('exempt')->and(savedVat($world, 'V-EXC'))->toBe('excluded')->and(savedVat($world, 'V-GRA'))->toBeNull()->and(savedVat($world, 'V-DEF'))->toBeNull();
+    });
+
+    it('clears it when a product starts paying IVA and keeps it otherwise on an update', function () {
+        $world = pharmWorld();
+        $this->actingAs($world['admin'])->post(route('products.store'), vatProductPayload($world, ['code' => 'V-UPD', 'vat_treatment' => 'excluded']));
+        $product = app(TenantManager::class)->runAs($world['tenant'], fn () => Product::where('code', 'V-UPD')->firstOrFail());
+
+        $this->actingAs($world['admin'])->put(route('products.update', $product), vatProductPayload($world, ['code' => 'V-UPD', 'name' => $product->name, 'vat_treatment' => 'exempt']))->assertSessionHasNoErrors();
+        expect(savedVat($world, 'V-UPD'))->toBe('exempt');
+
+        $this->actingAs($world['admin'])->put(route('products.update', $product), vatProductPayload($world, ['code' => 'V-UPD', 'name' => $product->name, 'tax' => 19, 'vat_treatment' => 'exempt']))->assertSessionHasNoErrors();
+        expect(savedVat($world, 'V-UPD'))->toBeNull();
+    });
+
+    it('refuses what is not a choice, and ignores it for a business without the module', function () {
+        $world = pharmWorld();
+        $off = pharmWorld('Sin Modulo', moduleOn: false);
+
+        $this->actingAs($world['admin'])->post(route('products.store'), vatProductPayload($world, ['code' => 'V-BAD', 'vat_treatment' => 'taxed']))->assertSessionHasErrors('vat_treatment');
+        $this->actingAs($off['admin'])->post(route('products.store'), vatProductPayload($off, ['code' => 'V-OFF', 'vat_treatment' => 'exempt']))->assertSessionHasNoErrors();
+
+        expect(savedVat($world, 'V-BAD'))->toBeNull()->and(savedVat($off, 'V-OFF'))->toBeNull()
+            ->and(app(TenantManager::class)->runAs($off['tenant'], fn () => Product::where('code', 'V-OFF')->exists()))->toBeTrue();
+    });
+});

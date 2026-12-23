@@ -22,6 +22,7 @@ interface Props {
     account: {
         environment: 'sandbox' | 'production';
         mode: 'on_request' | 'automatic';
+        zero_rate_vat: 'excluded' | 'exempt';
         automatic_since: string | null;
         is_vat_responsible: boolean;
         credit_note_range_id: number | null;
@@ -68,6 +69,7 @@ export default function TenantEinvoicing({ tenant, account, business_nit, branch
         username: '',
         password: '',
         is_vat_responsible: account?.is_vat_responsible ?? true,
+        zero_rate_vat: account?.zero_rate_vat ?? 'excluded',
         credit_note_range_id: account?.credit_note_range_id ? String(account.credit_note_range_id) : '',
     });
     const [branchRanges, setBranchRanges] = useState<Record<number, string>>(
@@ -200,6 +202,30 @@ export default function TenantEinvoicing({ tenant, account, business_nit, branch
                             />
                             El negocio es responsable de IVA
                         </label>
+                        {form.data.is_vat_responsible ? (
+                            <div className="space-y-1.5">
+                                <label htmlFor="zero_rate_vat" className="text-xs font-medium">
+                                    Los productos con IVA 0 se facturan como
+                                </label>
+                                <select
+                                    id="zero_rate_vat"
+                                    className={SELECT}
+                                    value={form.data.zero_rate_vat}
+                                    onChange={(e) => form.setData('zero_rate_vat', e.target.value as 'excluded' | 'exempt')}
+                                >
+                                    <option value="excluded">Excluidos de IVA (lo más común en una tienda)</option>
+                                    <option value="exempt">Exentos de IVA (tarifa 0 %)</option>
+                                </select>
+                                <p className="text-xs text-muted-foreground">
+                                    Cada producto puede decidir distinto desde su formulario. Un negocio no responsable de IVA factura todo como
+                                    excluido.
+                                </p>
+                            </div>
+                        ) : (
+                            <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                                Negocio no responsable de IVA: todos los productos se facturan como excluidos.
+                            </p>
+                        )}
                         <div className="space-y-1.5">
                             <label htmlFor="mode" className="text-xs font-medium">
                                 Cómo se factura
