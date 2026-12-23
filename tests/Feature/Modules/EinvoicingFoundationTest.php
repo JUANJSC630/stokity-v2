@@ -141,6 +141,60 @@ describe('module', function () {
     });
 });
 
+describe('who the invoice goes to', function () {
+    function customerOf(array $world, Sale $sale, ?array $given = null): array
+    {
+        return app(TenantManager::class)->runAs($world['tenant'], fn () => (new BillPayloadBuilder)->build($sale->fresh(), $world['account']->fresh(), 389, 'STK-T-9', $given))['payload']['customer'];
+    }
+
+    it('sends the address only together with its municipality, because the DIAN warns about half of it', function (?string $address, ?string $municipality, bool $sent) {
+        $world = invoiceWorld();
+        $client = app(TenantManager::class)->runAs($world['tenant'], function () use ($address, $municipality) {
+            $client = Client::factory()->create(['name' => 'Ana Pérez', 'document' => '1020304050', 'address' => $address, 'email' => 'ana@cliente.test']);
+            $client->forceFill(['municipality_code' => $municipality])->save();
+
+            return $client;
+        });
+        $sale = invoiceSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], 1000, [], $client);
+
+        $customer = customerOf($world, $sale);
+
+        expect(array_key_exists('address', $customer))->toBe($sent)->and(array_key_exists('municipality_code', $customer))->toBe($sent)->and($customer['email'])->toBe('ana@cliente.test');
+    })->with([
+        'both' => ['Calle 1', '68679', true],
+        'address only' => ['Calle 1', null, false],
+        'municipality only' => [null, '68679', false],
+        'neither' => [null, null, false],
+    ]);
+
+    it('invoices to what was written at the counter, not to the client of the sale', function () {
+        $world = invoiceWorld();
+        $sale = invoiceSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], 1000);
+
+        $person = customerOf($world, $sale, ['identification_type' => '13', 'identification' => '1020304050', 'name' => 'Ana Pérez', 'email' => 'ana@cliente.test']);
+        $company = customerOf($world, $sale, ['identification_type' => '31', 'identification' => '900123456-8', 'name' => 'Aliada SAS', 'email' => null]);
+
+        expect($person)->toBe(['identification_document_code' => '13', 'legal_organization_code' => '2', 'tribute_code' => 'ZZ', 'identification' => '1020304050', 'names' => 'Ana Pérez', 'email' => 'ana@cliente.test'])
+            ->and($company)->toBe(['identification_document_code' => '31', 'legal_organization_code' => '1', 'tribute_code' => 'ZZ', 'identification' => '900123456', 'dv' => '8', 'company' => 'Aliada SAS']);
+    });
+
+    it('goes to consumidor final when nothing was written, keeping only an e-mail if one was given', function () {
+        $world = invoiceWorld();
+        $sale = invoiceSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], 1000);
+
+        expect(customerOf($world, $sale, ['identification' => null, 'identification_type' => null, 'name' => null, 'email' => null]))->toBe(['identification_document_code' => '13', 'identification' => '222222222222', 'names' => 'Consumidor final', 'legal_organization_code' => '2', 'tribute_code' => 'ZZ'])
+            ->and(customerOf($world, $sale, ['identification' => '', 'email' => 'ana@cliente.test']))->toHaveKey('email', 'ana@cliente.test')->toHaveKey('names', 'Consumidor final');
+    });
+
+    it('takes a NIT for a company and a cédula for a person when the type was not written', function () {
+        $world = invoiceWorld();
+        $sale = invoiceSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], 1000);
+
+        expect(customerOf($world, $sale, ['identification' => '900123456-8', 'name' => 'Aliada SAS']))->toMatchArray(['identification_document_code' => '31', 'legal_organization_code' => '1', 'company' => 'Aliada SAS'])
+            ->and(customerOf($world, $sale, ['identification' => '1020304050', 'name' => 'Ana Pérez']))->toMatchArray(['identification_document_code' => '13', 'legal_organization_code' => '2', 'names' => 'Ana Pérez']);
+    });
+});
+
 describe('the establishment that issues the invoice', function () {
     function withBranch(array $world, array $fields): void
     {
@@ -329,10 +383,11 @@ describe('invoice body', function () {
             'identification' => '900123456',
             'dv' => '7',
             'company' => 'Distribuidora Andina SAS',
-            'address' => 'Calle 1 # 2-3',
             'email' => 'compras@andina.test',
             'phone' => '3001234567',
+            'address' => 'Calle 1 # 2-3',
             'municipality_code' => '11001',
+            'country_code' => 'CO',
         ])
             ->and($bill['send_email'])->toBeTrue()
             ->and($bill['payment_details'][0]['payment_method_code'])->toBe('47');

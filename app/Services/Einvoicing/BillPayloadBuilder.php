@@ -32,11 +32,12 @@ class BillPayloadBuilder
     private const CREDIT_TOTAL_TOLERANCE_CENTS = 100;
 
     /**
+     * @param  array<string, mixed>|null  $customer  who the invoice goes to when it is not the client of the sale (see customer())
      * @return array{payload: array<string, mixed>, total: string}
      *
      * @throws EinvoicingException
      */
-    public function build(Sale $sale, EinvoicingAccount $account, int $numberingRangeId, string $referenceCode): array
+    public function build(Sale $sale, EinvoicingAccount $account, int $numberingRangeId, string $referenceCode, ?array $customer = null): array
     {
         if ($sale->wholesale_sale_id !== null) {
             throw new EinvoicingException('Las ventas mayoristas todavía no se facturan electrónicamente.');
@@ -74,7 +75,7 @@ class BillPayloadBuilder
             'observation' => $credit === null ? "Venta {$sale->code}" : "Venta a crédito {$sale->code}",
             'payment_details' => [self::paymentDetail($sale, $credit, $totalCents)],
             'cash_rounding_amount' => self::money($roundingCents),
-            'customer' => self::customer($sale->client),
+            'customer' => self::customer($sale->client, $customer),
             'items' => array_map(fn (array $line) => $line['item'], $lines),
         ];
         if ($establishment = self::establishment($sale)) {
@@ -92,11 +93,12 @@ class BillPayloadBuilder
      * adds up to what was paid.
      *
      * @param  array<int, int>  $units  product_id => units credited
+     * @param  array<string, mixed>|null  $customer  the customer the invoice was issued to, so the note names the same one
      * @return array{payload: array<string, mixed>, total: string}
      *
      * @throws EinvoicingException
      */
-    public function buildCreditNote(Sale $sale, EinvoicingAccount $account, int $numberingRangeId, string $referenceCode, string $billNumber, int $concept, array $units, int $targetCents, string $observation): array
+    public function buildCreditNote(Sale $sale, EinvoicingAccount $account, int $numberingRangeId, string $referenceCode, string $billNumber, int $concept, array $units, int $targetCents, string $observation, ?array $customer = null): array
     {
         $sale->loadMissing(['saleProducts.product' => fn ($query) => $query->withTrashed(), 'client']);
 
@@ -124,7 +126,7 @@ class BillPayloadBuilder
                 'observation' => $observation,
                 'payment_details' => [self::paymentDetail($sale, $this->creditOf($sale), $targetCents)],
                 'cash_rounding_amount' => self::money($roundingCents),
-                'customer' => self::customer($sale->client),
+                'customer' => self::customer($sale->client, $customer),
                 'items' => array_map(fn (array $line) => $line['item'], $lines),
             ],
             'total' => self::money($targetCents),
@@ -264,16 +266,23 @@ class BillPayloadBuilder
     /**
      * @return array<string, string>
      */
-    private static function customer(?Client $client): array
+    /**
+     * Who the invoice goes to. The law asks of the buyer only a name, an identification and an e-mail: with nothing
+     * given it is "consumidor final". $given is what was written when the invoice was asked for (identification_type,
+     * identification, name, email); without it, the client of the sale. The address is sent only together with its
+     * municipality: the DIAN warns about an incomplete one, and nobody has to give it.
+     *
+     * @param  array<string, mixed>|null  $given
+     * @return array<string, string>
+     */
+    private static function customer(?Client $client, ?array $given = null): array
     {
+        if ($given !== null) {
+            return self::fromGiven($given);
+        }
+
         if ($client === null || self::isFinalConsumer($client)) {
-            return [
-                'identification_document_code' => '13',
-                'identification' => self::FINAL_CONSUMER_ID,
-                'names' => 'Consumidor final',
-                'legal_organization_code' => '2',
-                'tribute_code' => 'ZZ',
-            ];
+            return self::finalConsumer(null);
         }
 
         $document = trim((string) $client->document);
@@ -283,10 +292,65 @@ class BillPayloadBuilder
         $type = $client->identification_type ?: ($inferredNit ? '31' : '13');
         $legalOrganization = $client->legal_organization ?: ($type === '31' ? '1' : '2');
 
+        $customer = self::identified($type, $document, $legalOrganization, (string) $client->name, $client->tribute_code ?: 'ZZ');
+
+        foreach (['email' => $client->email, 'phone' => $client->phone] as $key => $value) {
+            if (filled($value)) {
+                $customer[$key] = (string) $value;
+            }
+        }
+        if (filled($client->address) && filled($client->municipality_code)) {
+            $customer['address'] = (string) $client->address;
+            $customer['municipality_code'] = (string) $client->municipality_code;
+            $customer['country_code'] = 'CO';
+        }
+
+        return $customer;
+    }
+
+    /**
+     * @param  array<string, mixed>  $given
+     * @return array<string, string>
+     */
+    private static function fromGiven(array $given): array
+    {
+        $email = filled($given['email'] ?? null) ? (string) $given['email'] : null;
+        $document = trim((string) ($given['identification'] ?? ''));
+        if ($document === '') {
+            return self::finalConsumer($email);
+        }
+
+        $type = (string) ($given['identification_type'] ?? '') ?: (Nit::looksLikeNit($document) ? '31' : '13');
+        $legalOrganization = (string) ($given['legal_organization'] ?? '') ?: ($type === '31' ? '1' : '2');
+        $customer = self::identified($type, $document, $legalOrganization, (string) ($given['name'] ?? ''), 'ZZ');
+        if ($email !== null) {
+            $customer['email'] = $email;
+        }
+
+        return $customer;
+    }
+
+    /** @return array<string, string> */
+    private static function finalConsumer(?string $email): array
+    {
+        $customer = [
+            'identification_document_code' => '13',
+            'identification' => self::FINAL_CONSUMER_ID,
+            'names' => 'Consumidor final',
+            'legal_organization_code' => '2',
+            'tribute_code' => 'ZZ',
+        ];
+
+        return $email === null ? $customer : $customer + ['email' => $email];
+    }
+
+    /** @return array<string, string> */
+    private static function identified(string $type, string $document, string $legalOrganization, string $name, string $tributeCode): array
+    {
         $customer = [
             'identification_document_code' => $type,
             'legal_organization_code' => $legalOrganization,
-            'tribute_code' => $client->tribute_code ?: 'ZZ',
+            'tribute_code' => $tributeCode,
         ];
 
         if ($type === '31') {
@@ -299,13 +363,7 @@ class BillPayloadBuilder
             $customer['identification'] = preg_replace('/[^0-9A-Za-z]/', '', $document) ?? '';
         }
 
-        $customer[$legalOrganization === '1' ? 'company' : 'names'] = $client->name;
-
-        foreach (['address' => $client->address, 'email' => $client->email, 'phone' => $client->phone, 'municipality_code' => $client->municipality_code] as $key => $value) {
-            if (filled($value)) {
-                $customer[$key] = (string) $value;
-            }
-        }
+        $customer[$legalOrganization === '1' ? 'company' : 'names'] = $name;
 
         return $customer;
     }

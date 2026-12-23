@@ -1,9 +1,11 @@
+import { IDENTIFICATION_TYPES } from '@/components/clients/fiscal-data-fields';
 import { DocumentActions } from '@/components/einvoicing/document-actions';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatDateTime } from '@/lib/format';
 import { router } from '@inertiajs/react';
 import { FileCheck2, FileWarning, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 
 export interface CreditNote {
     id: number | null;
@@ -17,7 +19,17 @@ export interface CreditNote {
     can_issue: boolean;
 }
 
+/** What the invoice of a sale will say about who it goes to: the client of the sale, or what was written last time. */
+export type InvoiceCustomer = {
+    identification_type: string;
+    identification: string;
+    name: string;
+    email: string;
+};
+
 export interface ElectronicInvoice {
+    /** Who the invoice will go to, to prefill the form that asks for it. */
+    customer?: InvoiceCustomer;
     /** The business invoices every new sale by itself, a few minutes after it. */
     automatic?: boolean;
     id: number | null;
@@ -33,10 +45,125 @@ export interface ElectronicInvoice {
     credit_notes?: CreditNote[];
 }
 
+const FIELD = 'h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-base sm:h-9 sm:text-sm aria-[invalid=true]:border-destructive';
+
+/**
+ * The only thing a seller may ask for to invoice (DIAN, Res. 165/2023): type and number of the document, name and
+ * e-mail. Everything blank invoices to consumidor final.
+ */
+function CustomerDialog({
+    saleId,
+    open,
+    onOpenChange,
+    prefill,
+}: {
+    saleId: number;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    prefill: InvoiceCustomer;
+}) {
+    const [form, setForm] = useState<InvoiceCustomer>({ ...prefill, identification_type: prefill.identification_type || '13' });
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [sending, setSending] = useState(false);
+    const set = (key: keyof InvoiceCustomer, value: string) => setForm((current) => ({ ...current, [key]: value }));
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        router.post(
+            route('einvoicing.sales.store', saleId),
+            { customer: form },
+            {
+                preserveScroll: true,
+                onStart: () => {
+                    setSending(true);
+                    setErrors({});
+                },
+                onError: (found) => setErrors(found),
+                onSuccess: () => onOpenChange(false),
+                onFinish: () => setSending(false),
+            },
+        );
+    };
+
+    const field = (key: keyof InvoiceCustomer, label: string, props: { type?: string; autoComplete?: string; inputMode?: 'numeric' } = {}) => (
+        <div className="flex flex-col gap-1.5">
+            <label htmlFor={`customer-${key}`} className="text-sm font-medium">
+                {label}
+            </label>
+            <input
+                id={`customer-${key}`}
+                className={FIELD}
+                value={form[key]}
+                onChange={(e) => set(key, e.target.value)}
+                aria-invalid={errors[`customer.${key}`] ? true : undefined}
+                autoComplete="off"
+                {...props}
+            />
+            {errors[`customer.${key}`] && (
+                <p role="alert" className="text-xs text-destructive">
+                    {errors[`customer.${key}`]}
+                </p>
+            )}
+        </div>
+    );
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <form onSubmit={submit} className="flex flex-col gap-4">
+                    <DialogHeader>
+                        <DialogTitle>Factura electrónica</DialogTitle>
+                        <DialogDescription>
+                            Solo se piden estos datos. Si el cliente no los da, déjalos vacíos y se factura a consumidor final.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex flex-col gap-1.5">
+                        <label htmlFor="customer-identification_type" className="text-sm font-medium">
+                            Tipo de documento
+                        </label>
+                        <select
+                            id="customer-identification_type"
+                            className={FIELD}
+                            value={form.identification_type}
+                            onChange={(e) => set('identification_type', e.target.value)}
+                        >
+                            {Object.entries(IDENTIFICATION_TYPES).map(([code, name]) => (
+                                <option key={code} value={code}>
+                                    {name}
+                                </option>
+                            ))}
+                        </select>
+                        {errors['customer.identification_type'] && (
+                            <p role="alert" className="text-xs text-destructive">
+                                {errors['customer.identification_type']}
+                            </p>
+                        )}
+                    </div>
+                    {field('identification', 'Número de documento', { inputMode: 'numeric' })}
+                    {field('name', 'Nombre o razón social')}
+                    {field('email', 'Correo', { type: 'email' })}
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="h-11 sm:h-9">
+                            Cancelar
+                        </Button>
+                        <Button type="submit" disabled={sending} className="h-11 sm:h-9">
+                            {sending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                            Emitir factura
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 /** The electronic invoice of a sale (optional "einvoicing" module): its state, and the button to ask for it. */
 function BillNotice({ saleId, invoice }: { saleId: number; invoice: ElectronicInvoice }) {
     const [sending, setSending] = useState(false);
-    const send = () =>
+    const [asking, setAsking] = useState(false);
+    // A waiting invoice already carries who it is for: trying again only sends it. A new one, or one the DIAN refused, asks.
+    const needsCustomer = invoice.status === null || invoice.status === 'rejected';
+    const retry = () =>
         router.post(
             route('einvoicing.sales.store', saleId),
             {},
@@ -98,10 +225,25 @@ function BillNotice({ saleId, invoice }: { saleId: number; invoice: ElectronicIn
                 {invoice.error && <p className="text-xs text-muted-foreground">{invoice.error}</p>}
             </div>
             {invoice.can_issue && (
-                <Button type="button" size="sm" onClick={send} disabled={sending} className="self-start sm:self-auto">
+                <Button
+                    type="button"
+                    size="sm"
+                    onClick={needsCustomer ? () => setAsking(true) : retry}
+                    disabled={sending}
+                    className="self-start sm:self-auto"
+                >
                     {sending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                     {invoice.status === null ? (invoice.automatic ? 'Emitir ahora' : 'Emitir factura electrónica') : 'Reintentar'}
                 </Button>
+            )}
+            {invoice.can_issue && needsCustomer && (
+                <CustomerDialog
+                    key={asking ? 'open' : 'closed'}
+                    saleId={saleId}
+                    open={asking}
+                    onOpenChange={setAsking}
+                    prefill={invoice.customer ?? { identification_type: '', identification: '', name: '', email: '' }}
+                />
             )}
         </section>
     );

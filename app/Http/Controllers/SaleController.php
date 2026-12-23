@@ -629,6 +629,7 @@ class SaleController extends Controller
             'id' => $document?->id,
             'public_url' => $document?->public_url,
             'client_email' => $sale->client?->email,
+            'customer' => app(ElectronicInvoiceService::class)->customerPrefill($sale),
             'automatic' => $this->isAutomatic(),
             'can_issue' => $user->can('einvoicing.issue') && in_array($sale->status, ['completed', 'credit_pending'], true) && $sale->wholesale_sale_id === null,
             'status' => $document?->status,

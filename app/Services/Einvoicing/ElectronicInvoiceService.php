@@ -49,14 +49,18 @@ class ElectronicInvoiceService
     }
 
     /**
+     * @param  array<string, mixed>|null  $customer  who the invoice goes to, when it is asked for at the counter (type,
+     *                                               number, name, e-mail; all empty means consumidor final). Without it: what the
+     *                                               invoice already had when it is being retried, or else the client of the sale
+     *
      * @throws EinvoicingException when the sale cannot be invoiced yet; the message is shown to the business
      */
-    public function issueBill(Sale $sale): ElectronicDocument
+    public function issueBill(Sale $sale, ?array $customer = null): ElectronicDocument
     {
         $account = $this->account();
         $rangeId = $this->billRange($sale);
 
-        return $this->withLock($account, function () use ($sale, $account, $rangeId) {
+        return $this->withLock($account, function () use ($sale, $account, $rangeId, $customer) {
             $existing = $this->billOf($sale);
             if ($existing?->isValidated()) {
                 return $existing;
@@ -66,10 +70,14 @@ class ElectronicInvoiceService
                 throw new EinvoicingException('Esta venta ya tiene devoluciones: la factura electrónica se emite antes de devolver productos.');
             }
 
+            // A retry of what is waiting keeps the customer it already had; a refused one starts again with what is given.
+            $customer ??= in_array($existing?->status, [ElectronicDocument::STATUS_QUEUED, ElectronicDocument::STATUS_SENDING], true) ? $existing->customer : null;
+
             return $this->transmit(
                 $account, $existing, $rangeId, ElectronicDocument::KIND_BILL, ['sale_id' => $sale->id], $sale->total,
-                fn (string $reference) => $this->builder->build($sale, $account, $rangeId, $reference),
+                fn (string $reference) => $this->builder->build($sale, $account, $rangeId, $reference, $customer),
                 fn () => sprintf('STK-%d-S%d-%d', $sale->tenant_id, $sale->id, $this->tries($sale->id, ElectronicDocument::KIND_BILL, null) + 1),
+                $customer,
             );
         });
     }
@@ -104,7 +112,7 @@ class ElectronicInvoiceService
             return $this->transmit(
                 $account, $existing, $rangeId, ElectronicDocument::KIND_CREDIT_NOTE,
                 ['sale_id' => $sale->id, 'sale_return_id' => $saleReturn->id, 'parent_id' => $bill->id], number_format($targetCents / 100, 2, '.', ''),
-                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, self::CONCEPT_PARTIAL_RETURN, $units, $targetCents, "Devolución de la venta {$sale->code}"),
+                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, self::CONCEPT_PARTIAL_RETURN, $units, $targetCents, "Devolución de la venta {$sale->code}", $bill->customer),
                 fn () => sprintf('STK-%d-R%d-%d', $sale->tenant_id, $saleReturn->id, $this->tries($sale->id, ElectronicDocument::KIND_CREDIT_NOTE, $saleReturn->id) + 1),
             );
         });
@@ -189,10 +197,43 @@ class ElectronicInvoiceService
             return $this->transmit(
                 $account, $existing, $rangeId, ElectronicDocument::KIND_CREDIT_NOTE,
                 ['sale_id' => $sale->id, 'parent_id' => $bill->id], number_format($targetCents / 100, 2, '.', ''),
-                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, $concept, $units, $targetCents, "Anulación de la venta {$sale->code}"),
+                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, $concept, $units, $targetCents, "Anulación de la venta {$sale->code}", $bill->customer),
                 fn () => sprintf('STK-%d-A%d-%d', $sale->tenant_id, $sale->id, $this->tries($sale->id, ElectronicDocument::KIND_CREDIT_NOTE, null) + 1),
             );
         });
+    }
+
+    /**
+     * What the counter shows to fill in when the invoice is asked for: what the invoice already had, or the client of the
+     * sale when it is someone identified, or nothing (consumidor final).
+     *
+     * @return array{identification_type: string, identification: string, name: string, email: string}
+     */
+    public function customerPrefill(Sale $sale): array
+    {
+        $given = $this->billOf($sale)?->customer;
+        if ($given !== null) {
+            return [
+                'identification_type' => (string) ($given['identification_type'] ?? ''),
+                'identification' => (string) ($given['identification'] ?? ''),
+                'name' => (string) ($given['name'] ?? ''),
+                'email' => (string) ($given['email'] ?? ''),
+            ];
+        }
+
+        $client = $sale->client;
+        if ($client === null || BillPayloadBuilder::isFinalConsumer($client)) {
+            return ['identification_type' => '', 'identification' => '', 'name' => '', 'email' => (string) $client?->email];
+        }
+
+        $document = trim((string) $client->document);
+
+        return [
+            'identification_type' => (string) ($client->identification_type ?: (Nit::looksLikeNit($document) ? '31' : '13')),
+            'identification' => $document,
+            'name' => (string) $client->name,
+            'email' => (string) $client->email,
+        ];
     }
 
     private function account(): EinvoicingAccount
@@ -308,7 +349,7 @@ class ElectronicInvoiceService
      * @param  Closure(string): array{payload: array<string, mixed>, total: string}  $build
      * @param  Closure(): string  $newReference
      */
-    private function transmit(EinvoicingAccount $account, ?ElectronicDocument $previous, int $rangeId, string $kind, array $owner, string|float $fallbackTotal, Closure $build, Closure $newReference): ElectronicDocument
+    private function transmit(EinvoicingAccount $account, ?ElectronicDocument $previous, int $rangeId, string $kind, array $owner, string|float $fallbackTotal, Closure $build, Closure $newReference, ?array $customer = null): ElectronicDocument
     {
         $reuse = in_array($previous?->status, [ElectronicDocument::STATUS_QUEUED, ElectronicDocument::STATUS_SENDING], true);
 
@@ -347,6 +388,7 @@ class ElectronicInvoiceService
         $document = $reuse ? $previous : new ElectronicDocument($owner + ['kind' => $kind, 'reference_code' => $reference]);
         $document->fill(['status' => ElectronicDocument::STATUS_SENDING, 'environment' => $account->environment, 'numbering_range_id' => $rangeId, 'total' => $built['total']]);
         $document->forceFill(['parent_id' => $owner['parent_id'] ?? null]);
+        $document->customer = $customer ?? ($reuse ? $document->customer : null);
         $document->attempts = (int) $document->attempts + 1;
         $document->last_error = null;
         $document->next_attempt_at = null;
