@@ -231,6 +231,38 @@ describe('range of each branch', function () {
         expect($world['branch']->fresh()->einvoice_numbering_range_id)->toBe(389)->and(Branch::allTenants()->find($second->id)->einvoice_numbering_range_id)->toBeNull();
     });
 
+    it('keeps the municipality of each branch, clears it, and refuses one that does not exist', function () {
+        $world = einvoicingTenant();
+
+        $this->actingAs(einvoicingOwner())->put(route('admin.tenants.einvoicing.branches', $world['tenant']), ['ranges' => [$world['branch']->id => 389], 'municipalities' => [$world['branch']->id => '68679']])->assertSessionHas('success');
+        expect($world['branch']->fresh()->municipality_code)->toBe('68679')->and($world['branch']->fresh()->einvoice_numbering_range_id)->toBe(389);
+
+        $this->actingAs(einvoicingOwner())->put(route('admin.tenants.einvoicing.branches', $world['tenant']), ['ranges' => [$world['branch']->id => 389], 'municipalities' => [$world['branch']->id => '99999']])->assertSessionHasErrors('municipalities.'.$world['branch']->id);
+        expect($world['branch']->fresh()->municipality_code)->toBe('68679');
+
+        $this->actingAs(einvoicingOwner())->put(route('admin.tenants.einvoicing.branches', $world['tenant']), ['ranges' => [$world['branch']->id => 389], 'municipalities' => [$world['branch']->id => null]])->assertSessionHas('success');
+        expect($world['branch']->fresh()->municipality_code)->toBeNull();
+    });
+
+    it('does not touch the municipality when none is sent, and refuses the branch of another business', function () {
+        $world = einvoicingTenant('Farmacia Uno');
+        $other = einvoicingTenant('Farmacia Dos');
+        $world['branch']->forceFill(['municipality_code' => '05001'])->save();
+
+        $this->actingAs(einvoicingOwner())->put(route('admin.tenants.einvoicing.branches', $world['tenant']), ['ranges' => [$world['branch']->id => 389]])->assertSessionHas('success');
+        expect($world['branch']->fresh()->municipality_code)->toBe('05001');
+
+        $this->actingAs(einvoicingOwner())->put(route('admin.tenants.einvoicing.branches', $world['tenant']), ['ranges' => [$world['branch']->id => 389], 'municipalities' => [$other['branch']->id => '68679']])->assertSessionHas('error');
+        expect($other['branch']->fresh()->municipality_code)->toBeNull();
+    });
+
+    it('lists the municipalities for the super admin without needing a business, and for nobody else', function () {
+        $world = einvoicingTenant();
+
+        $this->actingAs(einvoicingOwner())->getJson(route('admin.einvoicing.municipalities', ['q' => 'san gil']))->assertOk()->assertJsonPath('data.0.code', '68679');
+        $this->actingAs($world['admin'])->getJson(route('admin.einvoicing.municipalities', ['q' => 'san gil']))->assertForbidden();
+    });
+
     it('refuses a branch of another business and changes nothing', function () {
         $world = einvoicingTenant('Farmacia Uno');
         $other = einvoicingTenant('Farmacia Dos');
@@ -245,7 +277,7 @@ describe('range of each branch', function () {
         $world['branch']->forceFill(['einvoice_numbering_range_id' => 389])->save();
 
         $this->actingAs(einvoicingOwner())->get(route('admin.tenants.einvoicing.show', $world['tenant']))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('branches.0.range_id', 389)->where('business_nit', '1113656855-7'));
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('branches.0.range_id', 389)->where('branches.0.municipality_code', null)->has('branches.0.address')->where('business_nit', '1113656855-7'));
     });
 });
 

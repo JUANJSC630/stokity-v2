@@ -77,6 +77,9 @@ class BillPayloadBuilder
             'customer' => self::customer($sale->client),
             'items' => array_map(fn (array $line) => $line['item'], $lines),
         ];
+        if ($establishment = self::establishment($sale)) {
+            $payload['establishment'] = $establishment;
+        }
         $payload['send_email'] = isset($payload['customer']['email']);
 
         return ['payload' => $payload, 'total' => self::money($totalCents)];
@@ -310,6 +313,31 @@ class BillPayloadBuilder
     public static function isFinalConsumer(Client $client): bool
     {
         return trim((string) $client->document, ' 0') === '' || mb_strtolower(trim($client->name)) === 'consumidor final';
+    }
+
+    /**
+     * The branch that sold, as the establishment that issues the invoice (its name, address, phone, e-mail and
+     * municipality). Only when the branch has an address and a municipality, which Factus asks for when it is sent;
+     * otherwise the invoice goes out with the establishment registered for the NIT.
+     *
+     * @return array<string, string>|null
+     */
+    private static function establishment(Sale $sale): ?array
+    {
+        $branch = $sale->branch;
+        if ($branch === null || blank($branch->address) || blank($branch->municipality_code)) {
+            return null;
+        }
+
+        $phone = preg_replace('/\D/', '', (string) $branch->phone);
+
+        return array_filter([
+            'name' => mb_substr((string) $branch->name, 0, 100),
+            'address' => mb_substr((string) $branch->address, 0, 250),
+            'phone_number' => $phone === '' ? null : mb_substr($phone, 0, 15),
+            'email' => filled($branch->email) ? (string) $branch->email : null,
+            'municipality_code' => (string) $branch->municipality_code,
+        ], fn ($value) => $value !== null && $value !== '');
     }
 
     /** DIAN payment method codes (Factus reference tables). */

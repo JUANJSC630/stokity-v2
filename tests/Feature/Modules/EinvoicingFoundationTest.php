@@ -141,6 +141,46 @@ describe('module', function () {
     });
 });
 
+describe('the establishment that issues the invoice', function () {
+    function withBranch(array $world, array $fields): void
+    {
+        $world['branch']->forceFill($fields)->save();
+    }
+
+    it('names the branch that sold, with its address, phone, e-mail and municipality', function () {
+        $world = invoiceWorld();
+        withBranch($world, ['name' => 'Barrio Bolívar', 'address' => 'Calle 5 # 6-7', 'phone' => '(300) 123-4567', 'email' => 'bolivar@farmacia.test', 'municipality_code' => '68679']);
+        $sale = invoiceSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], 1000);
+
+        expect(buildBill($world, $sale->fresh())['payload']['establishment'])->toBe([
+            'name' => 'Barrio Bolívar', 'address' => 'Calle 5 # 6-7', 'phone_number' => '3001234567', 'email' => 'bolivar@farmacia.test', 'municipality_code' => '68679',
+        ]);
+    });
+
+    it('leaves out what the branch does not have, but needs an address and a municipality to be sent at all', function (array $fields, bool $sent) {
+        $world = invoiceWorld();
+        withBranch($world, $fields);
+        $sale = invoiceSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], 1000);
+
+        $payload = buildBill($world, $sale->fresh())['payload'];
+
+        expect(array_key_exists('establishment', $payload))->toBe($sent);
+    })->with([
+        'complete' => [['name' => 'Sede', 'address' => 'Calle 1', 'phone' => '3001112233', 'email' => 'a@b.co', 'municipality_code' => '68679'], true],
+        'without phone and e-mail' => [['name' => 'Sede', 'address' => 'Calle 1', 'phone' => '', 'email' => '', 'municipality_code' => '68679'], true],
+        'without municipality' => [['name' => 'Sede', 'address' => 'Calle 1', 'municipality_code' => null], false],
+        'without address' => [['name' => 'Sede', 'address' => '', 'municipality_code' => '68679'], false],
+    ]);
+
+    it('does not send empty phone or e-mail', function () {
+        $world = invoiceWorld();
+        withBranch($world, ['name' => 'Sede', 'address' => 'Calle 1', 'phone' => '', 'email' => '', 'municipality_code' => '68679']);
+        $sale = invoiceSale($world, [['price' => 1000, 'quantity' => 1, 'rate' => 0]], 1000);
+
+        expect(buildBill($world, $sale->fresh())['payload']['establishment'])->toBe(['name' => 'Sede', 'address' => 'Calle 1', 'municipality_code' => '68679']);
+    });
+});
+
 describe('IVA of the products at zero', function () {
     function taxesOf(array $bill): array
     {

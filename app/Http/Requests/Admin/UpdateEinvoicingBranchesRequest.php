@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\Einvoicing\Municipalities;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -22,6 +23,8 @@ class UpdateEinvoicingBranchesRequest extends FormRequest
         return [
             'ranges' => ['required', 'array'],
             'ranges.*' => ['nullable', 'integer', 'min:1'],
+            'municipalities' => ['sometimes', 'array'],
+            'municipalities.*' => ['nullable', 'string', fn ($attribute, $value, $fail) => Municipalities::exists((string) $value) ? null : $fail('Elige un municipio de la lista.')],
         ];
     }
 }
