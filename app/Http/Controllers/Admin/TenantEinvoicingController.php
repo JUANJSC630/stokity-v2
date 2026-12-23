@@ -49,8 +49,11 @@ class TenantEinvoicingController extends Controller
                     'verified_at' => $account->verified_at?->toIso8601String(),
                 ],
                 'business_nit' => BusinessSetting::getSettings()->nit,
-                'branches' => Branch::query()->orderBy('name')->get(['id', 'name', 'einvoice_numbering_range_id'])
-                    ->map(fn (Branch $branch) => ['id' => $branch->id, 'name' => $branch->name, 'range_id' => $branch->einvoice_numbering_range_id]),
+                'branches' => Branch::query()->orderBy('name')->get(['id', 'name', 'address', 'phone', 'email', 'municipality_code', 'einvoice_numbering_range_id'])
+                    ->map(fn (Branch $branch) => [
+                        'id' => $branch->id, 'name' => $branch->name, 'range_id' => $branch->einvoice_numbering_range_id,
+                        'municipality_code' => $branch->municipality_code, 'address' => $branch->address, 'phone' => $branch->phone, 'email' => $branch->email,
+                    ]),
                 'ranges' => Cache::get($this->key('ranges', $tenant)),
                 'connection' => Cache::get($this->key('connection', $tenant)),
                 'documents' => [
@@ -190,17 +193,21 @@ class TenantEinvoicingController extends Controller
     {
         return $this->tenants->runAs($tenant, function () use ($request, $tenant) {
             $ranges = $request->input('ranges');
-            $branches = Branch::query()->whereIn('id', array_keys($ranges))->get()->keyBy('id');
+            $municipalities = (array) $request->input('municipalities', []);
+            $branches = Branch::query()->whereIn('id', array_unique([...array_keys($ranges), ...array_keys($municipalities)]))->get()->keyBy('id');
 
-            if (count($branches) !== count($ranges)) {
+            if (count($branches) !== count(array_unique([...array_keys($ranges), ...array_keys($municipalities)]))) {
                 return back()->with('error', 'Alguna sede no pertenece a este negocio.');
             }
 
             foreach ($ranges as $branchId => $rangeId) {
                 $branches[$branchId]->forceFill(['einvoice_numbering_range_id' => $rangeId])->save();
             }
+            foreach ($municipalities as $branchId => $code) {
+                $branches[$branchId]->forceFill(['municipality_code' => $code ?: null])->save();
+            }
 
-            Log::info('Einvoicing branch ranges updated by a super admin', ['tenant_id' => $tenant->id, 'super_admin_id' => $request->user()->id, 'ranges' => $ranges]);
+            Log::info('Einvoicing branch ranges updated by a super admin', ['tenant_id' => $tenant->id, 'super_admin_id' => $request->user()->id, 'ranges' => $ranges, 'municipalities' => $municipalities]);
 
             return back()->with('success', 'Rangos por sede guardados.');
         });

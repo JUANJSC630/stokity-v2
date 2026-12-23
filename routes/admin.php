@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\TenantExpiryThresholdController;
 use App\Http\Controllers\Admin\TenantFeatureController;
 use App\Http\Controllers\Admin\TenantRoleController;
 use App\Http\Controllers\Admin\TenantUnitPriceRoundingController;
+use App\Http\Controllers\MunicipalityController;
 use Illuminate\Support\Facades\Route;
 
 // Platform owner panel — manages every tenant. Restricted to super_admin.
@@ -50,6 +51,7 @@ Route::middleware(['auth', 'super_admin'])->prefix('admin')->name('admin.')->gro
     Route::put('tenants/{tenant}/expiry-thresholds', [TenantExpiryThresholdController::class, 'updateBusiness'])->name('tenants.expiry-thresholds.business');
     Route::put('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'updateSupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier');
     Route::delete('tenants/{tenant}/expiry-thresholds/suppliers/{supplier}', [TenantExpiryThresholdController::class, 'destroySupplier'])->whereNumber('supplier')->name('tenants.expiry-thresholds.supplier.destroy');
+    Route::get('einvoicing/municipalities', [MunicipalityController::class, 'index'])->name('einvoicing.municipalities');
     Route::get('tenants/{tenant}/einvoicing', [TenantEinvoicingController::class, 'show'])->name('tenants.einvoicing.show');
     Route::put('tenants/{tenant}/einvoicing', [TenantEinvoicingController::class, 'update'])->name('tenants.einvoicing.update');
     Route::post('tenants/{tenant}/einvoicing/test', [TenantEinvoicingController::class, 'test'])->name('tenants.einvoicing.test');

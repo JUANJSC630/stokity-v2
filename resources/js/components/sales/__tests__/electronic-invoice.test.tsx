@@ -30,10 +30,58 @@ beforeEach(() => {
 });
 
 describe('ElectronicInvoiceNotice', () => {
-    it('offers to issue the invoice of a sale that has none, and asks the server for it', () => {
+    it('asks only for document, name and e-mail before issuing, and sends them to the server', () => {
+        setup({ customer: { identification_type: '', identification: '', name: '', email: 'ana@cliente.test' } });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura electrónica' }));
+        expect(router.post).not.toHaveBeenCalled();
+        expect(screen.getByText(/déjalos vacíos y se factura a consumidor final/)).toBeInTheDocument();
+        expect(screen.getByLabelText('Correo')).toHaveValue('ana@cliente.test');
+        expect(screen.queryByLabelText(/dirección|municipio/i)).toBeNull();
+
+        fireEvent.change(screen.getByLabelText('Tipo de documento'), { target: { value: '31' } });
+        fireEvent.change(screen.getByLabelText('Número de documento'), { target: { value: '900123456-8' } });
+        fireEvent.change(screen.getByLabelText('Nombre o razón social'), { target: { value: 'Aliada SAS' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura' }));
+
+        expect(router.post).toHaveBeenCalledWith(
+            '/einvoicing.sales.store/42',
+            { customer: { identification_type: '31', identification: '900123456-8', name: 'Aliada SAS', email: 'ana@cliente.test' } },
+            expect.objectContaining({ preserveScroll: true }),
+        );
+    });
+
+    it('lets the counter issue to consumidor final with nothing written', () => {
         setup({});
 
         fireEvent.click(screen.getByRole('button', { name: 'Emitir factura electrónica' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura' }));
+
+        expect(router.post).toHaveBeenCalledWith(
+            '/einvoicing.sales.store/42',
+            { customer: { identification_type: '13', identification: '', name: '', email: '' } },
+            expect.anything(),
+        );
+    });
+
+    it('shows what the server did not accept next to the field and keeps the form open', () => {
+        vi.mocked(router.post).mockImplementation(((_url: string, _data: unknown, options: { onError?: (e: Record<string, string>) => void }) => {
+            options.onError?.({ 'customer.name': 'Escribe el nombre o la razón social del cliente.' });
+        }) as never);
+        setup({});
+
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura electrónica' }));
+        fireEvent.change(screen.getByLabelText('Número de documento'), { target: { value: '1020304050' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura' }));
+
+        expect(screen.getByText('Escribe el nombre o la razón social del cliente.')).toBeInTheDocument();
+        expect(screen.getByLabelText('Nombre o razón social')).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('retries a waiting invoice straight away, because it already knows who it is for', () => {
+        setup({ status: 'queued', error: 'Factus no pudo atender la solicitud.' });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
         expect(router.post).toHaveBeenCalledWith('/einvoicing.sales.store/42', {}, expect.objectContaining({ preserveScroll: true }));
     });
@@ -64,7 +112,7 @@ describe('ElectronicInvoiceNotice', () => {
         expect(screen.getByText('La factura electrónica no pasó')).toBeInTheDocument();
         expect(screen.getByText(/FAK24/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-        expect(router.post).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('button', { name: 'Emitir factura' })).toBeInTheDocument();
     });
 
     it('says a waiting invoice is pending, not rejected', () => {
@@ -86,7 +134,7 @@ describe('ElectronicInvoiceNotice', () => {
 
             expect(screen.getByText('Esta venta se facturará sola en unos minutos')).toBeInTheDocument();
             fireEvent.click(screen.getByRole('button', { name: 'Emitir ahora' }));
-            expect(router.post).toHaveBeenCalledTimes(1);
+            expect(screen.getByRole('button', { name: 'Emitir factura' })).toBeInTheDocument();
         });
 
         it('keeps the usual wording for a business that invoices on request', () => {

@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Sale;
 use App\Services\Einvoicing\EinvoicingException;
 use App\Services\Einvoicing\ElectronicInvoiceService;
+use App\Services\Einvoicing\Nit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class ElectronicInvoiceController extends Controller
 {
@@ -21,8 +23,10 @@ class ElectronicInvoiceController extends Controller
         $user = Auth::user();
         abort_if($user->isRestrictedToOwnBranch() && $sale->branch_id !== $user->branch_id, 403, 'No tienes acceso a esta venta.');
 
+        $customer = $this->givenCustomer($request);
+
         try {
-            $document = $this->invoices->issueBill($sale);
+            $document = $this->invoices->issueBill($sale, $customer);
         } catch (EinvoicingException $e) {
             return $this->back($request, $sale)->with('error', $e->getMessage());
         }
@@ -38,5 +42,53 @@ class ElectronicInvoiceController extends Controller
     private function back(Request $request, Sale $sale): RedirectResponse
     {
         return $request->query('from') === 'list' ? redirect()->route('einvoicing.index') : redirect()->route('sales.show', $sale);
+    }
+
+    /**
+     * Who the invoice goes to, when the counter wrote it down: type and number of the document, name and e-mail, which
+     * is all the law lets a seller ask for. All blank means consumidor final; no `customer` at all means the invoice
+     * keeps what it had (the client of the sale, or what a retry already carries).
+     *
+     * @return array<string, string|null>|null
+     */
+    private function givenCustomer(Request $request): ?array
+    {
+        if (! $request->has('customer')) {
+            return null;
+        }
+
+        $data = $request->validate([
+            'customer' => ['nullable', 'array'],
+            'customer.identification_type' => ['nullable', Rule::in(array_keys(ClientController::IDENTIFICATION_TYPES))],
+            'customer.identification' => ['nullable', 'string', 'max:20'],
+            'customer.name' => ['nullable', 'string', 'max:255'],
+            'customer.email' => ['nullable', 'string', 'email', 'max:255'],
+        ], [
+            'customer.identification_type.in' => 'Elige un tipo de documento de la lista.',
+            'customer.email.email' => 'El correo no es válido.',
+        ])['customer'] ?? [];
+
+        $document = trim((string) ($data['identification'] ?? ''));
+        // The type the invoice will use: the chosen one, or NIT when none was chosen and it is written as one.
+        $type = ($data['identification_type'] ?? null) ?: (Nit::looksLikeNit($document) ? '31' : '13');
+        if ($document !== '') {
+            $errors = [];
+            if (blank($data['name'] ?? null)) {
+                $errors['customer.name'] = 'Escribe el nombre o la razón social del cliente.';
+            }
+            if ($type === '31' && ! Nit::hasValidCheckDigit($document)) {
+                $errors['customer.identification'] = 'El dígito de verificación del NIT no es correcto.';
+            }
+            if ($errors !== []) {
+                throw \Illuminate\Validation\ValidationException::withMessages($errors);
+            }
+        }
+
+        return [
+            'identification_type' => $document === '' ? null : $type,
+            'identification' => $document === '' ? null : $document,
+            'name' => $document === '' ? null : trim((string) $data['name']),
+            'email' => filled($data['email'] ?? null) ? trim((string) $data['email']) : null,
+        ];
     }
 }

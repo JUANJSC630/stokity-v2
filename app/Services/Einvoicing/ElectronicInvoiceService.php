@@ -49,14 +49,18 @@ class ElectronicInvoiceService
     }
 
     /**
+     * @param  array<string, mixed>|null  $customer  who the invoice goes to, when it is asked for at the counter (type,
+     *                                               number, name, e-mail; all empty means consumidor final). Without it: what the
+     *                                               invoice already had when it is being retried, or else the client of the sale
+     *
      * @throws EinvoicingException when the sale cannot be invoiced yet; the message is shown to the business
      */
-    public function issueBill(Sale $sale): ElectronicDocument
+    public function issueBill(Sale $sale, ?array $customer = null): ElectronicDocument
     {
         $account = $this->account();
         $rangeId = $this->billRange($sale);
 
-        return $this->withLock($account, function () use ($sale, $account, $rangeId) {
+        return $this->withLock($account, function () use ($sale, $account, $rangeId, $customer) {
             $existing = $this->billOf($sale);
             if ($existing?->isValidated()) {
                 return $existing;
@@ -66,10 +70,18 @@ class ElectronicInvoiceService
                 throw new EinvoicingException('Esta venta ya tiene devoluciones: la factura electrónica se emite antes de devolver productos.');
             }
 
+            // Asking again without writing anything (a retry, from the list too) keeps who the invoice was for; writing
+            // something replaces it, also after a rejection.
+            $customer ??= $existing?->customer;
+            if ($customer !== null) {
+                $customer = $this->withKnownBuyer($sale, $customer);
+            }
+
             return $this->transmit(
                 $account, $existing, $rangeId, ElectronicDocument::KIND_BILL, ['sale_id' => $sale->id], $sale->total,
-                fn (string $reference) => $this->builder->build($sale, $account, $rangeId, $reference),
+                fn (string $reference) => $this->builder->build($sale, $account, $rangeId, $reference, $customer),
                 fn () => sprintf('STK-%d-S%d-%d', $sale->tenant_id, $sale->id, $this->tries($sale->id, ElectronicDocument::KIND_BILL, null) + 1),
+                $customer,
             );
         });
     }
@@ -104,7 +116,7 @@ class ElectronicInvoiceService
             return $this->transmit(
                 $account, $existing, $rangeId, ElectronicDocument::KIND_CREDIT_NOTE,
                 ['sale_id' => $sale->id, 'sale_return_id' => $saleReturn->id, 'parent_id' => $bill->id], number_format($targetCents / 100, 2, '.', ''),
-                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, self::CONCEPT_PARTIAL_RETURN, $units, $targetCents, "Devolución de la venta {$sale->code}"),
+                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, self::CONCEPT_PARTIAL_RETURN, $units, $targetCents, "Devolución de la venta {$sale->code}", $bill->customer),
                 fn () => sprintf('STK-%d-R%d-%d', $sale->tenant_id, $saleReturn->id, $this->tries($sale->id, ElectronicDocument::KIND_CREDIT_NOTE, $saleReturn->id) + 1),
             );
         });
@@ -189,10 +201,81 @@ class ElectronicInvoiceService
             return $this->transmit(
                 $account, $existing, $rangeId, ElectronicDocument::KIND_CREDIT_NOTE,
                 ['sale_id' => $sale->id, 'parent_id' => $bill->id], number_format($targetCents / 100, 2, '.', ''),
-                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, $concept, $units, $targetCents, "Anulación de la venta {$sale->code}"),
+                fn (string $reference) => $this->builder->buildCreditNote($sale, $account, $rangeId, $reference, (string) $bill->number, $concept, $units, $targetCents, "Anulación de la venta {$sale->code}", $bill->customer),
                 fn () => sprintf('STK-%d-A%d-%d', $sale->tenant_id, $sale->id, $this->tries($sale->id, ElectronicDocument::KIND_CREDIT_NOTE, null) + 1),
             );
         });
+    }
+
+    /**
+     * What the counter shows to fill in when the invoice is asked for: what the invoice already had, or the client of the
+     * sale when it is someone identified, or nothing (consumidor final).
+     *
+     * @return array{identification_type: string, identification: string, name: string, email: string}
+     */
+    public function customerPrefill(Sale $sale): array
+    {
+        $given = $this->billOf($sale)?->customer;
+        if ($given !== null) {
+            return [
+                'identification_type' => (string) ($given['identification_type'] ?? ''),
+                'identification' => (string) ($given['identification'] ?? ''),
+                'name' => (string) ($given['name'] ?? ''),
+                'email' => (string) ($given['email'] ?? ''),
+            ];
+        }
+
+        $client = $sale->client;
+        if ($client === null || BillPayloadBuilder::isFinalConsumer($client)) {
+            return ['identification_type' => '', 'identification' => '', 'name' => '', 'email' => (string) $client?->email];
+        }
+
+        $document = trim((string) $client->document);
+
+        return [
+            'identification_type' => (string) ($client->identification_type ?: (Nit::looksLikeNit($document) ? '31' : '13')),
+            'identification' => $document,
+            'name' => (string) $client->name,
+            'email' => (string) $client->email,
+        ];
+    }
+
+    /**
+     * The e-mail the documents of a sale are offered to be sent to: the one of who the invoice was made out to, which
+     * may be left blank on purpose, or the one of the client of the sale when nobody was written at the counter.
+     */
+    public function buyerEmail(Sale $sale): ?string
+    {
+        $given = $this->billOf($sale)?->customer;
+        $email = $given !== null ? ($given['email'] ?? null) : $sale->client?->email;
+
+        return filled($email) ? (string) $email : null;
+    }
+
+    /**
+     * When what was written is the client of the sale (same document), the invoice keeps what that client has on file
+     * about the kind of person and the tax responsibility; for anybody else it is worked out from the document.
+     *
+     * @param  array<string, string|null>  $customer
+     * @return array<string, string|null>
+     */
+    private function withKnownBuyer(Sale $sale, array $customer): array
+    {
+        $client = $sale->client;
+        $document = $this->documentKey((string) ($customer['identification'] ?? ''));
+        if ($client === null || $document === '' || BillPayloadBuilder::isFinalConsumer($client) || $document !== $this->documentKey((string) $client->document)) {
+            return $customer;
+        }
+
+        return $customer + ['legal_organization' => $client->legal_organization ?: null, 'tribute_code' => $client->tribute_code ?: null];
+    }
+
+    /** A document without its check digit or punctuation, to tell whether two writings are the same one. */
+    private function documentKey(string $document): string
+    {
+        [$base] = explode('-', trim($document), 2);
+
+        return strtoupper(preg_replace('/[^0-9A-Za-z]/', '', $base) ?? '');
     }
 
     private function account(): EinvoicingAccount
@@ -308,7 +391,7 @@ class ElectronicInvoiceService
      * @param  Closure(string): array{payload: array<string, mixed>, total: string}  $build
      * @param  Closure(): string  $newReference
      */
-    private function transmit(EinvoicingAccount $account, ?ElectronicDocument $previous, int $rangeId, string $kind, array $owner, string|float $fallbackTotal, Closure $build, Closure $newReference): ElectronicDocument
+    private function transmit(EinvoicingAccount $account, ?ElectronicDocument $previous, int $rangeId, string $kind, array $owner, string|float $fallbackTotal, Closure $build, Closure $newReference, ?array $customer = null): ElectronicDocument
     {
         $reuse = in_array($previous?->status, [ElectronicDocument::STATUS_QUEUED, ElectronicDocument::STATUS_SENDING], true);
 
@@ -341,12 +424,13 @@ class ElectronicInvoiceService
         try {
             $built = $build($reference);
         } catch (EinvoicingException $e) {
-            return $this->refused($previous, $owner, $kind, $account, $reference, $rangeId, (string) $fallbackTotal, $e->getMessage());
+            return $this->refused($previous, $owner, $kind, $account, $reference, $rangeId, (string) $fallbackTotal, $e->getMessage(), $customer);
         }
 
         $document = $reuse ? $previous : new ElectronicDocument($owner + ['kind' => $kind, 'reference_code' => $reference]);
         $document->fill(['status' => ElectronicDocument::STATUS_SENDING, 'environment' => $account->environment, 'numbering_range_id' => $rangeId, 'total' => $built['total']]);
         $document->forceFill(['parent_id' => $owner['parent_id'] ?? null]);
+        $document->customer = $customer ?? ($reuse ? $document->customer : null);
         $document->attempts = (int) $document->attempts + 1;
         $document->last_error = null;
         $document->next_attempt_at = null;
@@ -517,7 +601,7 @@ class ElectronicInvoiceService
      *
      * @param  array<string, int>  $owner
      */
-    private function refused(?ElectronicDocument $previous, array $owner, string $kind, EinvoicingAccount $account, string $reference, int $rangeId, string $total, string $message): ElectronicDocument
+    private function refused(?ElectronicDocument $previous, array $owner, string $kind, EinvoicingAccount $account, string $reference, int $rangeId, string $total, string $message, ?array $customer = null): ElectronicDocument
     {
         $document = ($previous !== null && $previous->status !== ElectronicDocument::STATUS_VALIDATED)
             ? $previous
@@ -529,6 +613,7 @@ class ElectronicInvoiceService
             'status' => ElectronicDocument::STATUS_REJECTED,
             'last_error' => ['message' => $message, 'details' => []],
             'next_attempt_at' => null,
+            'customer' => $customer ?? $document->customer,
         ])->save();
 
         return $document;

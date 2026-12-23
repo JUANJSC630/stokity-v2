@@ -1,5 +1,6 @@
 import { Field } from '@/components/admin/field';
 import { BACK_BUTTON, OUTLINE_ACTION, PILL, PRIMARY_BUTTON } from '@/components/admin/styles';
+import { MunicipalityField } from '@/components/clients/fiscal-data-fields';
 import AppLayout from '@/layouts/app-layout';
 import { formatDateTime } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
@@ -30,7 +31,15 @@ interface Props {
         verified_at: string | null;
     } | null;
     business_nit: string | null;
-    branches: { id: number; name: string; range_id: number | null }[];
+    branches: {
+        id: number;
+        name: string;
+        range_id: number | null;
+        municipality_code: string | null;
+        address: string | null;
+        phone: string | null;
+        email: string | null;
+    }[];
     ranges: { bills: Range[]; credit_notes: Range[]; synced_at: string } | null;
     connection: {
         company: string;
@@ -75,6 +84,9 @@ export default function TenantEinvoicing({ tenant, account, business_nit, branch
     const [branchRanges, setBranchRanges] = useState<Record<number, string>>(
         Object.fromEntries(branches.map((branch) => [branch.id, branch.range_id ? String(branch.range_id) : ''])),
     );
+    const [branchMunicipalities, setBranchMunicipalities] = useState<Record<number, string>>(
+        Object.fromEntries(branches.map((branch) => [branch.id, branch.municipality_code ?? ''])),
+    );
     const [busy, setBusy] = useState<string | null>(null);
 
     const breadcrumbs: BreadcrumbItem[] = [
@@ -88,7 +100,10 @@ export default function TenantEinvoicing({ tenant, account, business_nit, branch
     const saveBranches = () =>
         router.put(
             `${base}/branches`,
-            { ranges: Object.fromEntries(Object.entries(branchRanges).map(([id, value]) => [id, value === '' ? null : Number(value)])) },
+            {
+                ranges: Object.fromEntries(Object.entries(branchRanges).map(([id, value]) => [id, value === '' ? null : Number(value)])),
+                municipalities: Object.fromEntries(Object.entries(branchMunicipalities).map(([id, value]) => [id, value === '' ? null : value])),
+            },
             { preserveScroll: true },
         );
 
@@ -389,6 +404,20 @@ export default function TenantEinvoicing({ tenant, account, business_nit, branch
                                         <option value={branchRanges[branch.id]}>Rango #{branchRanges[branch.id]}</option>
                                     )}
                                 </select>
+                                <div className="flex flex-col gap-1 sm:col-span-2">
+                                    <MunicipalityField
+                                        label={`Municipio de ${branch.name} (sede que emite)`}
+                                        routeName="admin.einvoicing.municipalities"
+                                        value={branchMunicipalities[branch.id] ?? ''}
+                                        onChange={(code) => setBranchMunicipalities({ ...branchMunicipalities, [branch.id]: code })}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        {branch.address
+                                            ? `La factura saldrá con: ${branch.name} · ${branch.address}${branch.phone ? ` · ${branch.phone}` : ''}${branch.email ? ` · ${branch.email}` : ''}.`
+                                            : 'La sede no tiene dirección (se pone en Sucursales): la factura saldrá con la dirección registrada del NIT.'}
+                                        {branch.address && !branchMunicipalities[branch.id] && ' Sin municipio, también saldrá con la del NIT.'}
+                                    </p>
+                                </div>
                             </div>
                         ))}
                         <button type="button" onClick={saveBranches} className={`${PRIMARY_BUTTON} self-start`}>

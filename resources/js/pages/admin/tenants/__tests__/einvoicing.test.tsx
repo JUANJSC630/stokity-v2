@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import axios from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TenantEinvoicing from '../einvoicing';
 
@@ -36,7 +37,17 @@ const props = {
         verified_at: null,
     },
     business_nit: '1113656855-7',
-    branches: [{ id: 1, name: 'Principal', range_id: 389 }],
+    branches: [
+        {
+            id: 1,
+            name: 'Principal',
+            range_id: 389,
+            municipality_code: null as string | null,
+            address: 'Calle 5 # 6-7' as string | null,
+            phone: '3001234567' as string | null,
+            email: null as string | null,
+        },
+    ],
     ranges: {
         bills: [{ id: 389, prefix: 'SETP', from: 1, to: 5000, current: 12, end_date: null, expired: false }],
         credit_notes: [{ id: 1776, prefix: 'NC', from: 1, to: 500, current: 1, end_date: null, expired: false }],
@@ -53,8 +64,12 @@ const props = {
     documents: { validated: 3, pending: 1, rejected: 0 },
 };
 
+vi.mock('axios');
+
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('route', (name: string, params: Record<string, string> = {}) => `/${name}?${new URLSearchParams(params).toString()}`);
+    vi.mocked(axios.get).mockResolvedValue({ data: { data: [{ code: '68679', name: 'SAN GIL', department: 'SANTANDER' }] } });
     form.overrides = {};
 });
 
@@ -139,13 +154,38 @@ describe('TenantEinvoicing', () => {
         expect(screen.getByText(/Aún no hay credenciales guardadas/)).toBeInTheDocument();
     });
 
+    it('says what the invoice will carry for each branch, and warns when it falls back to the NIT address', () => {
+        render(
+            <TenantEinvoicing
+                {...props}
+                branches={[
+                    {
+                        id: 1,
+                        name: 'Principal',
+                        range_id: 389,
+                        municipality_code: '68679',
+                        address: 'Calle 5 # 6-7',
+                        phone: '3001234567',
+                        email: 'p@farmacia.test',
+                    },
+                    { id: 2, name: 'Norte', range_id: 389, municipality_code: null, address: 'Carrera 1', phone: null, email: null },
+                    { id: 3, name: 'Sur', range_id: 389, municipality_code: null, address: null, phone: null, email: null },
+                ]}
+            />,
+        );
+
+        expect(screen.getByText('La factura saldrá con: Principal · Calle 5 # 6-7 · 3001234567 · p@farmacia.test.')).toBeInTheDocument();
+        expect(screen.getByText(/Carrera 1\. Sin municipio, también saldrá con la del NIT\./)).toBeInTheDocument();
+        expect(screen.getByText(/La sede no tiene dirección/)).toBeInTheDocument();
+    });
+
     it('saves the range of each branch, empty meaning none', () => {
         render(
             <TenantEinvoicing
                 {...props}
                 branches={[
-                    { id: 1, name: 'Principal', range_id: 389 },
-                    { id: 2, name: 'Norte', range_id: null },
+                    { id: 1, name: 'Principal', range_id: 389, municipality_code: '68679', address: 'Calle 5 # 6-7', phone: null, email: null },
+                    { id: 2, name: 'Norte', range_id: null, municipality_code: null, address: null, phone: null, email: null },
                 ]}
             />,
         );
@@ -154,6 +194,10 @@ describe('TenantEinvoicing', () => {
         fireEvent.change(screen.getByLabelText('Principal'), { target: { value: '' } });
         fireEvent.click(screen.getByRole('button', { name: 'Guardar rangos por sede' }));
 
-        expect(router.put).toHaveBeenCalledWith('/admin/tenants/5/einvoicing/branches', { ranges: { 1: null, 2: 389 } }, expect.anything());
+        expect(router.put).toHaveBeenCalledWith(
+            '/admin/tenants/5/einvoicing/branches',
+            { ranges: { 1: null, 2: 389 }, municipalities: { 1: '68679', 2: null } },
+            expect.anything(),
+        );
     });
 });

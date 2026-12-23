@@ -2,7 +2,7 @@ import { FormPanel, INPUT_CLASS, LabeledField } from '@/components/sales/form-fi
 import { cn } from '@/lib/utils';
 import axios from 'axios';
 import { ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 /** DIAN codes of the kinds of identification document (same list as ClientController::IDENTIFICATION_TYPES). */
 export const IDENTIFICATION_TYPES: Record<string, string> = {
@@ -38,12 +38,27 @@ const SELECT_CLASS = cn(INPUT_CLASS, 'appearance-auto');
 const label = (municipality: Municipality) => (municipality.department ? `${municipality.name} · ${municipality.department}` : municipality.name);
 
 /** Picks a municipality by typing part of its name; the form keeps its DANE code. */
-function MunicipalityField({ value, onChange, error }: { value: string; onChange: (code: string) => void; error?: string }) {
+export function MunicipalityField({
+    value,
+    onChange,
+    error,
+    label: fieldLabel = 'Municipio',
+    routeName = 'einvoicing.municipalities',
+}: {
+    value: string;
+    onChange: (code: string) => void;
+    error?: string;
+    label?: string;
+    /** The route that searches: the business one, or the super admin one that needs no business. */
+    routeName?: string;
+}) {
     const [selected, setSelected] = useState<Municipality | null>(null);
     const [term, setTerm] = useState('');
     const [results, setResults] = useState<Municipality[]>([]);
     const [searching, setSearching] = useState(false);
     const latest = useRef(0);
+    const fieldId = useId();
+    const resultsId = `${fieldId}-results`;
 
     // Shows the name of a municipality that was already saved.
     useEffect(() => {
@@ -54,7 +69,7 @@ function MunicipalityField({ value, onChange, error }: { value: string; onChange
         if (selected?.code === value) return;
         const controller = new AbortController();
         axios
-            .get<{ data: Municipality[] }>(route('einvoicing.municipalities', { code: value }), { signal: controller.signal })
+            .get<{ data: Municipality[] }>(route(routeName, { code: value }), { signal: controller.signal })
             .then((response) => setSelected(response.data.data[0] ?? { code: value, name: value, department: '' }))
             .catch(() => {
                 // Keep the saved code visible, with its way to change it, instead of an empty box hiding a value that would be sent.
@@ -74,7 +89,7 @@ function MunicipalityField({ value, onChange, error }: { value: string; onChange
         const timer = setTimeout(() => {
             setSearching(true);
             axios
-                .get<{ data: Municipality[] }>(route('einvoicing.municipalities', { q: term }))
+                .get<{ data: Municipality[] }>(route(routeName, { q: term }))
                 .then((response) => {
                     // A slower answer to an earlier search must not replace the one the person is looking at.
                     if (request === latest.current) setResults(response.data.data);
@@ -84,7 +99,7 @@ function MunicipalityField({ value, onChange, error }: { value: string; onChange
         }, 250);
 
         return () => clearTimeout(timer);
-    }, [term]);
+    }, [term, routeName]);
 
     const pick = (municipality: Municipality) => {
         setSelected(municipality);
@@ -94,7 +109,7 @@ function MunicipalityField({ value, onChange, error }: { value: string; onChange
     };
 
     return (
-        <LabeledField id="municipality_search" label="Municipio" error={error}>
+        <LabeledField id={fieldId} label={fieldLabel} error={error}>
             {selected ? (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 py-2 text-sm">
                     <span className="min-w-0 truncate">{label(selected)}</span>
@@ -112,7 +127,7 @@ function MunicipalityField({ value, onChange, error }: { value: string; onChange
             ) : (
                 <div className="relative">
                     <input
-                        id="municipality_search"
+                        id={fieldId}
                         type="text"
                         autoComplete="off"
                         className={INPUT_CLASS}
@@ -121,12 +136,12 @@ function MunicipalityField({ value, onChange, error }: { value: string; onChange
                         onChange={(e) => setTerm(e.target.value)}
                         role="combobox"
                         aria-expanded={results.length > 0}
-                        aria-controls="municipality-results"
+                        aria-controls={resultsId}
                         aria-invalid={error ? true : undefined}
                     />
                     {(results.length > 0 || (searching && term.trim().length >= 2)) && (
                         <ul
-                            id="municipality-results"
+                            id={resultsId}
                             role="listbox"
                             className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-border/60 bg-card shadow-md"
                         >

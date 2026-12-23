@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $total
  * @property int $attempts
  * @property array<string, mixed>|null $last_error
+ * @property array<string, mixed>|null $customer
  * @property \Illuminate\Support\Carbon|null $next_attempt_at
  * @property \Illuminate\Support\Carbon|null $validated_at
  */
@@ -69,6 +70,7 @@ class ElectronicDocument extends Model
         'total' => 'decimal:2',
         'attempts' => 'integer',
         'last_error' => 'array',
+        'customer' => 'array',
         'next_attempt_at' => 'datetime',
         'validated_at' => 'datetime',
     ];
