@@ -180,7 +180,7 @@ class BillPayloadBuilder
     /** What a line at 0 % was when it was sold; for an older line, what the product or the business says now. */
     private function treatmentOf(SaleProduct $line, EinvoicingAccount $account): VatTreatment
     {
-        return VatTreatment::tryFrom((string) ($line->vat_treatment ?? $line->product?->vat_treatment ?? $account->zero_rate_vat)) ?? VatTreatment::Excluded;
+        return VatTreatment::tryFrom((string) ($line->vat_treatment ?? data_get($line->product, 'vat_treatment') ?? $account->zero_rate_vat)) ?? VatTreatment::Excluded;
     }
 
     private function line(SaleProduct $line, EinvoicingAccount $account, ?int $units = null): array

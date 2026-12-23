@@ -65,7 +65,7 @@ class SaleProduct extends Model
         // What an item at 0 % was when it was sold: the product's own choice, or what the business decided for them.
         $this->vat_treatment ??= (float) $this->tax_rate > 0
             ? VatTreatment::Taxed->value
-            : ($this->product?->vat_treatment ?? EinvoicingAccount::query()->value('zero_rate_vat') ?? VatTreatment::Excluded->value);
+            : (data_get($this->product, 'vat_treatment') ?? EinvoicingAccount::query()->value('zero_rate_vat') ?? VatTreatment::Excluded->value);
     }
 
     protected $fillable = [
