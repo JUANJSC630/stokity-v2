@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ElectronicDocument;
 use App\Models\Sale;
+use App\Services\Einvoicing\ElectronicInvoiceService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -92,7 +93,7 @@ class ElectronicDocumentController extends Controller
             'number' => $document->number,
             'reference_code' => $document->reference_code,
             'public_url' => $document->public_url,
-            'client_email' => $sale?->client?->email,
+            'client_email' => $sale === null ? null : app(ElectronicInvoiceService::class)->buyerEmail($sale),
             'total' => $document->total,
             'environment' => $document->environment,
             'error' => $document->last_error['message'] ?? null,

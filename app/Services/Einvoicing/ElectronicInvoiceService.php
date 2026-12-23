@@ -70,8 +70,12 @@ class ElectronicInvoiceService
                 throw new EinvoicingException('Esta venta ya tiene devoluciones: la factura electrónica se emite antes de devolver productos.');
             }
 
-            // A retry of what is waiting keeps the customer it already had; a refused one starts again with what is given.
-            $customer ??= in_array($existing?->status, [ElectronicDocument::STATUS_QUEUED, ElectronicDocument::STATUS_SENDING], true) ? $existing->customer : null;
+            // Asking again without writing anything (a retry, from the list too) keeps who the invoice was for; writing
+            // something replaces it, also after a rejection.
+            $customer ??= $existing?->customer;
+            if ($customer !== null) {
+                $customer = $this->withKnownBuyer($sale, $customer);
+            }
 
             return $this->transmit(
                 $account, $existing, $rangeId, ElectronicDocument::KIND_BILL, ['sale_id' => $sale->id], $sale->total,
@@ -236,6 +240,44 @@ class ElectronicInvoiceService
         ];
     }
 
+    /**
+     * The e-mail the documents of a sale are offered to be sent to: the one of who the invoice was made out to, which
+     * may be left blank on purpose, or the one of the client of the sale when nobody was written at the counter.
+     */
+    public function buyerEmail(Sale $sale): ?string
+    {
+        $given = $this->billOf($sale)?->customer;
+        $email = $given !== null ? ($given['email'] ?? null) : $sale->client?->email;
+
+        return filled($email) ? (string) $email : null;
+    }
+
+    /**
+     * When what was written is the client of the sale (same document), the invoice keeps what that client has on file
+     * about the kind of person and the tax responsibility; for anybody else it is worked out from the document.
+     *
+     * @param  array<string, string|null>  $customer
+     * @return array<string, string|null>
+     */
+    private function withKnownBuyer(Sale $sale, array $customer): array
+    {
+        $client = $sale->client;
+        $document = $this->documentKey((string) ($customer['identification'] ?? ''));
+        if ($client === null || $document === '' || BillPayloadBuilder::isFinalConsumer($client) || $document !== $this->documentKey((string) $client->document)) {
+            return $customer;
+        }
+
+        return $customer + ['legal_organization' => $client->legal_organization ?: null, 'tribute_code' => $client->tribute_code ?: null];
+    }
+
+    /** A document without its check digit or punctuation, to tell whether two writings are the same one. */
+    private function documentKey(string $document): string
+    {
+        [$base] = explode('-', trim($document), 2);
+
+        return strtoupper(preg_replace('/[^0-9A-Za-z]/', '', $base) ?? '');
+    }
+
     private function account(): EinvoicingAccount
     {
         if (! $this->enabled()) {
@@ -382,7 +424,7 @@ class ElectronicInvoiceService
         try {
             $built = $build($reference);
         } catch (EinvoicingException $e) {
-            return $this->refused($previous, $owner, $kind, $account, $reference, $rangeId, (string) $fallbackTotal, $e->getMessage());
+            return $this->refused($previous, $owner, $kind, $account, $reference, $rangeId, (string) $fallbackTotal, $e->getMessage(), $customer);
         }
 
         $document = $reuse ? $previous : new ElectronicDocument($owner + ['kind' => $kind, 'reference_code' => $reference]);
@@ -559,7 +601,7 @@ class ElectronicInvoiceService
      *
      * @param  array<string, int>  $owner
      */
-    private function refused(?ElectronicDocument $previous, array $owner, string $kind, EinvoicingAccount $account, string $reference, int $rangeId, string $total, string $message): ElectronicDocument
+    private function refused(?ElectronicDocument $previous, array $owner, string $kind, EinvoicingAccount $account, string $reference, int $rangeId, string $total, string $message, ?array $customer = null): ElectronicDocument
     {
         $document = ($previous !== null && $previous->status !== ElectronicDocument::STATUS_VALIDATED)
             ? $previous
@@ -571,6 +613,7 @@ class ElectronicInvoiceService
             'status' => ElectronicDocument::STATUS_REJECTED,
             'last_error' => ['message' => $message, 'details' => []],
             'next_attempt_at' => null,
+            'customer' => $customer ?? $document->customer,
         ])->save();
 
         return $document;

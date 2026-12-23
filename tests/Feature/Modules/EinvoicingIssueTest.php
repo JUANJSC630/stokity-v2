@@ -1051,6 +1051,58 @@ describe('the customer written at the counter', function () {
             ->and($notes[1]['payload']['customer'])->toMatchArray(['identification' => '1020304050', 'names' => 'Ana Pérez']);
     });
 
+    it('checks the NIT digit even when the type was not chosen but the number is written as a NIT', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]]);
+
+        askFor($this, $world, $sale, writtenCustomer(['identification_type' => '', 'identification' => '900123456-1', 'name' => 'Aliada SAS']))->assertSessionHasErrors('customer.identification');
+
+        expect($simulator->bills)->toBeEmpty();
+    });
+
+    it('keeps the kind of person and the tax responsibility on file when the one written is the client of the sale', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $client = pharmClient($world, ['legal_organization' => '2', 'tribute_code' => '01', 'name' => 'Pedro Gómez']);
+        $same = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], $client);
+        $other = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], $client);
+
+        askFor($this, $world, $same, ['customer' => ['identification_type' => '31', 'identification' => '900123456-8', 'name' => 'Pedro Gómez', 'email' => '']]);
+        askFor($this, $world, $other, ['customer' => ['identification_type' => '31', 'identification' => '900777666-4', 'name' => 'Otra SAS', 'email' => '']]);
+
+        [$first, $second] = $simulator->accepted();
+        expect($first['customer'])->toMatchArray(['legal_organization_code' => '2', 'tribute_code' => '01', 'names' => 'Pedro Gómez'])
+            ->and($second['customer'])->toMatchArray(['legal_organization_code' => '1', 'tribute_code' => 'ZZ', 'company' => 'Otra SAS']);
+    });
+
+    it('keeps who a rejected invoice was for when it is tried again without writing anything, and offers that e-mail', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], pharmClient($world));
+        $simulator->dianRejection = ['message' => 'Rechazada por la DIAN', 'errors' => ['FAJ43b' => 'x']];
+        askFor($this, $world, $sale, writtenCustomer())->assertSessionHas('error');
+        $simulator->dianRejection = null;
+
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        expect($simulator->accepted()[0]['customer']['identification'])->toBe('1020304050');
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))->assertInertia(fn (AssertableInertia $page) => $page->where('electronicInvoice.client_email', 'ana@cliente.test'));
+    });
+
+    it('keeps who it was for when the invoice cannot even be built, and leaves the e-mail blank if it was left blank', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], pharmClient($world), ['status' => 'credit_pending']);
+
+        askFor($this, $world, $sale, writtenCustomer(['email' => '']));
+
+        $document = billOf($world, $sale);
+        expect($document?->status)->toBe('rejected')->and($document->customer['identification'])->toBe('1020304050');
+        $this->actingAs($world['admin'])->get(route('sales.show', $sale))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('electronicInvoice.customer.name', 'Ana Pérez')->where('electronicInvoice.client_email', null));
+    });
+
     it('offers the client of the sale as what to write, and nothing for the generic client', function () {
         $world = pharmWorld();
         $named = pharmSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], pharmClient($world));

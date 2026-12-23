@@ -2,7 +2,7 @@ import { FormPanel, INPUT_CLASS, LabeledField } from '@/components/sales/form-fi
 import { cn } from '@/lib/utils';
 import axios from 'axios';
 import { ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 /** DIAN codes of the kinds of identification document (same list as ClientController::IDENTIFICATION_TYPES). */
 export const IDENTIFICATION_TYPES: Record<string, string> = {
@@ -57,6 +57,8 @@ export function MunicipalityField({
     const [results, setResults] = useState<Municipality[]>([]);
     const [searching, setSearching] = useState(false);
     const latest = useRef(0);
+    const fieldId = useId();
+    const resultsId = `${fieldId}-results`;
 
     // Shows the name of a municipality that was already saved.
     useEffect(() => {
@@ -107,7 +109,7 @@ export function MunicipalityField({
     };
 
     return (
-        <LabeledField id="municipality_search" label={fieldLabel} error={error}>
+        <LabeledField id={fieldId} label={fieldLabel} error={error}>
             {selected ? (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 py-2 text-sm">
                     <span className="min-w-0 truncate">{label(selected)}</span>
@@ -125,7 +127,7 @@ export function MunicipalityField({
             ) : (
                 <div className="relative">
                     <input
-                        id="municipality_search"
+                        id={fieldId}
                         type="text"
                         autoComplete="off"
                         className={INPUT_CLASS}
@@ -134,12 +136,12 @@ export function MunicipalityField({
                         onChange={(e) => setTerm(e.target.value)}
                         role="combobox"
                         aria-expanded={results.length > 0}
-                        aria-controls="municipality-results"
+                        aria-controls={resultsId}
                         aria-invalid={error ? true : undefined}
                     />
                     {(results.length > 0 || (searching && term.trim().length >= 2)) && (
                         <ul
-                            id="municipality-results"
+                            id={resultsId}
                             role="listbox"
                             className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-border/60 bg-card shadow-md"
                         >

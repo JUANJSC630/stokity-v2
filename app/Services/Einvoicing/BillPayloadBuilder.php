@@ -322,7 +322,7 @@ class BillPayloadBuilder
 
         $type = (string) ($given['identification_type'] ?? '') ?: (Nit::looksLikeNit($document) ? '31' : '13');
         $legalOrganization = (string) ($given['legal_organization'] ?? '') ?: ($type === '31' ? '1' : '2');
-        $customer = self::identified($type, $document, $legalOrganization, (string) ($given['name'] ?? ''), 'ZZ');
+        $customer = self::identified($type, $document, $legalOrganization, (string) ($given['name'] ?? ''), (string) ($given['tribute_code'] ?? '') ?: 'ZZ');
         if ($email !== null) {
             $customer['email'] = $email;
         }

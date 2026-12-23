@@ -69,12 +69,14 @@ class ElectronicInvoiceController extends Controller
         ])['customer'] ?? [];
 
         $document = trim((string) ($data['identification'] ?? ''));
+        // The type the invoice will use: the chosen one, or NIT when none was chosen and it is written as one.
+        $type = ($data['identification_type'] ?? null) ?: (Nit::looksLikeNit($document) ? '31' : '13');
         if ($document !== '') {
             $errors = [];
             if (blank($data['name'] ?? null)) {
                 $errors['customer.name'] = 'Escribe el nombre o la razón social del cliente.';
             }
-            if (($data['identification_type'] ?? null) === '31' && ! Nit::hasValidCheckDigit($document)) {
+            if ($type === '31' && ! Nit::hasValidCheckDigit($document)) {
                 $errors['customer.identification'] = 'El dígito de verificación del NIT no es correcto.';
             }
             if ($errors !== []) {
@@ -83,7 +85,7 @@ class ElectronicInvoiceController extends Controller
         }
 
         return [
-            'identification_type' => $document === '' ? null : ($data['identification_type'] ?? null),
+            'identification_type' => $document === '' ? null : $type,
             'identification' => $document === '' ? null : $document,
             'name' => $document === '' ? null : trim((string) $data['name']),
             'email' => filled($data['email'] ?? null) ? trim((string) $data['email']) : null,
