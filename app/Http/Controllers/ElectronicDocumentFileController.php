@@ -52,10 +52,26 @@ class ElectronicDocumentFileController extends Controller
         if (! $response->successful()) {
             Log::warning('Factus did not send an electronic document by e-mail', ['document' => $document->id, 'status' => $response->status()]);
 
-            return back()->with('error', (string) ($response->json('message') ?: 'Factus no pudo enviar el correo. Inténtalo de nuevo.'));
+            return back()->with('error', $this->reasonOf($response) ?: 'Factus no pudo enviar el correo. Inténtalo de nuevo.');
         }
 
         return back()->with('success', "Enviamos {$document->number} a {$data['email']}.");
+    }
+
+    /**
+     * What Factus says went wrong, in its own words: the first message of its validation errors (that is where it puts
+     * "the address is not allowed in the sandbox") or, failing that, its general message.
+     */
+    private function reasonOf(\Illuminate\Http\Client\Response $response): string
+    {
+        foreach ((array) $response->json('data.errors', []) as $messages) {
+            $first = is_array($messages) ? ($messages[0] ?? null) : $messages;
+            if (is_string($first) && $first !== '') {
+                return $first;
+            }
+        }
+
+        return (string) $response->json('message', '');
     }
 
     private function download(ElectronicDocument $document, string $format): Response|RedirectResponse
