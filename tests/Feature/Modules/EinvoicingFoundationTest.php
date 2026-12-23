@@ -52,7 +52,7 @@ function invoiceWorld(string $name = 'Droguería Factura', array $account = []):
 }
 
 /**
- * @param  list<array{price: float|int, quantity: int, rate: float|int|null}>  $lines
+ * @param  list<array{price: float|int, quantity: int, rate: float|int|null, vat?: string}>  $lines
  */
 function invoiceSale(array $world, array $lines, float $total, array $attributes = [], ?Client $client = null): Sale
 {
@@ -75,6 +75,7 @@ function invoiceSale(array $world, array $lines, float $total, array $attributes
                 'code' => "P-{$index}",
                 'sale_price' => $line['price'],
                 'tax' => $line['rate'] ?? 0,
+                'vat_treatment' => $line['vat'] ?? null,
                 'category_id' => $world['category']->id,
                 'branch_id' => $world['branch']->id,
             ]);
@@ -140,6 +141,71 @@ describe('module', function () {
     });
 });
 
+describe('IVA of the products at zero', function () {
+    function taxesOf(array $bill): array
+    {
+        return array_map(fn (array $item) => $item['taxes'], $bill['items']);
+    }
+
+    it('invoices a product at 0 % as excluded unless the business says exempt', function () {
+        $world = invoiceWorld();
+        $sale = invoiceSale($world, [['price' => 5000, 'quantity' => 2, 'rate' => 0], ['price' => 10000, 'quantity' => 1, 'rate' => 19]], 21900);
+
+        $bill = buildBill($world, $sale)['payload'];
+
+        expect(taxesOf($bill))->toBe([[['is_excluded' => true]], [['code' => '01', 'rate' => '19.00']]])
+            ->and(factusTotal($bill))->toBe(21900.0);
+    });
+
+    it('invoices them as exempt, at 0 %, when the business decided so', function () {
+        $world = invoiceWorld(account: ['zero_rate_vat' => 'exempt']);
+        $sale = invoiceSale($world, [['price' => 5000, 'quantity' => 2, 'rate' => 0], ['price' => 10000, 'quantity' => 1, 'rate' => 5]], 20500);
+
+        $bill = buildBill($world, $sale)['payload'];
+
+        expect(taxesOf($bill))->toBe([[['code' => '01', 'rate' => '0.00']], [['code' => '01', 'rate' => '5.00']]])
+            ->and(factusTotal($bill))->toBe(20500.0);
+    });
+
+    it('lets a product differ from what the business decided, in both directions', function (string $business, string $product, array $expected) {
+        $world = invoiceWorld(account: ['zero_rate_vat' => $business]);
+        $sale = invoiceSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0, 'vat' => $product], ['price' => 3000, 'quantity' => 1, 'rate' => 0]], 8000);
+
+        $bill = buildBill($world, $sale)['payload'];
+
+        expect(taxesOf($bill))->toBe($expected)->and(factusTotal($bill))->toBe(8000.0);
+    })->with([
+        'excluded business, exempt product' => ['excluded', 'exempt', [[['code' => '01', 'rate' => '0.00']], [['is_excluded' => true]]]],
+        'exempt business, excluded product' => ['exempt', 'excluded', [[['is_excluded' => true]], [['code' => '01', 'rate' => '0.00']]]],
+    ]);
+
+    it('never lets a product at 0 % change what a taxed one pays', function () {
+        $world = invoiceWorld();
+        $sale = invoiceSale($world, [['price' => 10000, 'quantity' => 1, 'rate' => 19, 'vat' => 'excluded']], 11900);
+
+        expect(taxesOf(buildBill($world, $sale)['payload']))->toBe([[['code' => '01', 'rate' => '19.00']]]);
+    });
+
+    it('invoices everything as excluded for a business that is not responsible for IVA', function () {
+        $world = invoiceWorld(account: ['is_vat_responsible' => false, 'zero_rate_vat' => 'exempt']);
+        $sale = invoiceSale($world, [['price' => 5000, 'quantity' => 2, 'rate' => 0, 'vat' => 'exempt']], 10000);
+
+        $bill = buildBill($world, $sale)['payload'];
+
+        expect(taxesOf($bill))->toBe([[['is_excluded' => true]]])->and(factusTotal($bill))->toBe(10000.0);
+    });
+
+    it('keeps what a line was when it was sold, even if the business or the product change later', function () {
+        $world = invoiceWorld();
+        $sale = invoiceSale($world, [['price' => 5000, 'quantity' => 1, 'rate' => 0]], 5000);
+        SaleProduct::allTenants()->where('sale_id', $sale->id)->update(['vat_treatment' => 'exempt']);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => $world['account']->forceFill(['zero_rate_vat' => 'excluded'])->save());
+        Product::allTenants()->where('category_id', $world['category']->id)->update(['vat_treatment' => 'excluded']);
+
+        expect(taxesOf(buildBill($world, $sale->fresh())['payload']))->toBe([[['code' => '01', 'rate' => '0.00']]]);
+    });
+});
+
 describe('invoice body', function () {
     it('adds up to the sale with mixed VAT rates and a final consumer', function () {
         $world = invoiceWorld();
@@ -160,7 +226,7 @@ describe('invoice body', function () {
         ])
             ->and($bill['items'][0]['taxes'])->toBe([['code' => '01', 'rate' => '19.00']])
             ->and($bill['items'][1]['price'])->toBe('3333.33')
-            ->and($bill['items'][2]['taxes'])->toBe([['code' => '01', 'rate' => '0.00']])
+            ->and($bill['items'][2]['taxes'])->toBe([['is_excluded' => true]])
             ->and($bill['payment_details'])->toBe([['payment_form' => '1', 'payment_method_code' => '10', 'amount' => '48900.00']])
             ->and(factusTotal($bill) + (float) $bill['cash_rounding_amount'])->toBe(48900.0)
             ->and($bill['send_email'])->toBeFalse()

@@ -184,6 +184,39 @@ export function NumberField({
     );
 }
 
+interface VatTreatmentFieldProps {
+    value: '' | 'exempt' | 'excluded';
+    tax: number;
+    onChange: (value: '' | 'exempt' | 'excluded') => void;
+    error?: string;
+}
+
+/**
+ * How a product at 0 % of IVA goes on an electronic invoice: excluded (outside the tax) or exempt (taxed at 0 %).
+ * Empty means what the business decided once for all its products at 0 %. A product that pays IVA has nothing to choose.
+ */
+export function VatTreatmentField({ value, tax, onChange, error }: VatTreatmentFieldProps) {
+    if (tax > 0) return null;
+
+    return (
+        <LabeledField id="vat_treatment" label="IVA 0: cómo se factura" error={error}>
+            <select
+                id="vat_treatment"
+                className={INPUT_CLASS}
+                value={value}
+                onChange={(event) => onChange(event.target.value as VatTreatmentFieldProps['value'])}
+            >
+                <option value="">Como lo decidió el negocio</option>
+                <option value="excluded">Excluido de IVA</option>
+                <option value="exempt">Exento de IVA (tarifa 0 %)</option>
+            </select>
+            <p className="text-xs text-muted-foreground">
+                Solo cambia la factura electrónica. Déjalo así si no sabes: el negocio ya tiene un valor para todos.
+            </p>
+        </LabeledField>
+    );
+}
+
 interface CommissionFieldProps {
     value: number | '';
     tax: number;

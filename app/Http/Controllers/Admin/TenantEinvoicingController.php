@@ -43,6 +43,7 @@ class TenantEinvoicingController extends Controller
                     'mode' => $account->mode,
                     'automatic_since' => $account->automatic_since?->toIso8601String(),
                     'is_vat_responsible' => $account->is_vat_responsible,
+                    'zero_rate_vat' => $account->zero_rate_vat,
                     'credit_note_range_id' => $account->credit_note_range_id,
                     'has_credentials' => $account->hasCredentials(),
                     'verified_at' => $account->verified_at?->toIso8601String(),
@@ -76,6 +77,7 @@ class TenantEinvoicingController extends Controller
 
             $account->environment = $request->input('environment');
             $account->is_vat_responsible = $request->boolean('is_vat_responsible');
+            $account->zero_rate_vat = $request->input('zero_rate_vat') ?: ($account->zero_rate_vat ?: 'excluded');
             $account->credit_note_range_id = $request->input('credit_note_range_id');
 
             // Turning automatic on starts from now: the sales already made are never invoiced by the task.

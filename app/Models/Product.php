@@ -22,6 +22,7 @@ use Illuminate\Support\Str;
  * @property float $sale_price
  * @property float $purchase_price
  * @property float $tax
+ * @property string|null $vat_treatment
  * @property float|null $discount_percent
  * @property float|null $commission_percent
  * @property \Illuminate\Support\Carbon|null $discount_ends_on
@@ -75,6 +76,7 @@ class Product extends Model
         'purchase_price',
         'sale_price',
         'tax',
+        'vat_treatment',
         'stock',
         'reserved_stock',
         'min_stock',

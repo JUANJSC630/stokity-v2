@@ -2,6 +2,7 @@
 
 namespace App\Services\Einvoicing;
 
+use App\Enums\VatTreatment;
 use App\Models\Client;
 use App\Models\CreditSale;
 use App\Models\EinvoicingAccount;
@@ -176,6 +177,12 @@ class BillPayloadBuilder
     /**
      * @return array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}
      */
+    /** What a line at 0 % was when it was sold; for an older line, what the product or the business says now. */
+    private function treatmentOf(SaleProduct $line, EinvoicingAccount $account): VatTreatment
+    {
+        return VatTreatment::tryFrom((string) ($line->vat_treatment ?? $line->product?->vat_treatment ?? $account->zero_rate_vat)) ?? VatTreatment::Excluded;
+    }
+
     private function line(SaleProduct $line, EinvoicingAccount $account, ?int $units = null): array
     {
         $product = $line->product;
@@ -193,7 +200,9 @@ class BillPayloadBuilder
 
         $quantity = $units ?? (int) $line->quantity;
         $baseCents = self::cents($line->price) * $quantity;
-        $rateOrNull = $account->is_vat_responsible ? (int) $rate : null;
+        // Excluded: outside the tax, no IVA element at all. Exempt and taxed carry IVA, the exempt one at 0 %.
+        $excluded = ! $account->is_vat_responsible || ($rate === 0.0 && $this->treatmentOf($line, $account) === VatTreatment::Excluded);
+        $rateOrNull = $excluded ? null : (int) $rate;
         $grossCents = $baseCents + self::taxCents($baseCents, $rateOrNull);
 
         return [

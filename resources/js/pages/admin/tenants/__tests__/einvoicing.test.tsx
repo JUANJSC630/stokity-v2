@@ -27,6 +27,7 @@ const props = {
     tenant: { id: 5, name: 'Farmacia Piloto', module_enabled: true },
     account: {
         environment: 'sandbox' as const,
+        zero_rate_vat: 'excluded' as const,
         mode: 'on_request' as const,
         automatic_since: null,
         is_vat_responsible: true,
@@ -55,6 +56,26 @@ const props = {
 beforeEach(() => {
     vi.clearAllMocks();
     form.overrides = {};
+});
+
+describe('TenantEinvoicing: IVA of the products at zero', () => {
+    it('lets a business responsible for IVA choose excluded or exempt for its products at 0 %', () => {
+        render(<TenantEinvoicing {...props} />);
+
+        const select = screen.getByLabelText('Los productos con IVA 0 se facturan como') as HTMLSelectElement;
+        expect(select.value).toBe('excluded');
+
+        fireEvent.change(select, { target: { value: 'exempt' } });
+        expect(form.setData).toHaveBeenCalledWith('zero_rate_vat', 'exempt');
+    });
+
+    it('says everything goes as excluded for a business that is not responsible for IVA', () => {
+        form.overrides = { is_vat_responsible: false };
+        render(<TenantEinvoicing {...props} />);
+
+        expect(screen.queryByLabelText('Los productos con IVA 0 se facturan como')).toBeNull();
+        expect(screen.getByText(/no responsable de IVA: todos los productos se facturan como excluidos/i)).toBeInTheDocument();
+    });
 });
 
 describe('TenantEinvoicing: how it invoices', () => {

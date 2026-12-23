@@ -20,6 +20,7 @@ use App\Services\BlobStorageService;
 use App\Services\Commissions\CommissionService;
 use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
+use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\PresentationService;
 use App\Services\StockMovementService;
 use Illuminate\Database\Eloquent\Builder;
@@ -192,6 +193,8 @@ class ProductController extends Controller
             unset($validated['commission_percent']);
         }
 
+        $validated = $this->withVatTreatment($validated);
+
         if (($validated['type'] ?? null) === 'servicio') {
             $validated['stock'] = 0;
             $validated['min_stock'] = 0;
@@ -326,6 +329,8 @@ class ProductController extends Controller
         if (! $this->commissions->enabled()) {
             unset($validated['commission_percent']);
         }
+
+        $validated = $this->withVatTreatment($validated);
 
         // Never overwrite stock through the edit form — use stock movements instead
         unset($validated['stock']);
@@ -918,5 +923,27 @@ class ProductController extends Controller
                 'sellable_stock' => $this->batches->blocksExpired() ? max(0, $product->stock - $badge['expired_units']) : $product->stock,
             ]);
         });
+    }
+
+    /**
+     * How the product is treated for IVA on an electronic invoice is a field of the optional "einvoicing" module:
+     * without it the request cannot set it, and a product that carries IVA has no choice to make.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function withVatTreatment(array $validated): array
+    {
+        if (! app(ElectronicInvoiceService::class)->enabled()) {
+            unset($validated['vat_treatment']);
+
+            return $validated;
+        }
+
+        if ((float) ($validated['tax'] ?? 0) > 0) {
+            $validated['vat_treatment'] = null;
+        }
+
+        return $validated;
     }
 }
