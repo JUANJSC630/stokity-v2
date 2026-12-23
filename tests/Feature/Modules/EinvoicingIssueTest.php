@@ -723,6 +723,20 @@ describe('annulment when an invoiced sale is deleted', function () {
     });
 });
 
+describe('what the real sandbox taught', function () {
+    it('takes the document back when a repeated reference answers with the one already issued', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        $bill = pharmInvoiced($this, $world, $sale);
+        ElectronicDocument::allTenants()->where('id', $bill->id)->update(['status' => 'queued', 'number' => null, 'document_key' => null]);
+
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        expect(billOf($world, $sale)->number)->toBe(array_values($simulator->bills)[0]['number'])->and($simulator->bills)->toHaveCount(1)->and(ElectronicDocument::allTenants()->count())->toBe(1);
+    });
+});
+
 describe('what the DIAN must never see twice', function () {
     it('adopts the invoice Factus validated even if the sale was changed after the lost answer', function () {
         $simulator = (new FactusSimulator)->install();
@@ -1343,7 +1357,7 @@ describe('the files of a document and its e-mail', function () {
         $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'no-es-correo'])->assertSessionHasErrors(['email' => 'El correo no es válido.']);
 
         $simulator->emailRejected = true;
-        $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'otro@aliada.test'])->assertSessionHas('error', 'El correo no está autorizado para recibir correos en el entorno sandbox.');
+        $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'otro@aliada.test'])->assertSessionHas('error', 'El correo no esta autorizado para recibir correos en el entorno sandbox');
 
         expect($simulator->emails)->toBe([]);
     });

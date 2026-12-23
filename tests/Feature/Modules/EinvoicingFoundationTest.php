@@ -141,6 +141,7 @@ describe('module', function () {
     });
 });
 
+<<<<<<< HEAD
 describe('who the invoice goes to', function () {
     function customerOf(array $world, Sale $sale, ?array $given = null): array
     {
@@ -235,6 +236,8 @@ describe('the establishment that issues the invoice', function () {
     });
 });
 
+=======
+>>>>>>> origin/master
 describe('IVA of the products at zero', function () {
     function taxesOf(array $bill): array
     {
