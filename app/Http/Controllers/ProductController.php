@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductTag;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Rules\TenantExists;
@@ -584,10 +585,14 @@ class ProductController extends Controller
             $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
             $previousStock = $locked->stock;
 
+            if ($request->operation === 'subtract' && $request->stock > $previousStock) {
+                throw ValidationException::withMessages(['stock' => StockMovement::notEnoughStockMessage((int) $request->stock, $previousStock)]);
+            }
+
             $newStock = match ($request->operation) {
                 'set' => $request->stock,
                 'add' => $previousStock + $request->stock,
-                'subtract' => max(0, $previousStock - $request->stock),
+                'subtract' => $previousStock - $request->stock,
                 default => $previousStock,
             };
 
