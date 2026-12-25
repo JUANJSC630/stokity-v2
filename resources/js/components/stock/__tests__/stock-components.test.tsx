@@ -31,6 +31,7 @@ describe('stock meta', () => {
 
     it('signs a recorded adjustment by the stock before and after', () => {
         expect(signedMovement({ type: 'adjustment', quantity: 1, previous_stock: 60, new_stock: 59 })).toBe('−1');
+        expect(signedMovement({ type: 'adjustment', quantity: 59, previous_stock: 60, new_stock: 59 })).toBe('−1');
         expect(signedMovement({ type: 'adjustment', quantity: 2, previous_stock: 58, new_stock: 60 })).toBe('+2');
         expect(signedMovement({ type: 'adjustment', quantity: 0, previous_stock: 58, new_stock: 58 })).toBe('0');
         expect(signedMovement({ type: 'out', quantity: 5, previous_stock: 10, new_stock: 5 })).toBe('−5');
