@@ -96,7 +96,11 @@ export function ProductSearchPanel({
                             placeholder="Nombre o código"
                             value={query}
                             onChange={(event) => onQueryChange(event.target.value)}
-                            className="h-12 w-full rounded-xl border border-border/60 bg-card pr-24 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none md:h-11 [&::-webkit-search-cancel-button]:hidden"
+                            className={cn(
+                                'h-12 w-full rounded-xl border border-border/60 bg-card pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none md:h-11 [&::-webkit-search-cancel-button]:hidden',
+                                // Room for the "Buscando..." text only while it shows: it cut the placeholder on a tablet.
+                                searching ? 'pr-24' : 'pr-12',
+                            )}
                         />
                         {searching && (
                             <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--brand-primary)]">Buscando...</span>
