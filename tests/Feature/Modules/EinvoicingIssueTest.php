@@ -118,16 +118,16 @@ function billOf(array $world, Sale $sale): ?ElectronicDocument
 }
 
 describe('a sale with the module on', function () {
-    it('keeps the IVA of each line at the moment of the sale, and only with the module on', function () {
+    it('keeps the IVA of each line at the moment of the sale, with the module on or off', function () {
         $world = pharmWorld();
         $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0], ['price' => 12000, 'quantity' => 1, 'rate' => 19]]);
-        Product::allTenants()->where('tax', 19)->update(['tax' => 5]);
-
         $off = pharmWorld('Sin Modulo', moduleOn: false);
         $offSale = pharmSale($off, [['price' => 100, 'quantity' => 1, 'rate' => 19]]);
+        Product::allTenants()->where('tax', 19)->update(['tax' => 5]);
 
         expect($sale->saleProducts->map(fn ($line) => (float) $line->tax_rate)->all())->toBe([0.0, 19.0])
-            ->and($offSale->saleProducts->first()->tax_rate)->toBeNull();
+            ->and((float) $offSale->saleProducts->first()->tax_rate)->toBe(19.0)
+            ->and($offSale->saleProducts->first()->vat_treatment)->toBeNull();
     });
 });
 

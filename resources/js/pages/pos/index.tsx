@@ -28,6 +28,7 @@ import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
 import { formatCurrency, toDateInput } from '@/lib/format';
 import { isModalOpen } from '@/lib/modal';
+import { saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type SharedData } from '@/types';
 import type { Product } from '@/types/product';
@@ -234,13 +235,11 @@ export default function PosIndex({
     const lastPrintedSaleId = useRef<number | null>(null);
 
     // --- Totals ---
-    const net = cart.reduce((s, i) => s + i.subtotal, 0);
-    const tax = cart.reduce((s, i) => s + i.subtotal * ((i.product.tax || 0) / 100), 0);
-    const gross = net + tax;
-    const dVal = parseFloat(discountValue) || 0;
-    const discountAmount =
-        discountType === 'percentage' ? Math.round(gross * (dVal / 100) * 100) / 100 : discountType === 'fixed' ? Math.min(dVal, gross) : 0;
-    const total = Math.max(0, gross - discountAmount);
+    const { net, tax, savings, total } = saleTotals(
+        cart.map((i) => ({ subtotal: i.subtotal, tax: i.product.tax })),
+        discountType,
+        discountValue,
+    );
     const change = Math.max(0, amountPaid - total);
 
     // F1: shown next to the discount picker when the currently active
@@ -1282,10 +1281,8 @@ export default function PosIndex({
                                                     placeholder="0"
                                                 />
                                             ))}
-                                        {discountAmount > 0 && (
-                                            <span className="ml-auto text-sm font-semibold text-red-600 tabular-nums">
-                                                − {formatCOP(discountAmount)}
-                                            </span>
+                                        {savings > 0 && (
+                                            <span className="ml-auto text-sm font-semibold text-red-600 tabular-nums">− {formatCOP(savings)}</span>
                                         )}
                                     </div>
                                 )}
