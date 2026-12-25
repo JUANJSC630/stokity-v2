@@ -44,18 +44,12 @@ class SaleController extends Controller
     {
         $query = Sale::query()->whereNull('wholesale_sale_id');
 
-        // Solo cargar relaciones si no hay búsqueda, para la tabla
-        $with = ['branch'];
-        if (! $request->search) {
-            $with[] = 'client';
-            $with[] = 'seller';
-        }
-        $query->with($with);
+        $query->with(['branch', 'client', 'seller']);
 
         // Filtrar por sucursal del usuario si no es administrador
         $user = Auth::user();
         if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
-            $query->where('branch_id', $user->branch_id);
+            $query->where('sales.branch_id', $user->branch_id);
         }
 
         // Búsqueda eficiente usando join
@@ -69,24 +63,22 @@ class SaleController extends Controller
                         ->orWhere('sellers.name', 'like', "%{$search}%");
                 })
                 ->select('sales.*');
-            // Asegura que la relación client esté disponible en los resultados filtrados
-            $query->with(['client']);
         }
 
         if ($request->status) {
-            $query->where('status', $request->status);
+            $query->where('sales.status', $request->status);
         }
         if ($request->date_from) {
-            $query->whereDate('date', '>=', $request->date_from);
+            $query->whereDate('sales.date', '>=', $request->date_from);
         }
         if ($request->date_to) {
-            $query->whereDate('date', '<=', $request->date_to);
+            $query->whereDate('sales.date', '<=', $request->date_to);
         }
 
         // Money given back on its returns, to show what the sale is worth now.
         $query->addSelect(['returned_total' => SaleRefunds::returnedTotalSubquery()]);
 
-        $sales = $query->orderBy('created_at', 'desc')
+        $sales = $query->orderBy('sales.created_at', 'desc')
             ->paginate(10)
             ->withQueryString();
 
