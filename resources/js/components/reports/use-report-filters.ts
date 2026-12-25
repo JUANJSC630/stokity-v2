@@ -34,7 +34,7 @@ interface Options {
     user?: ReportUser;
 }
 
-/** The filters every report shares, how they are sent to the server and how the same filters become an Excel or PDF download. */
+/** The filters every report shares, how they are sent to the server and how the same filters become a CSV or PDF download. */
 export function useReportFilters({ path, exportBase, filters, user }: Options) {
     const [localFilters, setLocalFilters] = useState<ReportFilters>(filters);
     const [dateRange, setDateRange] = useState({
@@ -61,10 +61,11 @@ export function useReportFilters({ path, exportBase, filters, user }: Options) {
     };
 
     /** Applies the filters; pass `range` when the dates were chosen in this same event, before React re-renders with them. */
-    const applyFilters = (range?: DateRange) => {
+    const applyFilters = (range?: DateRange, visit: { replace?: boolean } = {}) => {
         router.get(path, build(range), {
             preserveState: true,
             preserveScroll: true,
+            ...visit,
         });
     };
 
