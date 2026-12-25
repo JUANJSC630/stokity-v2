@@ -14,6 +14,7 @@ const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
     moduleConfig: {} as Record<string, boolean>,
     play: vi.fn(),
+    printer: {} as Record<string, unknown>,
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -43,6 +44,7 @@ vi.mock('@/hooks/use-printer', () => ({
         connect: vi.fn(),
         setSelectedPrinter: vi.fn(),
         printReceipt: vi.fn().mockResolvedValue(undefined),
+        ...page.printer,
     }),
 }));
 vi.mock('@/components/PaymentMethodSelect', () => ({
@@ -214,6 +216,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     page.flash = {};
     page.moduleConfig = {};
+    page.printer = {};
     window.history.replaceState({}, '', '/pos');
     vi.stubGlobal(
         'fetch',
@@ -830,5 +833,29 @@ describe('POS: cash register', () => {
         renderPos();
 
         expect(screen.queryByText(/lleva más de 10 horas abierta/)).not.toBeInTheDocument();
+    });
+});
+
+describe('POS: automatic printing', () => {
+    async function sell() {
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByText('método-transferencia'));
+        fireEvent.click(submitButton());
+        act(() => lastPost().options.onSuccess?.({ props: { flash: { last_sale_id: 71, last_sale_code: 'V-71' } } }));
+    }
+
+    it.each([
+        ['with no chosen printer', { selectedPrinter: '' }, []],
+        ['with a chosen printer', { selectedPrinter: 'POS-58' }, [70, 71]],
+        ['with the option off', { selectedPrinter: 'POS-58', autoPrint: false }, []],
+    ])('%s, only the expected tickets come out', async (_, state, tickets) => {
+        const printReceipt = vi.fn().mockResolvedValue(undefined);
+        page.printer = { status: 'connected', autoPrint: true, printers: ['POS-58'], printReceipt, ...state };
+        // The flash of a reloaded page (sale 70) is the other place that prints.
+        page.flash = { last_sale_id: 70 };
+        renderPos();
+        await sell();
+
+        expect(printReceipt.mock.calls.map(([sale]) => sale)).toEqual(tickets);
     });
 });

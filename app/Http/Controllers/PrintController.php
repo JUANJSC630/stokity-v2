@@ -768,10 +768,12 @@ class PrintController extends Controller
         }
 
         // Business name
-        // Wrapped, not cut: at double size a 58 mm line holds only 16 letters.
+        // At double size a 58 mm line holds only 16 letters: a longer name keeps the height but not
+        // the width, so it is neither split in two nor cut in the middle of a word.
         if ($cfg['header_size'] === 'large') {
-            $p->setTextSize(2, 2);
-            foreach ($this->wrapLines($this->stripControlBytes($biz->name), intdiv($cols, 2), 2) as $line) {
+            $name = $this->stripControlBytes($biz->name);
+            $p->setTextSize(mb_strlen(trim($name)) <= intdiv($cols, 2) ? 2 : 1, 2);
+            foreach ($this->wrapLines($name, $cols, 2) as $line) {
                 $p->text($line."\n");
             }
             $p->setTextSize(1, 1);
