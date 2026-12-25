@@ -65,7 +65,8 @@ interface DashboardProps {
         average_sale_today?: number;
         average_sale_month?: number;
         total_products: number;
-        low_stock_products: number;
+        /** Travels only with "dashboard.low_stock.view", like lowStockProducts. */
+        low_stock_products?: number;
         total_clients: number;
         total_users: number;
     };
@@ -108,7 +109,7 @@ interface DashboardProps {
             name: string;
         };
     }> | null;
-    lowStockProducts: Array<{
+    lowStockProducts?: Array<{
         id: number;
         name: string;
         code: string;
@@ -116,7 +117,7 @@ interface DashboardProps {
         min_stock: number;
         category?: { name: string };
         branch?: { name: string };
-    }>;
+    }> | null;
     pendingSales?: {
         total: number;
         items: Array<{
@@ -175,7 +176,11 @@ export default function Dashboard({
     const { can } = usePermissions();
     const revenueToday = metrics.total_revenue_today;
     const revenueMonth = metrics.total_revenue_month;
-    const watched = ['stock bajo', ...(pendingSales ? ['ventas pendientes'] : []), ...(overdueCredits ? ['créditos vencidos'] : [])];
+    const watched = [
+        ...(lowStockProducts ? ['stock bajo'] : []),
+        ...(pendingSales ? ['ventas pendientes'] : []),
+        ...(overdueCredits ? ['créditos vencidos'] : []),
+    ];
 
     const [currentGreeting, setCurrentGreeting] = useState('');
 
@@ -193,7 +198,7 @@ export default function Dashboard({
     }, []);
 
     const attentionCount =
-        (lowStockProducts.length > 0 ? 1 : 0) +
+        (lowStockProducts && lowStockProducts.length > 0 ? 1 : 0) +
         (pendingSales && (pendingSales.total > 0 || pendingSales.items.length > 0) ? 1 : 0) +
         (overdueCredits && overdueCredits.count > 0 ? 1 : 0) +
         (expiryNeedsAttention(expiry) ? 1 : 0);
@@ -263,7 +268,7 @@ export default function Dashboard({
                     <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
                         <StaggerItem index={2} className="order-2">
                             <AttentionPanel count={attentionCount} watched={watched}>
-                                <LowStockProducts products={lowStockProducts} />
+                                {lowStockProducts && <LowStockProducts products={lowStockProducts} />}
                                 {pendingSales && <PendingSalesAlert sales={pendingSales.items} total={pendingSales.total} />}
                                 <OverdueCreditsAlert overdue={overdueCredits} href={route('credits.index', { tab: 'overdue' })} />
                                 <ExpiryAlert expiry={expiry} />

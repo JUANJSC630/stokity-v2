@@ -217,6 +217,39 @@ describe('dashboard', function () {
                 ->has('pendingSales'));
     });
 
+    it('sends the low stock alert only to who may see it', function (string|array $role, bool $sees) {
+        app(TenantManager::class)->runAs($this->tenant, fn () => $this->product->update(['stock' => 0]));
+
+        $this->actingAs(serverPermissionsUser($role))->get('/dashboard')
+            ->assertInertia(fn ($page) => $sees
+                ? $page->has('lowStockProducts', 1)->where('metrics.low_stock_products', 1)
+                : $page->missing('lowStockProducts')->missing('metrics.low_stock_products'));
+    })->with([
+        'Administrador' => [DefaultRoleProvisioner::ADMINISTRADOR, true],
+        'Encargado' => [DefaultRoleProvisioner::ENCARGADO, true],
+        'Vendedor' => [DefaultRoleProvisioner::VENDEDOR, false],
+        'custom role with it' => [['dashboard.view', 'dashboard.low_stock.view'], true],
+        'custom role without it' => [['dashboard.view'], false],
+    ]);
+
+    it('grants the alert to the existing default Encargado roles without undoing their changes', function () {
+        $role = fn (string $name) => Role::where('tenant_id', $this->tenant->id)->where('name', $name)->firstOrFail();
+        app(TenantManager::class)->runAs($this->tenant, function () use ($role) {
+            $role(DefaultRoleProvisioner::ENCARGADO)->revokePermissionTo(['dashboard.low_stock.view', 'expenses.view']);
+            Role::findOrCreate('Bodega', 'web')->syncPermissions(['dashboard.view']);
+        });
+
+        $migration = require database_path('migrations/2026_12_25_120000_grant_low_stock_alert_to_encargado.php');
+        $migration->up();
+        $migration->up();
+
+        $names = fn (string $name) => $role($name)->permissions()->pluck('name');
+        expect($names(DefaultRoleProvisioner::ENCARGADO)->filter(fn (string $name) => $name === 'dashboard.low_stock.view'))->toHaveCount(1)
+            ->and($names(DefaultRoleProvisioner::ENCARGADO))->not->toContain('expenses.view')
+            ->and($names(DefaultRoleProvisioner::VENDEDOR))->not->toContain('dashboard.low_stock.view')
+            ->and($names('Bodega')->all())->toBe(['dashboard.view']);
+    });
+
     it('drops the money of the best sellers for who may see them but not the income', function () {
         app(TenantManager::class)->runAs($this->tenant, fn () => Sale::withoutGlobalScopes()->first()->saleProducts()->create([
             'product_id' => $this->product->id, 'quantity' => 2, 'price' => 25000, 'subtotal' => 50000,
