@@ -236,18 +236,22 @@ describe('product fields', () => {
         expect(onChange).toHaveBeenCalledWith('servicio');
     });
 
-    it('lets the tax be typed or switched between 19% and 0%', () => {
+    it('lets the tax be typed, cleared or chosen between 19% and 0%, and marks the chosen one', () => {
         const onInput = vi.fn();
-        const onToggle = vi.fn();
-        const { rerender } = render(<TaxField value={19} hint="ayuda" onInput={onInput} onToggle={onToggle} />);
+        const { rerender } = render(<TaxField value="" hint="ayuda" onInput={onInput} />);
 
+        expect((document.getElementById('tax') as HTMLInputElement).value).toBe('');
+        expect(screen.getByRole('button', { name: 'IVA 19%' })).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByRole('button', { name: 'Sin IVA (0%)' })).toHaveAttribute('aria-pressed', 'false');
         fireEvent.change(document.getElementById('tax') as HTMLInputElement, { target: { value: '5' } });
-        expect(onInput).toHaveBeenCalledWith(5);
+        expect(onInput).toHaveBeenLastCalledWith(5);
         fireEvent.click(screen.getByRole('button', { name: 'Sin IVA (0%)' }));
-        expect(onToggle).toHaveBeenCalledTimes(1);
+        expect(onInput).toHaveBeenLastCalledWith(0);
 
-        rerender(<TaxField value={0} hint="ayuda" onInput={onInput} onToggle={onToggle} />);
-        expect(screen.getByRole('button', { name: 'IVA 19%' })).toBeInTheDocument();
+        rerender(<TaxField value={19} hint="ayuda" onInput={onInput} />);
+        expect(screen.getByRole('button', { name: 'IVA 19%' })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.change(document.getElementById('tax') as HTMLInputElement, { target: { value: '' } });
+        expect(onInput).toHaveBeenLastCalledWith('');
     });
 
     it('formats money while typing and reports the number', () => {

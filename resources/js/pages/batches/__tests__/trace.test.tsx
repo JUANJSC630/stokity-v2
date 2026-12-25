@@ -44,6 +44,7 @@ const lot = (overrides = {}) => ({
     received: 10,
     remaining: 6,
     sales: [sale(), sale({ id: 41, code: 'V-0041', client_id: null, client: null, phone: null, sold: 2, returned: 0 })],
+    other_exits: [] as { id: number; date: string; label: string; detail: string | null; quantity: number }[],
     ...overrides,
 });
 
@@ -63,6 +64,33 @@ describe('Rastrear lote', () => {
         expect(screen.getByText('2 ventas · 1 cliente identificado · 1 devuelta')).toBeInTheDocument();
         // Sold net of returns: 3 + 2 − 1.
         expect(screen.getByText('Vendidas', { selector: 'dt' }).nextSibling).toHaveTextContent('4');
+    });
+
+    it('lists the units that left without a sale, so the lot adds up', () => {
+        render(
+            <Trace
+                search="L"
+                truncated={false}
+                lots={[
+                    lot({
+                        other_exits: [
+                            { id: 1, date: '2026-12-24', label: 'Ajuste', detail: null, quantity: 1 },
+                            { id: 2, date: '2026-12-23', label: 'Baja', detail: 'Dañado · Desecho', quantity: 3 },
+                        ],
+                    }),
+                ]}
+            />,
+        );
+
+        expect(screen.getByText('Bajas y ajustes').parentElement).toHaveTextContent('4');
+        expect(screen.getByText('Dañado · Desecho')).toBeInTheDocument();
+        expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    });
+
+    it('says nothing about other exits when there are none', () => {
+        render(<Trace search="L" truncated={false} lots={[lot({})]} />);
+
+        expect(screen.queryByText('Bajas y ajustes')).not.toBeInTheDocument();
     });
 
     it('counts two clients with the same name as two', () => {
