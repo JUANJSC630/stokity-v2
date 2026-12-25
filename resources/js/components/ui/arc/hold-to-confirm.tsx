@@ -112,7 +112,7 @@ export function HoldToConfirm({ label, confirmedLabel = "Done", onConfirm, durat
   const press = useRef<AnimationPlaybackControls | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const text = done ? confirmedLabel : label;
-  const seconds = (duration / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const seconds = (duration / 1000).toLocaleString("es-CO", { maximumFractionDigits: 1 });
 
   function pressTo(pressed: boolean) {
     press.current?.stop();
@@ -201,7 +201,7 @@ export function HoldToConfirm({ label, confirmedLabel = "Done", onConfirm, durat
         <Face icon={icon} text={text} done={done} width={width} reduced={reduced} />
       </motion.span>
     </motion.button>
-    <span id={hintId} className={styles.srOnly}>{`Press and hold for ${seconds} seconds to confirm. With a keyboard, hold Space or Enter.`}</span>
+    <span id={hintId} className={styles.srOnly}>{`Mantén pulsado ${seconds} segundos para confirmar. Con el teclado, mantén la barra espaciadora o Enter.`}</span>
     <span className={styles.srOnly} role="status">{done ? confirmedLabel : ""}</span>
   </>;
 }
