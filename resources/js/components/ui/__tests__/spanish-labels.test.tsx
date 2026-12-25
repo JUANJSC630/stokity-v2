@@ -21,7 +21,7 @@ describe('texts only a screen reader says', () => {
                 </DialogContent>
             </Dialog>,
         );
-        expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Cerrar ventana' })).toBeInTheDocument();
     });
 
     it('names the close button of a sheet', () => {
@@ -33,7 +33,7 @@ describe('texts only a screen reader says', () => {
                 </SheetContent>
             </Sheet>,
         );
-        expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Cerrar ventana' })).toBeInTheDocument();
     });
 
     it('explains how to hold to confirm', () => {
