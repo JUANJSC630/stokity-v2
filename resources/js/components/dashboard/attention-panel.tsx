@@ -4,13 +4,15 @@ import { type ReactNode } from 'react';
 interface AttentionPanelProps {
     /** How many things need attention; with none, the panel says everything is in order. */
     count: number;
-    /** What the panel keeps an eye on for this user, for its "all in order" text. */
+    /** What the panel keeps an eye on for this user, for its "all in order" text; with nothing to watch, there is no panel. */
     watched: string[];
     children: ReactNode;
 }
 
 /** The "what do I have to deal with today" column: stock, pending sales, overdue credits. */
 export function AttentionPanel({ count, watched, children }: AttentionPanelProps) {
+    if (count === 0 && watched.length === 0) return null;
+
     return (
         <section aria-label="Para atender" className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">

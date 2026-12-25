@@ -177,10 +177,8 @@ class DefaultRoleProvisioner
      * cash_sessions.close_any permission (PR-6), which is NOT excluded here
      * on purpose, so Encargado keeps that reach.
      *
-     * dashboard.low_stock.view and dashboard.branch_sales.view are excluded
-     * too: dashboard.tsx gates the "Productos en inventario" and "Ventas por
-     * sucursal" cards on `userRole === 'administrador'` — admin-only today,
-     * even though DashboardController computes both regardless of role.
+     * dashboard.branch_sales.view is excluded too: comparing branches is
+     * admin-only, and Encargado is restricted to their own.
      *
      * clients.wholesale.manage is excluded too: the client-level wholesale
      * discount is explicitly admin-only per product decision, not tied to
@@ -207,7 +205,7 @@ class DefaultRoleProvisioner
             // What each seller earns is the administrator's to see (and to share from the role editor).
             'commissions.view', 'commissions.view_own',
             'cash_sessions.view_all',
-            'dashboard.low_stock.view', 'dashboard.branch_sales.view',
+            'dashboard.branch_sales.view',
             'clients.wholesale.manage',
             'wholesale.view', 'wholesale.create', 'wholesale.update', 'wholesale.delete', 'wholesale.view_deleted',
         ];

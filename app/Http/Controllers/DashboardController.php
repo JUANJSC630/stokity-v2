@@ -60,6 +60,7 @@ class DashboardController extends Controller
         }
 
         $seesRevenue = $user->can('dashboard.revenue.view');
+        $seesLowStock = $user->can('dashboard.low_stock.view');
         $currentDate = Carbon::now();
         $startOfMonth = $currentDate->copy()->startOfMonth();
         $endOfMonth = $currentDate->copy()->endOfMonth();
@@ -82,7 +83,7 @@ class DashboardController extends Controller
             'total_sales_today' => $todayAgg->count,
             'total_sales_month' => $monthAgg->count,
             'total_products' => $this->getTotalProducts($branchFilter),
-            'low_stock_products' => $this->getLowStockProducts($branchFilter),
+            ...($seesLowStock ? ['low_stock_products' => $this->getLowStockProducts($branchFilter)] : []),
             'total_clients' => $this->getTotalClients($branchFilter),
             'total_users' => $this->getTotalUsers($branchFilter),
         ];
@@ -98,7 +99,7 @@ class DashboardController extends Controller
                 : []),
             ...($user->can('sales.view') ? ['recentSales' => $this->getRecentSales($branchFilter, 5)] : []),
             // Productos con bajo stock (sin límite — se muestran todos)
-            'lowStockProducts' => $this->getLowStockProductsList($branchFilter),
+            ...($seesLowStock ? ['lowStockProducts' => $this->getLowStockProductsList($branchFilter)] : []),
             // Ventas pendientes (stock aún no descontado)
             ...($user->can('dashboard.pending_sales.view') ? ['pendingSales' => $this->getPendingSalesList($branchFilter)] : []),
             'userName' => $user->name,

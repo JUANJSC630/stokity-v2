@@ -202,11 +202,9 @@ describe('Dashboard', () => {
                     total_sales_today: 24,
                     total_sales_month: 312,
                     total_products: 1,
-                    low_stock_products: 0,
                     total_clients: 1,
                     total_users: 1,
                 }}
-                lowStockProducts={[]}
                 recentSales={[]}
             />,
         );
@@ -215,7 +213,7 @@ describe('Dashboard', () => {
         expect(screen.queryByRole('region', { name: 'Este mes' })).not.toBeInTheDocument();
         expect(screen.queryByText('Más Vendidos')).not.toBeInTheDocument();
         expect(screen.getByText('Ventas Recientes')).toBeInTheDocument();
-        expect(screen.getByText('Sin stock bajo.')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Para atender' })).not.toBeInTheDocument();
     });
 
     it('survives the nulls a polled reload brings for the blocks that were not sent', () => {
@@ -234,9 +232,12 @@ describe('Dashboard', () => {
                 recentSales={null}
                 salesByBranch={null}
                 pendingSales={null}
+                lowStockProducts={null}
+                overdueCredits={{ count: 0, balance: 0 }}
             />,
         );
 
+        expect(screen.getByText('Sin créditos vencidos.')).toBeInTheDocument();
         expect(screen.getByText('Todo al día')).toBeInTheDocument();
         expect(screen.queryByText('Ventas Recientes')).not.toBeInTheDocument();
     });
