@@ -59,19 +59,23 @@ const baseCredit = {
             amount: 50000,
             payment_method: 'cash',
             payment_date: '2026-10-02T10:00:00Z',
-            registered_by_user: { name: 'Carlos' },
+            registered_by: { id: 2, name: 'Carlos' },
             notes: 'Abono inicial',
         },
     ],
 };
 
-function renderShow(credit: Record<string, unknown> = {}, flags: { canCancel?: boolean; canUpdateInstallments?: boolean } = {}) {
+function renderShow(
+    credit: Record<string, unknown> = {},
+    flags: { canCancel?: boolean; canUpdateInstallments?: boolean; hasOpenCashSession?: boolean } = {},
+) {
     return render(
         <CreditShow
             credit={{ ...baseCredit, ...credit } as never}
             paymentMethods={[]}
             canCancel={flags.canCancel ?? true}
             canUpdateInstallments={flags.canUpdateInstallments ?? true}
+            hasOpenCashSession={flags.hasOpenCashSession ?? true}
         />,
     );
 }
@@ -112,6 +116,7 @@ describe('Credit detail', () => {
         expect(screen.getAllByText('Collar Luna').length).toBeGreaterThan(0);
         expect(screen.getByText('Historial de abonos (1)')).toBeInTheDocument();
         expect(screen.getByText('Abono inicial')).toBeInTheDocument();
+        expect(screen.getByText(/ — Carlos$/)).toBeInTheDocument();
     });
 
     it('says so when there are no abonos yet', () => {
@@ -151,6 +156,18 @@ describe('Credit detail: abono dialog', () => {
 
         expect(text(dialog)).toContain('Saldo pendiente: $ 150.000');
         expect(within(dialog).getByRole('button', { name: /^Registrar/ })).toBeDisabled();
+    });
+
+    it('warns that cash will be in no closing when the drawer is closed, but not for other methods', () => {
+        const { unmount } = renderShow({}, { hasOpenCashSession: false });
+        fireEvent.click(screen.getByRole('button', { name: /Registrar abono/ }));
+        expect(screen.getByText(/este efectivo no entrará en ningún cierre/)).toBeInTheDocument();
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'método-transferencia' }));
+        expect(screen.queryByText(/este efectivo no entrará en ningún cierre/)).not.toBeInTheDocument();
+        unmount();
+
+        openAbono();
+        expect(screen.queryByText(/este efectivo no entrará en ningún cierre/)).not.toBeInTheDocument();
     });
 
     it('starts with the "efectivo" method that the form has always used', () => {

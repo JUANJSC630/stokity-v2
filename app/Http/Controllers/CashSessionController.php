@@ -7,13 +7,14 @@ use App\Models\CashMovement;
 use App\Models\CashSession;
 use App\Models\PaymentMethod;
 use App\Models\Sale;
-use App\Models\SaleReturnProduct;
+use App\Models\User;
 use App\Services\Credit\CreditPaymentIncome;
 use App\Services\SaleRefunds;
 use App\Support\PaymentMethodGroup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class CashSessionController extends Controller
@@ -52,20 +53,11 @@ class CashSessionController extends Controller
         $query = CashSession::with(['branch:id,name', 'openedBy:id,name', 'closedBy:id,name'])
             ->latest('opened_at');
 
-        // Two independent axes: cash_sessions.view_all controls whose
-        // sessions (own vs. everyone's), data_scope controls which
-        // branch(es) — see DefaultRoleProvisioner::encargadoPermissions()
-        // for why Encargado excludes view_all (restricted to its own
-        // sessions here, same as Vendedor). The broader
-        // close-someone-else's-session rule in closeForm()/close() is a
-        // genuinely different permission, cash_sessions.close_any.
-        if (! $user->can('cash_sessions.view_all')) {
-            $query->where('opened_by_user_id', $user->id);
-        }
+        // cash_sessions.view_all controls whose sessions, data_scope which branch(es), and
+        // cash_sessions.close_any adds the open ones of others — see CashSession::scopeVisibleTo().
+        $query->visibleTo($user);
 
-        if ($user->isRestrictedToOwnBranch()) {
-            $query->where('branch_id', $user->branch_id);
-        } elseif ($request->filled('branch_id')) {
+        if (! $user->isRestrictedToOwnBranch() && $request->filled('branch_id')) {
             $query->where('branch_id', $request->branch_id);
         }
 
@@ -142,10 +134,7 @@ class CashSessionController extends Controller
     {
         $user = Auth::user();
 
-        if (! $user->can('cash_sessions.view_all') && $session->opened_by_user_id !== $user->id) {
-            abort(403, 'No tienes acceso a esta sesión.');
-        }
-        abort_if($user->isRestrictedToOwnBranch() && $session->branch_id !== $user->branch_id, 403, 'No tienes acceso a esta sesión.');
+        abort_unless($session->isVisibleTo($user), 403, 'No tienes acceso a esta sesión.');
 
         $session->load(['branch:id,name', 'openedBy:id,name', 'closedBy:id,name']);
 
@@ -161,7 +150,10 @@ class CashSessionController extends Controller
             'session' => $session,
             'movements' => $isBlind ? $this->withoutAmounts($movements) : $movements,
             'salesDetail' => $isBlind ? $this->withoutSalesTotals($salesDetail) : $salesDetail,
+            'refundsByGroup' => $isBlind ? null : $this->refundsByGroup($session->id),
+            'creditPaymentRows' => $this->creditPaymentRows($session, $paymentMethodNames->toArray(), $isBlind),
             'isBlind' => $isBlind,
+            'canClose' => $session->canBeClosedBy($user),
         ]);
     }
 
@@ -176,9 +168,7 @@ class CashSessionController extends Controller
             return redirect()->route('cash-sessions.show', $session)->withErrors(['session' => 'Esta sesión ya fue cerrada.']);
         }
 
-        if (! $user->can('cash_sessions.close_any') && $session->opened_by_user_id !== $user->id) {
-            abort(403, 'No tienes acceso a esta sesión.');
-        }
+        abort_unless($session->canBeClosedBy($user), 403, 'No tienes acceso a esta sesión.');
 
         $session->load(['branch:id,name', 'openedBy:id,name']);
         $movements = $this->drawerMovements($session);
@@ -187,17 +177,8 @@ class CashSessionController extends Controller
         $totalSales = collect($salesSummary)->sum('total');
 
         // Expected cash (for non-blind display) — includes refunds
-        $totalCash = collect($salesSummary)->where('group', 'cash')->sum('total');
-        $creditIncome = app(CreditPaymentIncome::class);
-        $totalCashIn = $movements->where('type', 'cash_in')->sum('amount');
-        $totalCashOut = $movements->where('type', 'cash_out')->sum('amount');
         $totalRefunds = $this->calculateCashRefunds($session->id);
-        $expectedCash = (float) $session->opening_amount + $totalCash + $totalCashIn - $totalCashOut - $totalRefunds;
-
-        // Credit payments taken in this session (abonos de crédito), whatever their method
-        $creditPayments = $creditIncome->forSession($session);
-        $creditPaymentsTotal = (float) $creditPayments->clone()->sum('cp.amount');
-        $creditPaymentsCount = $creditPayments->clone()->count();
+        $expectedCash = $this->expectedCash($session);
 
         $isBlind = ! $user->can('cash_sessions.view_expected');
 
@@ -208,9 +189,9 @@ class CashSessionController extends Controller
             'totalSales' => $isBlind ? null : $totalSales,
             'expectedCash' => $isBlind ? null : $expectedCash,
             'cashRefunds' => $isBlind ? null : $totalRefunds,
+            'refundsByGroup' => $isBlind ? null : $this->refundsByGroup($session->id),
+            'creditPaymentRows' => $this->creditPaymentRows($session, $paymentMethodNames->toArray(), $isBlind),
             'isBlind' => $isBlind,
-            'creditPaymentsTotal' => $isBlind ? null : $creditPaymentsTotal,
-            'creditPaymentsCount' => $creditPaymentsCount,
         ]);
     }
 
@@ -225,9 +206,7 @@ class CashSessionController extends Controller
             return back()->withErrors(['session' => 'Esta sesión ya fue cerrada.']);
         }
 
-        if (! $user->can('cash_sessions.close_any') && $session->opened_by_user_id !== $user->id) {
-            abort(403, 'No tienes acceso a esta sesión.');
-        }
+        abort_unless($session->canBeClosedBy($user), 403, 'No tienes acceso a esta sesión.');
 
         $validated = $request->validate([
             'closing_amount_declared' => 'required|numeric|min:0',
@@ -325,14 +304,19 @@ class CashSessionController extends Controller
             'concept' => 'required|string|max:255',
             'notes' => 'nullable|string|max:500',
         ]);
+        $confirmed = $request->boolean('confirm_over_expected');
 
         try {
-            DB::transaction(function () use ($session, $user, $validated) {
+            DB::transaction(function () use ($session, $user, $validated, $confirmed) {
                 // Re-verify session is still open inside lock to prevent adding movements to a closed session
                 $session = CashSession::lockForUpdate()->findOrFail($session->id);
 
                 if ($session->status !== 'open') {
                     throw new \RuntimeException('La sesión ya está cerrada.');
+                }
+
+                if ($validated['type'] === 'cash_out') {
+                    $this->guardWithdrawal($session, $user, (float) $validated['amount'], $confirmed);
                 }
 
                 CashMovement::create([
@@ -348,6 +332,73 @@ class CashSessionController extends Controller
         $label = $validated['type'] === 'cash_in' ? 'Ingreso registrado.' : 'Retiro registrado.';
 
         return back()->with('success', $label);
+    }
+
+    /**
+     * A withdrawal cannot take more than the drawer should hold. Whoever closes blind is refused, without being
+     * told how much there is; whoever sees the expected cash may go ahead after confirming it.
+     *
+     * @throws ValidationException
+     */
+    private function guardWithdrawal(CashSession $session, User $user, float $amount, bool $confirmed): void
+    {
+        $expected = $this->expectedCash($session);
+
+        if (round($amount - $expected, 2) <= 0) {
+            return;
+        }
+
+        if (! $user->can('cash_sessions.view_expected')) {
+            throw ValidationException::withMessages([
+                'amount' => 'El egreso es mayor que el efectivo de esta caja. Revisa el monto o pídele ayuda a un encargado.',
+            ]);
+        }
+
+        if (! $confirmed) {
+            throw ValidationException::withMessages([
+                'over_expected' => 'En esta caja debería haber $'.number_format($expected, 0, ',', '.').' y vas a retirar $'.number_format($amount, 0, ',', '.').'.',
+            ]);
+        }
+    }
+
+    /** Cash that should be in the drawer right now: base + cash sales + cash in − cash out − cash refunds. */
+    private function expectedCash(CashSession $session): float
+    {
+        $movements = $this->drawerMovements($session);
+        $cashSales = collect($this->buildSalesDetail($session->id))->where('group', PaymentMethodGroup::CASH)->sum('total');
+
+        return round((float) $session->opening_amount
+            + $cashSales
+            + (float) $movements->where('type', 'cash_in')->sum('amount')
+            - (float) $movements->where('type', 'cash_out')->sum('amount')
+            - $this->calculateCashRefunds($session->id), 2);
+    }
+
+    /**
+     * Money given back on the returns registered in the session, by the family of the method each sale was paid with.
+     *
+     * @return array{cash: float, card: float, transfer: float, other: float}
+     */
+    private function refundsByGroup(int $sessionId): array
+    {
+        return app(SaleRefunds::class)->forSessionByGroup($sessionId);
+    }
+
+    /**
+     * Abonos taken in the session by payment method; a blind cashier gets only how many.
+     *
+     * @param  array<string, string>  $names
+     * @return list<array{method: string, name: string, count: int, total?: float}>
+     */
+    private function creditPaymentRows(CashSession $session, array $names, bool $isBlind): array
+    {
+        return app(CreditPaymentIncome::class)->forSessionByMethod($session)
+            ->map(fn ($row) => [
+                'method' => $row->payment_method,
+                'name' => $names[$row->payment_method] ?? ucfirst($row->payment_method),
+                'count' => $row->count,
+                ...($isBlind ? [] : ['total' => $row->total]),
+            ])->values()->all();
     }
 
     /**
@@ -373,11 +424,7 @@ class CashSessionController extends Controller
      */
     private function calculateCashRefunds(int $sessionId): float
     {
-        return round((float) SaleReturnProduct::query()
-            ->whereHas('saleReturn', fn ($q) => $q
-                ->where('cash_session_id', $sessionId)
-                ->whereHas('sale', fn ($sale) => $sale->whereIn('payment_method', self::CASH_CODES)))
-            ->sum('refund_amount'), 2);
+        return $this->refundsByGroup($sessionId)['cash'];
     }
 
     /**

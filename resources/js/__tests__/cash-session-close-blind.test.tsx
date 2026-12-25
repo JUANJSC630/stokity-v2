@@ -18,8 +18,8 @@ const blindProps = {
     isBlind: true,
     expectedCash: null,
     totalSales: null,
-    creditPaymentsTotal: null,
-    creditPaymentsCount: 2,
+    refundsByGroup: null,
+    creditPaymentRows: [{ method: 'nequi', name: 'Nequi', count: 2 }],
     salesSummary: [{ method: 'cash', name: 'Efectivo', count: 2 }],
     movements: [{ id: 1, type: 'cash_out', concept: 'Domicilio', notes: null, created_at: '', session_id: 7, user_id: 1 }] as never,
 };
@@ -29,7 +29,6 @@ const fullProps = {
     isBlind: false,
     expectedCash: 213000,
     totalSales: 100000,
-    creditPaymentsTotal: 20000,
     salesSummary: [{ method: 'cash', name: 'Efectivo', count: 2, total: 100000 }],
     movements: [{ ...(blindProps.movements as unknown as object[])[0], amount: 7000 }] as never,
 };
@@ -52,7 +51,7 @@ describe('cash session close page', () => {
 
         expect(screen.getByText('Efectivo')).toBeInTheDocument();
         expect(screen.getByText('Domicilio')).toBeInTheDocument();
-        expect(screen.getByText('2 abonos')).toBeInTheDocument();
+        expect(screen.getByText('· 2 abonos')).toBeInTheDocument();
         expect(screen.queryByText('Total ventas')).not.toBeInTheDocument();
         expect(screen.queryByText('Ingresos manuales')).not.toBeInTheDocument();
         expect(screen.queryByText('Efectivo esperado en caja:')).not.toBeInTheDocument();

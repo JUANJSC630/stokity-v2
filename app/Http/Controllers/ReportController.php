@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Sale;
 use App\Models\SaleProduct;
+use App\Services\CashOutsideDrawers;
 use App\Services\ReportExportService;
 use App\Services\ReportQueryService;
 use App\Services\SaleRefunds;
@@ -338,6 +339,25 @@ class ReportController extends Controller
             'filters' => ['date' => $date, 'branch_id' => $branchFilter],
             'availableBranches' => $availableBranches,
             'isAdmin' => ! $user->isRestrictedToOwnBranch(),
+        ]);
+    }
+
+    /**
+     * Efectivo fuera de caja: ventas y abonos en efectivo que ningún turno cuenta
+     */
+    public function cashOutside(Request $request, CashOutsideDrawers $outside)
+    {
+        $user = Auth::user();
+        $today = today()->toDateString();
+        $dates = $request->validate(['date_from' => 'nullable|date_format:Y-m-d', 'date_to' => 'nullable|date_format:Y-m-d']);
+        $from = $dates['date_from'] ?? $today;
+        $to = $dates['date_to'] ?? $today;
+        $branchId = $user->isRestrictedToOwnBranch() ? $user->branch_id : $request->integer('branch_id');
+
+        return Inertia::render('reports/cash-outside', [
+            ...$outside->between($from, $to, $branchId ?: null),
+            'filters' => ['date_from' => $from, 'date_to' => $to, 'branch_id' => $branchId ?: null],
+            'availableBranches' => ! $user->isRestrictedToOwnBranch() ? Branch::where('status', true)->get(['id', 'name']) : [],
         ]);
     }
 

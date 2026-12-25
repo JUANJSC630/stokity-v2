@@ -492,12 +492,12 @@ export interface CreditPayment {
     credit_sale_id: number;
     amount: number;
     payment_method: string;
-    registered_by: number;
+    /** Loaded with its relation, which replaces the id under the same key. */
+    registered_by: { id: number; name: string } | null;
     cash_movement_id: number | null;
     payment_date: string;
     notes: string | null;
     created_at: string;
-    registered_by_user?: { id: number; name: string } | null;
 }
 
 export interface ExpenseCategory {

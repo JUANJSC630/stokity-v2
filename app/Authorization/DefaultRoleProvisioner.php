@@ -169,13 +169,9 @@ class DefaultRoleProvisioner
      * today) — sales.create/manage_pending (POS, pending-sale flow) stay
      * granted, this only removes editing an already-completed one.
      *
-     * cash_sessions.view_all is excluded too: CashSessionController::index()/
-     * show()/addMovement() gate their "see someone else's session" check on
-     * it — Encargado is restricted to their own sessions there, same as
-     * Vendedor. closeForm()/close() are a genuinely different, broader rule
-     * (Encargado CAN close someone else's session) — backed by its own
-     * cash_sessions.close_any permission (PR-6), which is NOT excluded here
-     * on purpose, so Encargado keeps that reach.
+     * cash_sessions.view_all is excluded too: Encargado does not see the closed
+     * sessions of others. It keeps cash_sessions.close_any on purpose, which lets
+     * it see and close the open ones of its branch — CashSession::scopeVisibleTo().
      *
      * dashboard.low_stock.view and dashboard.branch_sales.view are excluded
      * too: dashboard.tsx gates the "Productos en inventario" and "Ventas por

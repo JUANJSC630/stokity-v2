@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import BranchesReport from '../branches-report';
 import CashBalance from '../cash-balance';
+import CashOutside from '../cash-outside';
 import ReportsIndex from '../index';
 import ProductsReport from '../products-report';
 import ReturnsReport from '../returns-report';
@@ -899,5 +900,48 @@ describe('Cash balance report', () => {
 
         renderBalance({ availableBranches: [] });
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    });
+});
+
+describe('Cash outside the drawers report', () => {
+    const rows = [
+        { type: 'sale', id: 395, code: 'V-395', date: '2026-12-24T15:00:00Z', branch: 'Centro', user: 'Carlos', amount: 43145 },
+        { type: 'credit_payment', id: 12, code: 'CR-7', date: '2026-12-24T16:00:00Z', branch: 'Centro', user: 'Ana', amount: 250 },
+    ];
+    const renderOutside = (data: unknown[] = rows) =>
+        render(
+            <CashOutside
+                rows={data as never}
+                totals={{ sales: 43145, credit_payments: 250, total: 43395 }}
+                truncated={false}
+                filters={{ date_from: '2026-12-24', date_to: '2026-12-24' }}
+                availableBranches={branches}
+            />,
+        );
+
+    it('adds up and lists the sales and abonos, each linked to its record', () => {
+        renderOutside();
+
+        expect(text(document.body)).toContain('Total fuera de caja$ 43.395');
+        expect(screen.getByText('Venta V-395').closest('a')).toHaveAttribute('href', '/sales.show/395');
+        expect(screen.getByText('Abono CR-7').closest('a')).toHaveAttribute('href', '/credits.show/12');
+    });
+
+    it('says so when every peso was in a drawer', () => {
+        renderOutside([]);
+
+        expect(screen.getByText(/Todo el efectivo de estas fechas/)).toBeInTheDocument();
+    });
+
+    it('applies a date as soon as it changes, with the branch', () => {
+        renderOutside();
+        fireEvent.change(selectWith('Todas las sucursales'), { target: { value: '2' } });
+        fireEvent.change(field('outside-from'), { target: { value: '2026-12-01' } });
+
+        expect(router.get).toHaveBeenLastCalledWith(
+            '/reports.cash-outside',
+            { date_from: '2026-12-01', date_to: '2026-12-24', branch_id: '2' },
+            { preserveState: true, replace: true },
+        );
     });
 });
