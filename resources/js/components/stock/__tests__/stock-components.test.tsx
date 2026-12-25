@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import axios from 'axios';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MovementTypePicker, ProductPicker, QuantityField, StockPreview } from '../movement-form-fields';
-import { MovementTypePill, formatMovementDate, signedQuantity, stockAfter, typeStyle } from '../stock-meta';
+import { MovementTypePill, exceedsStock, formatMovementDate, signedMovement, signedQuantity, stockAfter, typeStyle } from '../stock-meta';
 
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
 
@@ -27,6 +27,21 @@ describe('stock meta', () => {
         expect(signedQuantity('write_off', 2)).toBe('−2');
         expect(signedQuantity('supplier_return', 3)).toBe('−3');
         expect(signedQuantity('adjustment', 40)).toBe('40');
+    });
+
+    it('signs a recorded adjustment by the stock before and after', () => {
+        expect(signedMovement({ type: 'adjustment', quantity: 1, previous_stock: 60, new_stock: 59 })).toBe('−1');
+        expect(signedMovement({ type: 'adjustment', quantity: 2, previous_stock: 58, new_stock: 60 })).toBe('+2');
+        expect(signedMovement({ type: 'adjustment', quantity: 0, previous_stock: 58, new_stock: 58 })).toBe('0');
+        expect(signedMovement({ type: 'out', quantity: 5, previous_stock: 10, new_stock: 5 })).toBe('−5');
+    });
+
+    it('knows when a withdrawal asks for more than there is', () => {
+        expect(exceedsStock('out', 58, 999)).toBe(true);
+        expect(exceedsStock('write_off', 0, 1)).toBe(true);
+        expect(exceedsStock('supplier_return', 3, 3)).toBe(false);
+        expect(exceedsStock('ingreso', 0, 10)).toBe(false);
+        expect(exceedsStock('adjustment', 0, 10)).toBe(false);
     });
 
     it('predicts the stock after a movement with the server rule (never under zero)', () => {

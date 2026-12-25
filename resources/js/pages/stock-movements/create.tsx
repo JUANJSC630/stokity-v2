@@ -2,7 +2,7 @@ import { StickyActions } from '@/components/admin/sticky-actions';
 import { FormPanel, INPUT_CLASS, LabeledField, SELECT_TRIGGER } from '@/components/sales/form-fields';
 import { ScanButton } from '@/components/scanner/scan-button';
 import { MovementTypePicker, ProductPicker, QuantityField, StockPreview } from '@/components/stock/movement-form-fields';
-import { MovementTypePill, signedQuantity, type MovementType } from '@/components/stock/stock-meta';
+import { MovementTypePill, exceedsStock, signedQuantity, type MovementType } from '@/components/stock/stock-meta';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -100,6 +100,12 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
 
     const quantityHelp = selectedProductData ? `Stock actual: ${(selectedProductData.stock ?? 0).toLocaleString()}` : '';
     const hasQuantity = data.quantity !== '' && !Number.isNaN(Number(data.quantity));
+    const stock = selectedProductData?.stock ?? 0;
+    const overStock = selectedProductData !== null && hasQuantity && exceedsStock(movementType, stock, Number(data.quantity));
+    const overStockError =
+        stock > 0
+            ? `No puedes retirar ${data.quantity} unidades: solo hay ${stock} en stock.`
+            : 'No puedes retirar unidades: el producto no tiene stock.';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -219,7 +225,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                 onChange={(value) => setData('quantity', value)}
                                 min={movementType === 'adjustment' ? 0 : 1}
                                 hint={quantityHelp}
-                                error={errors.quantity}
+                                error={overStock ? overStockError : errors.quantity}
                             />
 
                             {showUnitCost && (
@@ -345,7 +351,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                 <span className="text-lg font-bold tabular-nums">{signedQuantity(movementType, Number(unitsQuantity))}</span>
                             )}
                         </div>
-                        {selectedProductData && (
+                        {selectedProductData && !overStock && (
                             <StockPreview type={movementType} current={selectedProductData.stock ?? 0} quantity={unitsQuantity} />
                         )}
                     </aside>
@@ -357,7 +363,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                             </Button>
                             <button
                                 type="submit"
-                                disabled={processing}
+                                disabled={processing || overStock}
                                 className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >

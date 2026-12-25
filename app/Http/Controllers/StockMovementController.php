@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -169,11 +170,15 @@ class StockMovementController extends Controller
             // Re-read with row lock to prevent race conditions with concurrent sales
             $locked = Product::lockForUpdate()->findOrFail($product->id);
             $previousStock = $locked->stock;
-            $quantity = $request->quantity;
+            $quantity = (int) $request->quantity;
+
+            if (in_array($request->type, ['out', 'write_off', 'supplier_return'], true) && $quantity > $previousStock) {
+                throw ValidationException::withMessages(['quantity' => StockMovement::notEnoughStockMessage($quantity, $previousStock)]);
+            }
 
             $newStock = match ($request->type) {
                 'ingreso' => $previousStock + $quantity,
-                'out', 'write_off', 'supplier_return' => max(0, $previousStock - $quantity),
+                'out', 'write_off', 'supplier_return' => $previousStock - $quantity,
                 'adjustment' => $quantity,
                 default => $previousStock,
             };
@@ -183,7 +188,7 @@ class StockMovementController extends Controller
             $this->stockMovements->record(
                 product: $locked,
                 type: $request->type,
-                quantity: $quantity,
+                quantity: abs($newStock - $previousStock),
                 previousStock: $previousStock,
                 newStock: $newStock,
                 branchId: $locked->branch_id,
