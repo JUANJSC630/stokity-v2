@@ -67,7 +67,7 @@ describe('Wholesale order detail', () => {
         expect(screen.getByText('Carlos')).toBeInTheDocument();
         expect(screen.getByText('Centro')).toBeInTheDocument();
         expect(screen.getByText('5 oct 2026')).toBeInTheDocument();
-        expect(screen.getByText('transferencia')).toBeInTheDocument();
+        expect(screen.getByText('Transferencia')).toBeInTheDocument();
     });
 
     it('lists every item with its quantity, unit price and subtotal, and the order total', () => {

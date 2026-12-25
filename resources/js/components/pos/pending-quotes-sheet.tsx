@@ -1,6 +1,6 @@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatTime } from '@/lib/format';
 import { ClipboardList, Trash2 } from 'lucide-react';
 
 export interface PendingQuote {
@@ -56,7 +56,7 @@ export function PendingQuotesSheet({ open, loading, quotes, onClose, onLoad, onD
                                     <p className="text-xs text-muted-foreground">
                                         {quote.product_count} producto{quote.product_count !== 1 ? 's' : ''}
                                         {' · '}
-                                        {new Date(quote.created_at).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
+                                        {formatTime(quote.created_at)}
                                     </p>
                                     <div className="flex gap-2">
                                         <button

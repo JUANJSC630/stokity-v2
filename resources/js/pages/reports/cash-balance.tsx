@@ -1,4 +1,5 @@
 import { DateField, FilterSelect, ReportKpi } from '@/components/reports/report-parts';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
@@ -40,24 +41,12 @@ interface Props {
     isAdmin: boolean;
 }
 
-const PAYMENT_LABELS: Record<string, string> = {
-    cash: 'Efectivo',
-    credit_card: 'Tarjeta de crédito',
-    debit_card: 'Tarjeta débito',
-    transfer: 'Transferencia',
-    nequi: 'Nequi',
-    daviplata: 'Daviplata',
-};
-
-function paymentLabel(code: string) {
-    return PAYMENT_LABELS[code] ?? code;
-}
-
 function formatCOP(value: number) {
     return formatCurrency(value);
 }
 
 export default function CashBalance({ data, filters, availableBranches, isAdmin }: Props) {
+    const paymentMethodLabel = usePaymentMethodLabel();
     const [date, setDate] = useState(filters.date);
     const [branchId, setBranchId] = useState(String(filters.branch_id ?? ''));
 
@@ -161,7 +150,7 @@ export default function CashBalance({ data, filters, availableBranches, isAdmin 
                                     <tbody className="divide-y divide-border/40">
                                         {branch.payment_rows.map((row) => (
                                             <tr key={row.payment_method}>
-                                                <td className="py-2">{paymentLabel(row.payment_method)}</td>
+                                                <td className="py-2">{paymentMethodLabel(row.payment_method)}</td>
                                                 <td className="py-2 text-center text-muted-foreground">{row.sale_count}</td>
                                                 <td className="py-2 text-right font-medium tabular-nums">{formatCOP(row.revenue)}</td>
                                             </tr>

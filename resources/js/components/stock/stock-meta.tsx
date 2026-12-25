@@ -86,7 +86,7 @@ export const MOVEMENT_TYPES = Object.keys(TYPES) as MovementType[];
 /** What a movement does to the stock of the product, for showing a "+12" or "−5" next to the quantity. */
 export const signedQuantity = (type: string, quantity: number): string => {
     const { sign } = typeStyle(type);
-    const amount = quantity.toLocaleString();
+    const amount = quantity.toLocaleString('es-CO');
     return sign > 0 ? `+${amount}` : sign < 0 ? `−${amount}` : amount;
 };
 

@@ -4,6 +4,7 @@ import { Section } from '@/components/sales/form-fields';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import { usePolling } from '@/hooks/use-polling';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
@@ -92,24 +93,6 @@ const getGrowthColor = (growth: number) => {
     return 'text-neutral-600 dark:text-neutral-400';
 };
 
-const getPaymentMethodLabel = (method: string) => {
-    // Mapeo de códigos a nombres para compatibilidad con datos existentes
-    const methodLabels: Record<string, string> = {
-        cash: 'Efectivo',
-        transfer: 'Transferencia',
-        credit_card: 'Tarjeta de Crédito',
-        debit_card: 'Tarjeta de Débito',
-        bank_transfer: 'Transferencia Bancaria',
-        nequi: 'Nequi',
-        daviplata: 'DaviPlata',
-        pse: 'PSE (Pagos Seguros en Línea)',
-        addi: 'Addi',
-        bipi: 'Bipi',
-        check: 'Cheque',
-    };
-    return methodLabels[method] || method;
-};
-
 function RankRow({ title, subtitle, value, detail, icon }: { title: string; subtitle: string; value: string; detail: string; icon?: ReactNode }) {
     return (
         <li className="flex items-center justify-between gap-3 py-3">
@@ -153,6 +136,7 @@ const STATUS_OPTIONS = [
 ];
 
 export default function ReportsIndex({ dashboardData, filters, branches, categories, user }: Props) {
+    const paymentMethodLabel = usePaymentMethodLabel();
     usePolling(['dashboardData'], 120_000);
     const onBrand = useOnBrandColor();
     const { localFilters, setLocalFilters, setFilter, dateRange, setDateRange, applyFilters, exportReport, activeCount } = useReportFilters({
@@ -446,7 +430,7 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                                 {dashboardData.payment_methods.map((method, index) => (
                                     <RankRow
                                         key={index}
-                                        title={getPaymentMethodLabel(method.payment_method)}
+                                        title={paymentMethodLabel(method.payment_method)}
                                         subtitle={`${formatNumber(method.transaction_count)} transacciones`}
                                         value={formatCurrency(method.total_amount)}
                                         detail={`Promedio: ${formatCurrency(method.average_amount)}`}

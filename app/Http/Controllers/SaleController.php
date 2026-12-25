@@ -23,6 +23,7 @@ use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
+use App\Support\LockedTransaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -213,7 +214,7 @@ class SaleController extends Controller
         $saleId = null;
         $saleCode = null;
         try {
-            DB::transaction(function () use ($validated, $products, $isPending, $purchasePrices, &$saleId, &$saleCode) {
+            LockedTransaction::run(function () use ($validated, $products, $isPending, $purchasePrices, &$saleId, &$saleCode) {
                 $sale = Sale::create($validated);
                 $saleId = $sale->id;
                 $saleCode = $sale->code;
@@ -395,7 +396,7 @@ class SaleController extends Controller
         $serverTotal = max(0, $gross - $discountAmount);
 
         try {
-            $wasCompleted = DB::transaction(function () use ($sale, $validated, $products, $purchasePrices, $openSession, $totalTax, $discountType, $discountValue, $discountAmount, $serverTotal): bool {
+            $wasCompleted = LockedTransaction::run(function () use ($sale, $validated, $products, $purchasePrices, $openSession, $totalTax, $discountType, $discountValue, $discountAmount, $serverTotal): bool {
                 $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
 
                 if ($sale->status !== 'pending') {

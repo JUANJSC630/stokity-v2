@@ -1,4 +1,5 @@
 import { ElectronicDocumentBlock, type ElectronicTicketDocument } from '@/components/electronic-document-block';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import { type Branch } from '@/types';
 import React from 'react';
 import QRCode from 'react-qr-code';
@@ -95,15 +96,6 @@ function fmtDate(dateString: string | undefined | null): string {
     );
 }
 
-const PAYMENT_LABELS: Record<string, string> = {
-    cash: 'Efectivo',
-    nequi: 'Nequi',
-    credit_card: 'Tarjeta crédito',
-    debit_card: 'Tarjeta débito',
-    transfer: 'Transferencia',
-    other: 'Otro',
-};
-
 const SaleTicket: React.FC<SaleTicketProps> = ({
     sale,
     businessName,
@@ -114,6 +106,7 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
     ticketConfig,
     electronicInvoice,
 }) => {
+    const paymentMethodLabel = usePaymentMethodLabel();
     const config = ticketConfig ?? DEFAULT_CONFIG;
     const is58 = config.paper_width === 58;
     const chars = is58 ? 32 : 48;
@@ -137,7 +130,7 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
     );
 
     const dateStr = fmtDate(sale.created_at ?? sale.date);
-    const paymentLabel = PAYMENT_LABELS[sale.payment_method ?? ''] ?? sale.payment_method ?? '';
+    const paymentLabel = sale.payment_method ? paymentMethodLabel(sale.payment_method) : '';
     const isCash = sale.payment_method === 'cash';
 
     return (

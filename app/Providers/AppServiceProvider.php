@@ -3,11 +3,13 @@
 namespace App\Providers;
 
 use App\Models\TenantApiKey;
+use Illuminate\Auth\Access\Response as AccessResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +32,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(DiagnosingHealth::class, fn () => DB::select('select 1'));
+
+        Gate::defaultDenialResponse(AccessResponse::deny('No tienes permiso para hacer esto.'));
 
         if (app()->environment('production')) {
             // Force HTTPS scheme for all URLs

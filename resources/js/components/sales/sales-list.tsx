@@ -1,10 +1,11 @@
 import { SwipeActions, SwipeActionsRow } from '@/components/ui/arc/swipe-actions';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { type Sale } from '@/types';
 import { Link, router } from '@inertiajs/react';
 import { Eye, Pencil } from 'lucide-react';
-import { displayStatus, isCreditLinked, paymentMethodLabel, returnedAmount, SaleAmount, SaleStatusMarker, SaleStatusPill } from './sale-status';
+import { displayStatus, isCreditLinked, returnedAmount, SaleAmount, SaleStatusMarker, SaleStatusPill } from './sale-status';
 
 interface SalesListProps {
     sales: Sale[];
@@ -17,6 +18,8 @@ function clientName(sale: Sale): string {
 
 /** Phones: one tappable row per sale, with swipe actions and the same actions in a menu for keyboard users. */
 export function SalesCards({ sales, canEdit }: SalesListProps) {
+    const paymentMethodLabel = usePaymentMethodLabel();
+
     return (
         <SwipeActions label={`${sales.length} venta(s)`}>
             {sales.map((sale, index) => (
@@ -76,6 +79,8 @@ export function SalesCards({ sales, canEdit }: SalesListProps) {
 
 /** Tablets and desktops: a dense table whose rows open the sale. */
 export function SalesTable({ sales, canEdit }: SalesListProps) {
+    const paymentMethodLabel = usePaymentMethodLabel();
+
     return (
         <table className="w-full text-sm">
             <caption className="sr-only">Ventas</caption>

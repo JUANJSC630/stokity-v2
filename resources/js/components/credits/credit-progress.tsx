@@ -54,7 +54,7 @@ export function CreditProgress({ paid, total, installments, installmentAmount, c
 
             <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">{Math.round(percent)}% pagado</span>
-                {missing > 0 && <span className="font-semibold text-orange-600 dark:text-orange-400">Falta: {cop(missing)}</span>}
+                {missing > 0 && <span className="font-semibold text-orange-700 dark:text-orange-400">Falta: {cop(missing)}</span>}
             </div>
         </div>
     );

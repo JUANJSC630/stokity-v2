@@ -1,12 +1,13 @@
 import SaleReturnTicket from '@/components/SaleReturnTicket';
 import { ElectronicInvoiceNotice, type ElectronicInvoice } from '@/components/sales/electronic-invoice';
-import { CREDIT_LINKED_MESSAGE, isCreditLinked, paymentMethodLabel, SaleStatusMarker, SaleStatusPill } from '@/components/sales/sale-status';
+import { CREDIT_LINKED_MESSAGE, isCreditLinked, SaleStatusMarker, SaleStatusPill } from '@/components/sales/sale-status';
 import SaleReturnForm from '@/components/sales/SaleReturnForm';
 import SaleTicket from '@/components/SaleTicket';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import { usePermissions } from '@/hooks/use-permissions';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
@@ -148,6 +149,7 @@ export default function Show({
     const { can } = usePermissions();
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const creditLinked = isCreditLinked(sale);
+    const paymentMethodLabel = usePaymentMethodLabel();
     // What goes on the ticket only once the DIAN validated it: a ticket never claims a document that does not exist.
     const validatedInvoice = electronicInvoice?.status === 'validated' ? electronicInvoice : null;
     const validatedNoteOf = (returnId: number) => {

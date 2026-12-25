@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\Route;
 // Movimientos de stock: administradores y encargados (coincide con el sidebar).
 Route::middleware(['auth', BranchFilterMiddleware::class, 'can:stock_movements.view'])->group(function () {
     Route::get('/stock-movements', [StockMovementController::class, 'index'])->name('stock-movements.index');
-    Route::get('/stock-movements/statistics', [StockMovementController::class, 'statistics'])->name('stock-movements.statistics');
 
     // Static routes must come before dynamic routes to avoid conflicts
     Route::get('/stock-movements/create', [StockMovementController::class, 'create'])->name('stock-movements.create');

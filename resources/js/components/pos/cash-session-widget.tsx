@@ -1,3 +1,4 @@
+import { formatTime } from '@/lib/format';
 import type { CashSession } from '@/types';
 import { router } from '@inertiajs/react';
 import { ArrowDownCircle, ArrowUpCircle, DoorOpen } from 'lucide-react';
@@ -46,7 +47,7 @@ export function CashSessionWidget({ session, requireCashSession, onOpen, onMovem
         );
     }
 
-    const openTime = new Date(session.opened_at).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+    const openTime = formatTime(session.opened_at);
 
     return (
         <div ref={ref} className="relative">

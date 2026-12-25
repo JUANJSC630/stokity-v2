@@ -138,7 +138,7 @@ export function LowStockProducts({ products }: LowStockProductsProps) {
                                 <div className="flex items-center gap-3">
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium text-amber-900 dark:text-amber-100">{product.name}</p>
-                                        <p className="truncate text-xs text-amber-700/80 dark:text-amber-400/70">
+                                        <p className="truncate text-xs text-amber-700 dark:text-amber-400/80">
                                             {product.code}
                                             {product.category && ` · ${product.category.name}`}
                                         </p>

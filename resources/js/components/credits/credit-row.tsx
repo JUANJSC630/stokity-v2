@@ -66,7 +66,7 @@ export function CreditRow({ credit, selected = false, onSelect }: CreditRowProps
                     <DueDateNote dueDate={credit.due_date} status={credit.status} />
                     {Number(credit.balance) > 0 && (
                         <span className="ml-auto text-xs text-muted-foreground">
-                            Falta: <span className="font-medium text-orange-600 dark:text-orange-400">{cop(credit.balance)}</span>
+                            Falta: <span className="font-medium text-orange-700 dark:text-orange-400">{cop(credit.balance)}</span>
                         </span>
                     )}
                 </div>

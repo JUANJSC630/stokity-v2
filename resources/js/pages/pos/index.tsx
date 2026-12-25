@@ -1165,7 +1165,7 @@ export default function PosIndex({
                             >
                                 <ClipboardList className="size-4" aria-hidden="true" />
                                 {pendingCount > 0 && (
-                                    <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white">
+                                    <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-amber-700 text-[10px] font-bold text-white">
                                         {pendingCount}
                                     </span>
                                 )}

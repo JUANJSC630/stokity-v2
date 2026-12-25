@@ -1,12 +1,11 @@
-import { paymentMethodLabel } from '@/components/sales/sale-status';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
-import { formatCurrency } from '@/lib/format';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
+import { formatCurrency, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type CreditSale } from '@/types';
 import { Link } from '@inertiajs/react';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { Ban, DollarSign, Package, Pencil, ReceiptText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { AbonoDialog, CancelCreditDialog, EditPlanDialog } from './credit-dialogs';
@@ -47,6 +46,7 @@ function Section({ title, icon, children, className }: { title: string; icon: Re
 /** Everything about one credit: balance and plan, facts, products and the abono history, with its actions. */
 export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, headingLevel = 1 }: CreditDetailPanelProps) {
     const onBrand = useOnBrandColor();
+    const paymentMethodLabel = usePaymentMethodLabel();
     const [paymentOpen, setPaymentOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
     const [editPlanOpen, setEditPlanOpen] = useState(false);
@@ -65,9 +65,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, he
                         <CreditStatusPill status={credit.status} />
                         <CreditTypePill type={credit.type} />
                     </div>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        Creado {format(new Date(credit.created_at), "d 'de' MMMM yyyy, h:mm a", { locale: es })}
-                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">Creado {formatDateTime(credit.created_at)}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
@@ -170,7 +168,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, he
                                         </span>
                                     </div>
                                     <p className="mt-0.5 text-xs text-muted-foreground">
-                                        {format(new Date(payment.payment_date), 'd MMM yyyy, h:mm a', { locale: es })}
+                                        {formatDateTime(payment.payment_date)}
                                         {' — '}
                                         {payment.registered_by_user?.name ?? 'Usuario'}
                                     </p>

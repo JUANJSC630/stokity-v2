@@ -27,7 +27,8 @@ describe('sale status', () => {
         ['other', 'Otro'],
         ['credito', 'Crédito'],
         ['bank_transfer', 'Transferencia'],
-        ['nequi', 'nequi'],
+        ['nequi', 'Nequi'],
+        ['metodo_propio', 'Metodo propio'],
     ])('names payment method %s as %s', (method, label) => {
         expect(paymentMethodLabel(method)).toBe(label);
     });

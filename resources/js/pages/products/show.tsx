@@ -196,7 +196,7 @@ export default function ProductShow({ product, sameIngredientProducts, lots }: P
                                     </Link>
                                     <Link
                                         href={`/stock-movements/create?product_id=${product.id}&type=write_off`}
-                                        className={cn(ACTION, 'text-orange-600 dark:text-orange-400')}
+                                        className={cn(ACTION, 'text-orange-700 dark:text-orange-400')}
                                         title={`Saca unidades del inventario porque ${tracksExpiry ? 'se vencieron, ' : ''}se dañaron o se perdieron. El producto sigue activo.`}
                                     >
                                         <MinusCircle className="size-4" aria-hidden="true" />

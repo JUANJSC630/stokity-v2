@@ -7,7 +7,6 @@ use App\Models\CashSession;
 use App\Models\CreditPayment;
 use App\Models\CreditSale;
 use App\Models\ElectronicDocument;
-use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleReturn;
@@ -15,6 +14,7 @@ use App\Models\SaleReturnProduct;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\Printing\PrintProfile;
 use App\Services\RemoteImageFetcher;
+use App\Support\PaymentMethodName;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -1084,7 +1084,7 @@ class PrintController extends Controller
         $p->text($sep."\n");
 
         // ── Payment info ─────────────────────────────────────────────────────
-        $this->printTotalRow($p, 'Método pago:', $this->paymentMethodName($sale->payment_method ?? ''), $cols);
+        $this->printTotalRow($p, 'Método pago:', PaymentMethodName::of($sale->payment_method ?? ''), $cols);
 
         if (strtolower($sale->payment_method ?? '') === 'cash' && (float) $sale->amount_paid > 0) {
             $recLabel = $cols < 40 ? 'Efectivo:' : 'Efectivo recibido:';
@@ -1431,30 +1431,6 @@ class PrintController extends Controller
         return $type === STR_PAD_LEFT ? str_repeat(' ', $missing).$text : $text.str_repeat(' ', $missing);
     }
 
-    /** The name the business gave the payment method, never its internal code ("bank_transfer"). */
-    private function paymentMethodName(?string $code): string
-    {
-        $code = trim((string) $code);
-        if ($code === '') {
-            return '';
-        }
-
-        $name = PaymentMethod::withTrashed()->where('code', $code)->value('name');
-        if (is_string($name) && $name !== '') {
-            return $name;
-        }
-
-        return match (strtolower($code)) {
-            'cash', 'efectivo' => 'Efectivo',
-            'nequi' => 'Nequi',
-            'daviplata' => 'DaviPlata',
-            'card', 'credit_card' => 'Tarjeta de crédito',
-            'debit_card' => 'Tarjeta débito',
-            'bank_transfer', 'transfer', 'transferencia' => 'Transferencia',
-            default => ucfirst(str_replace('_', ' ', $code)),
-        };
-    }
-
     private function formatMoney(float|string $value): string
     {
         $num = is_string($value) ? (float) $value : $value;
@@ -1759,7 +1735,7 @@ class PrintController extends Controller
             $p->text(str_pad('ABONO:', $cols - strlen($amtStr)).$amtStr."\n");
             $p->setEmphasis(false);
 
-            $this->printTotalRow($p, 'Método:', $this->paymentMethodName($payment->payment_method), $cols);
+            $this->printTotalRow($p, 'Método:', PaymentMethodName::of($payment->payment_method), $cols);
 
             $p->text($sep."\n");
 

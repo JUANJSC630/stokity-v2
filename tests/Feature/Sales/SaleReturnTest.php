@@ -107,8 +107,20 @@ describe('Sale Returns', function () {
                 'reason' => 'Exceso',
             ]);
 
-        // Controller throws RuntimeException caught as JSON 422
-        $response->assertStatus(422);
+        $response->assertRedirect()->assertSessionHasErrors(['products' => 'Cantidad a devolver supera la cantidad vendida.']);
+        expect(SaleReturn::count())->toBe(0);
+    });
+
+    it('says a repeated return was already registered instead of claiming a new one', function () {
+        $return = fn () => $this->actingAs($this->admin)->post(route('sales.returns.store', $this->sale), [
+            'products' => [['product_id' => $this->product->id, 'quantity' => 1]],
+        ]);
+        $return()->assertSessionHas('success');
+        session()->forget('success');
+
+        $return()->assertSessionHasErrors('products')->assertSessionMissing('success');
+
+        expect(SaleReturn::count())->toBe(1);
     });
 
     it('return is linked to the correct sale', function () {

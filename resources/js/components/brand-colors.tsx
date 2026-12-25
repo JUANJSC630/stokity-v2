@@ -1,4 +1,9 @@
-import { DEFAULT_BRAND_PRIMARY as DEFAULT_PRIMARY, DEFAULT_BRAND_SECONDARY as DEFAULT_SECONDARY, getReadableTextColor } from '@/lib/brand';
+import {
+    DEFAULT_BRAND_PRIMARY as DEFAULT_PRIMARY,
+    DEFAULT_BRAND_SECONDARY as DEFAULT_SECONDARY,
+    getBrandTextOnDark,
+    getReadableTextColor,
+} from '@/lib/brand';
 import { type SharedData } from '@/types';
 import { usePage } from '@inertiajs/react';
 
@@ -29,6 +34,7 @@ export default function BrandColors() {
                 --brand-primary: ${primary};
                 --brand-primary-rgb: ${primaryRgb};
                 --brand-on-primary: ${onPrimary};
+                --brand-text-on-dark: ${getBrandTextOnDark(primary)};
                 --brand-secondary: ${secondary};
                 --brand-secondary-rgb: ${secondaryRgb};
             }

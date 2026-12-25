@@ -104,6 +104,7 @@ export interface SharedData {
         temporaryPassword?: string | null;
     };
     impersonating: { active: boolean; tenantName: string | null };
+    paymentMethodNames?: Record<string, string>; // Name of each payment method of the business by its code
     hasWebStore: boolean; // Tenant has an active storefront API key — gates every web-store-only UI
     features?: string[]; // Optional catalog modules on for this tenant (App\Enums\FeatureModule) — absent when none
     [key: string]: unknown;

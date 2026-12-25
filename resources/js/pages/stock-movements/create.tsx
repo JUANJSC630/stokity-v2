@@ -98,7 +98,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
               ? 'Nuevo stock total'
               : 'Cantidad';
 
-    const quantityHelp = selectedProductData ? `Stock actual: ${(selectedProductData.stock ?? 0).toLocaleString()}` : '';
+    const quantityHelp = selectedProductData ? `Stock actual: ${(selectedProductData.stock ?? 0).toLocaleString('es-CO')}` : '';
     const hasQuantity = data.quantity !== '' && !Number.isNaN(Number(data.quantity));
 
     return (
