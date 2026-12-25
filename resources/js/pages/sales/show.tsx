@@ -725,6 +725,7 @@ export default function Show({
                                     )}
                                 </Detail>
                                 <Detail label="Vendedor">{sale.seller?.name ?? '—'}</Detail>
+                                {sale.quoted_by && <Detail label="Cotizada por">{sale.quoted_by}</Detail>}
                                 <Detail label="Sucursal">{sale.branch?.name ?? '—'}</Detail>
                                 <Detail label="Método de pago">{paymentMethodLabel(sale.payment_method)}</Detail>
                                 <Detail label="Fecha">{formatDateTime(sale.date)}</Detail>

@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
-use Illuminate\Support\Carbon;
+use App\Support\PaymentMethodGroup;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -19,8 +19,6 @@ use Illuminate\Validation\ValidationException;
 class SalePricingService
 {
     private const PRICE_TOLERANCE = 0.01;
-
-    private const FUTURE_DATE_TOLERANCE_MINUTES = 5;
 
     /**
      * `list_price` is the catalog's list price when the line was sold with the product's promotion, null otherwise.
@@ -97,23 +95,27 @@ class SalePricingService
     }
 
     /**
-     * Sales cannot be dated in the future, and only users who can edit sales
-     * may register them on another day.
+     * What the customer handed over and the change, checked against the total worked out here. Only cash can be more
+     * than the total; any other method is charged for exactly what the sale is worth.
+     *
+     * @return array{amount_paid: float, change_amount: float}
+     *
+     * @throws ValidationException
      */
-    public function dateError(User $user, string $date): ?string
+    public function settlePayment(string $paymentMethod, float $amountPaid, float $total): array
     {
-        $saleDate = Carbon::parse($date, 'America/Bogota');
-        $now = now('America/Bogota');
-
-        if ($saleDate->greaterThan($now->copy()->addMinutes(self::FUTURE_DATE_TOLERANCE_MINUTES))) {
-            return 'La fecha de la venta no puede ser futura.';
+        if (! in_array($paymentMethod, PaymentMethodGroup::CASH_CODES, true)) {
+            return ['amount_paid' => $total, 'change_amount' => 0.0];
         }
 
-        if (! $saleDate->isSameDay($now) && ! $user->can('sales.update')) {
-            return 'Solo puedes registrar ventas con la fecha de hoy.';
+        $amountPaid = round($amountPaid, 2);
+        $total = round($total, 2);
+
+        if ($amountPaid < $total) {
+            $this->throwIfAny(['amount_paid' => 'El monto recibido ($'.number_format($amountPaid, 0, ',', '.').') es menor que el total de la venta ($'.number_format($total, 0, ',', '.').').']);
         }
 
-        return null;
+        return ['amount_paid' => $amountPaid, 'change_amount' => round($amountPaid - $total, 2)];
     }
 
     /**
