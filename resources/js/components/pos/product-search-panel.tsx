@@ -93,7 +93,7 @@ export function ProductSearchPanel({
                             enterKeyHint="search"
                             autoComplete="off"
                             aria-label="Buscar producto"
-                            placeholder="Buscar producto por nombre o código... ( / )"
+                            placeholder="Nombre o código"
                             value={query}
                             onChange={(event) => onQueryChange(event.target.value)}
                             className="h-12 w-full rounded-xl border border-border/60 bg-card pr-24 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none md:h-11 [&::-webkit-search-cancel-button]:hidden"
@@ -132,7 +132,7 @@ export function ProductSearchPanel({
                     />
                 )}
 
-                <div className="mt-2 hidden items-center gap-3 text-[11px] text-muted-foreground md:flex">
+                <div className="mt-2 hidden flex-wrap items-center gap-x-3 gap-y-1 text-[11px] whitespace-nowrap text-muted-foreground md:flex">
                     <span className="flex items-center gap-1">
                         <Keyboard className="size-3" aria-hidden="true" />
                         <kbd className="rounded border px-1">/</kbd> buscar
@@ -229,11 +229,11 @@ export function ProductSearchPanel({
                                     </span>
                                 )}
                                 <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-[15px] font-medium">{product.name}</span>
+                                    <span className="line-clamp-2 text-[15px] leading-snug font-medium">{product.name}</span>
                                     <span className="block truncate font-mono text-xs text-muted-foreground">{product.code}</span>
                                     <ControlPills control={product.control} className="mt-0.5" />
                                     {product.expiry?.next_batch && product.expiry.next_band && (
-                                        <span className="block truncate text-xs text-muted-foreground">
+                                        <span className="block text-xs text-muted-foreground">
                                             Sale del lote {product.expiry.next_batch} ·{' '}
                                             <span className={`font-semibold ${BAND[product.expiry.next_band].text}`}>
                                                 {daysLabel(product.expiry.next_days).toLowerCase()}

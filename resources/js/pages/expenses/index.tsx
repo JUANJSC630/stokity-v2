@@ -6,6 +6,7 @@ import { INPUT_CLASS, SELECT_TRIGGER } from '@/components/sales/form-fields';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
@@ -382,7 +383,9 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                     {expenses.data.length === 0 ? (
                         empty
                     ) : isWide ? (
-                        <ExpenseTable expenses={expenses.data} onEdit={setEditExpense} onDelete={setDeleteTarget} detailed />
+                        <TableScroll>
+                            <ExpenseTable expenses={expenses.data} onEdit={setEditExpense} onDelete={setDeleteTarget} detailed />
+                        </TableScroll>
                     ) : (
                         <PullToRefresh onRefresh={refresh}>
                             {() => <ExpenseCards expenses={expenses.data} onEdit={setEditExpense} onDelete={setDeleteTarget} detailed />}

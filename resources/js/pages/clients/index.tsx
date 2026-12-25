@@ -4,6 +4,7 @@ import { SearchField } from '@/components/common/search-field';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
 import AppLayout from '@/layouts/app-layout';
@@ -167,7 +168,9 @@ export default function Index({ clients, filters }: PageProps) {
                                 <PullToRefresh onRefresh={refresh}>{() => <ClientCards clients={clients.data} />}</PullToRefresh>
                             </div>
                             <div className="hidden md:block">
-                                <ClientTable clients={clients.data} />
+                                <TableScroll>
+                                    <ClientTable clients={clients.data} />
+                                </TableScroll>
                             </div>
                         </>
                     )}

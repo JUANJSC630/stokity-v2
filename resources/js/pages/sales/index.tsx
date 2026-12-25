@@ -4,6 +4,7 @@ import { SalesCards, SalesTable } from '@/components/sales/sales-list';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import { usePolling } from '@/hooks/use-polling';
@@ -228,7 +229,9 @@ export default function Index({ sales, filters }: PageProps) {
                                 <PullToRefresh onRefresh={refresh}>{() => <SalesCards sales={sales.data} canEdit={canEdit} />}</PullToRefresh>
                             </div>
                             <div className="hidden md:block">
-                                <SalesTable sales={sales.data} canEdit={canEdit} />
+                                <TableScroll>
+                                    <SalesTable sales={sales.data} canEdit={canEdit} />
+                                </TableScroll>
                             </div>
                         </>
                     )}

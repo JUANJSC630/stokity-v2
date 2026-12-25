@@ -117,7 +117,7 @@ export default function PaymentMethodsIndex({ paymentMethods }: Props) {
                     </Link>
                 </div>
 
-                <section className="overflow-hidden rounded-2xl border border-border/60 bg-card">
+                <section className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
                     <div className="border-b border-border/60 p-4 sm:p-5">
                         <h2 className="text-base font-semibold">Gestionar Métodos de Pago</h2>
                         <p className="text-sm text-muted-foreground">

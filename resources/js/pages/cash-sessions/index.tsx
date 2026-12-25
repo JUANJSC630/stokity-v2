@@ -3,6 +3,7 @@ import PaginationFooter from '@/components/common/PaginationFooter';
 import { INPUT_CLASS } from '@/components/sales/form-fields';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
@@ -174,7 +175,9 @@ export default function CashSessionIndex({ sessions, filters, availableBranches 
                             <p className="text-sm text-muted-foreground">Los turnos de caja aparecerán aquí al abrirlos desde el POS.</p>
                         </div>
                     ) : isWide ? (
-                        <SessionTable sessions={sessions.data} />
+                        <TableScroll>
+                            <SessionTable sessions={sessions.data} />
+                        </TableScroll>
                     ) : (
                         <PullToRefresh onRefresh={refresh}>{() => <SessionCards sessions={sessions.data} />}</PullToRefresh>
                     )}

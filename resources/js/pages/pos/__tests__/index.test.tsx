@@ -190,7 +190,7 @@ const normalize = (text: string | null | undefined) => (text ?? '').replace(/\s/
 const hasText = (text: string) => (_: string, node: Element | null) => normalize(node?.textContent) === text && node?.children.length === 0;
 
 async function search(term: string) {
-    fireEvent.change(screen.getByPlaceholderText(/Buscar producto por nombre o código/), { target: { value: term } });
+    fireEvent.change(screen.getByLabelText('Buscar producto'), { target: { value: term } });
 }
 
 async function addProduct(term: string, name: string) {
@@ -307,7 +307,7 @@ describe('POS: cart and totals', () => {
         await search('co');
         await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 2000 });
 
-        expect(screen.getByPlaceholderText(/Buscar producto por nombre o código/)).toHaveFocus();
+        expect(screen.getByLabelText('Buscar producto')).toHaveFocus();
         fireEvent.keyDown(window, { key: 'Enter' });
 
         expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toBeInTheDocument();

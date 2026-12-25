@@ -1130,7 +1130,7 @@ export default function PosIndex({
     );
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs} headerActions={headerActions}>
+        <AppLayout breadcrumbs={breadcrumbs} headerActions={headerActions} collapseSidebarOnTablet>
             <Head title="POS — Punto de Venta" />
 
             <OpenSessionDialog
@@ -1199,7 +1199,7 @@ export default function PosIndex({
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
                     {/* ── LEFT: Search + Results ── */}
                     <div
-                        className={`min-h-0 w-full flex-1 flex-col border-r border-neutral-200 md:w-auto dark:border-neutral-700 ${mobileTab === 'cart' ? 'hidden md:flex' : 'flex'}`}
+                        className={`min-h-0 w-full min-w-0 flex-1 flex-col border-r border-neutral-200 md:w-auto dark:border-neutral-700 ${mobileTab === 'cart' ? 'hidden md:flex' : 'flex'}`}
                     >
                         <ProductSearchPanel
                             query={query}
@@ -1246,7 +1246,7 @@ export default function PosIndex({
 
                     {/* ── RIGHT: Cart + Payment ── */}
                     <div
-                        className={`min-h-0 w-full flex-1 flex-col overflow-hidden md:w-[420px] md:flex-none ${mobileTab === 'search' ? 'hidden md:flex' : 'flex'}`}
+                        className={`min-h-0 w-full flex-1 flex-col overflow-hidden md:w-[360px] md:flex-none lg:w-[420px] ${mobileTab === 'search' ? 'hidden md:flex' : 'flex'}`}
                     >
                         {/* Client, quotes and clear cart */}
                         <div className="flex items-center gap-2 border-b border-border/60 p-3">

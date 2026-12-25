@@ -4,6 +4,7 @@ import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -233,7 +234,9 @@ export default function Categories({ categories, filters = { search: '' } }: Cat
                             <p className="text-sm text-muted-foreground">Prueba con otro nombre o crea una nueva.</p>
                         </div>
                     ) : isWide ? (
-                        <CategoryTable {...listProps} />
+                        <TableScroll>
+                            <CategoryTable {...listProps} />
+                        </TableScroll>
                     ) : (
                         <PullToRefresh onRefresh={refresh}>{() => <CategoryCards {...listProps} />}</PullToRefresh>
                     )}

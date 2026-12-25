@@ -2,6 +2,7 @@ import { CategoryConfirmDialog } from '@/components/categories/category-dialogs'
 import { CategoryCards, CategoryTable, type CategoryAction } from '@/components/categories/category-list';
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePermissions } from '@/hooks/use-permissions';
 import AppLayout from '@/layouts/app-layout';
@@ -184,7 +185,9 @@ export default function TrashedCategories({ categories, filters = { search: '' }
                             <p className="text-sm text-muted-foreground">Lo que elimines aparecerá aquí.</p>
                         </div>
                     ) : isWide ? (
-                        <CategoryTable {...listProps} />
+                        <TableScroll>
+                            <CategoryTable {...listProps} />
+                        </TableScroll>
                     ) : (
                         <CategoryCards {...listProps} visibleActions />
                     )}

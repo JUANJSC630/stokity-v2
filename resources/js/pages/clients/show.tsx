@@ -149,7 +149,7 @@ export default function Show({ client, sales, stats }: Props) {
 
                 <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
                     <div className="order-2 flex min-w-0 flex-col gap-5 lg:order-1">
-                        <section className="overflow-hidden rounded-2xl border border-border/60 bg-card">
+                        <section className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
                             <div className="flex items-center gap-1.5 px-5 pt-4 pb-3">
                                 <ShoppingBag className="h-3.5 w-3.5 text-muted-foreground/60" aria-hidden="true" />
                                 <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">

@@ -425,7 +425,7 @@ export default function Show({
                     <div className="flex min-w-0 flex-col gap-5">
                         {/* Products */}
                         <Panel title="Productos">
-                            <div className="hidden border-t border-border/60 md:block">
+                            <div className="hidden overflow-x-auto border-t border-border/60 md:block">
                                 <table className="w-full">
                                     <thead>
                                         <tr className="border-b border-border/40 bg-muted/20 text-[11px] tracking-wide text-muted-foreground uppercase">

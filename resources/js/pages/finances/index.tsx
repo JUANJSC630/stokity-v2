@@ -4,6 +4,7 @@ import { ColorDot, ExpenseCards, ExpenseTable, PeriodChips, ProfitSplit, type Pe
 import { INPUT_CLASS, SELECT_TRIGGER, Section } from '@/components/sales/form-fields';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
@@ -357,7 +358,7 @@ export default function FinancesIndex({
 
                 <div className="grid items-start gap-5 lg:grid-cols-2">
                     <Section title="¿Cómo le fue al negocio?" description="Desglose de ingresos y gastos del período seleccionado">
-                        <div className="px-5 pb-3">
+                        <div className="overflow-x-auto px-5 pb-3">
                             <table aria-label="Estado de resultados" className="w-full text-sm">
                                 <tbody>
                                     <StatementRow
@@ -545,7 +546,9 @@ export default function FinancesIndex({
                                 <span className="font-semibold text-foreground">{formatPesos(totalExpenses)}</span>
                             </p>
                             {isWide ? (
-                                <ExpenseTable expenses={expenses} onEdit={setEditExpense} onDelete={handleDeleteExpense} />
+                                <TableScroll>
+                                    <ExpenseTable expenses={expenses} onEdit={setEditExpense} onDelete={handleDeleteExpense} />
+                                </TableScroll>
                             ) : (
                                 <ExpenseCards expenses={expenses} onEdit={setEditExpense} onDelete={handleDeleteExpense} />
                             )}
