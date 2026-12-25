@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\StockMovement;
+use App\Models\Tenant;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,8 +29,15 @@ class RepairStockMovementQuantities extends Command
 
     public function handle(): int
     {
+        // An empty or unknown ID must never fall back to every business.
+        if ($this->option('tenant') !== null && ! Tenant::query()->whereKey($this->option('tenant'))->exists()) {
+            $this->error('No existe un negocio con ese ID.');
+
+            return self::FAILURE;
+        }
+
         $summary = $this->mismatched()->toBase()
-            ->selectRaw('tenant_id, type, COUNT(*) as movements, SUM(quantity) as stored, SUM(ABS(new_stock - previous_stock)) as actual')
+            ->selectRaw('tenant_id, type, COUNT(*) as movements, SUM(quantity) as stored_units, SUM(ABS(new_stock - previous_stock)) as real_units')
             ->groupBy('tenant_id', 'type')
             ->orderBy('tenant_id')
             ->orderBy('type')
@@ -62,6 +70,6 @@ class RepairStockMovementQuantities extends Command
     {
         return StockMovement::allTenants()
             ->whereRaw('quantity <> ABS(new_stock - previous_stock)')
-            ->when($this->option('tenant'), fn (Builder $query, string $tenantId) => $query->where('tenant_id', $tenantId));
+            ->when($this->option('tenant') !== null, fn (Builder $query) => $query->where('tenant_id', $this->option('tenant')));
     }
 }
