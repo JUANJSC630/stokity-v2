@@ -5,8 +5,16 @@ import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProductShow from '../show';
 
+const ALL_PERMISSIONS = vi.hoisted(() => [
+    'products.create',
+    'products.update',
+    'products.view_purchase_price',
+    'stock_movements.view',
+    'stock_movements.create',
+]);
 const env = vi.hoisted(() => ({
     features: [] as string[],
+    permissions: [] as string[],
     printer: { status: 'idle', selectedPrinter: '', printLabels: vi.fn() } as {
         status: string;
         selectedPrinter: string;
@@ -18,7 +26,7 @@ vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     Link: 'a',
     router: { visit: vi.fn() },
-    usePage: () => ({ props: { business: { brand_color: '#C4686F' }, features: env.features } }),
+    usePage: () => ({ props: { auth: { permissions: env.permissions }, business: { brand_color: '#C4686F' }, features: env.features } }),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/use-printer', () => ({ usePrinter: () => env.printer }));
@@ -58,6 +66,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    env.permissions = ALL_PERMISSIONS;
     env.printer = { status: 'idle', selectedPrinter: '', printLabels: vi.fn() };
 });
 
@@ -84,6 +93,19 @@ describe('Product detail', () => {
         expect(screen.getByText(/Cierre metálico/)).toBeInTheDocument();
         expect(page).toContain('1 de sept de 2026');
         expect(page).toContain('2 de oct de 2026');
+    });
+
+    it('shows a seller the product without its cost nor the actions of the catalog', () => {
+        env.permissions = ['products.view'];
+        renderShow({ purchase_price: undefined });
+
+        const page = text(document.body);
+        expect(page).toContain('$ 150.000');
+        expect(page).toContain('Stock actual');
+        expect(page).not.toContain('Precio de compra');
+        for (const action of ['Editar', 'Imprimir etiqueta', 'Movimientos', 'Nuevo movimiento', 'Retirar dañados o perdidos']) {
+            expect(screen.queryByText(action)).not.toBeInTheDocument();
+        }
     });
 
     it('flags low stock and says when there is no description', () => {

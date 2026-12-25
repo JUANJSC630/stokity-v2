@@ -21,7 +21,7 @@ vi.mock('@inertiajs/react', () => ({
             return () => undefined;
         }),
     },
-    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' } }, version: 'v1' })),
+    usePage: vi.fn(() => ({ props: { auth: { permissions: ['credits.register_payment'] }, business: { brand_color: '#C4686F' } }, version: 'v1' })),
 }));
 vi.mock('@/components/PaymentMethodSelect', () => ({ default: () => <div /> }));
 

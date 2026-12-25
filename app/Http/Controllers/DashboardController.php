@@ -21,6 +21,21 @@ use Inertia\Inertia;
 class DashboardController extends Controller
 {
     /**
+     * Where to send someone whose role cannot see the dashboard (every login lands on it), in order of preference.
+     *
+     * @var array<string, string>
+     */
+    private const HOME_WITHOUT_DASHBOARD = [
+        'pos.access' => 'pos.index',
+        'sales.view' => 'sales.index',
+        'products.view' => 'products.index',
+        'clients.view' => 'clients.index',
+        'stock_movements.view' => 'stock-movements.index',
+        'cash_sessions.view' => 'cash-sessions.index',
+        'reports.view' => 'reports.index',
+    ];
+
+    /**
      * Current tenant id, used to scope raw DB::table() queries that bypass the
      * BelongsToTenant global scope. Null when no tenant is in context (no-op).
      */
@@ -30,16 +45,24 @@ class DashboardController extends Controller
     }
 
     /**
-     * Display the dashboard with key metrics and statistics
+     * Display the dashboard with key metrics and statistics. Each block travels only to those whose role may see it:
+     * a missing prop is a missing permission, not an empty business.
      */
     public function index(Request $request)
     {
+        /** @var User $user */
         $user = $request->user();
+
+        if (! $user->isSuperAdmin() && ! $user->can('dashboard.view')) {
+            $request->session()->reflash();
+
+            return redirect()->route($this->homeWithoutDashboard($user));
+        }
+
+        $seesRevenue = $user->can('dashboard.revenue.view');
         $currentDate = Carbon::now();
         $startOfMonth = $currentDate->copy()->startOfMonth();
         $endOfMonth = $currentDate->copy()->endOfMonth();
-        $startOfPreviousMonth = $currentDate->copy()->subMonthNoOverflow()->startOfMonth();
-        $endOfPreviousMonth = $currentDate->copy()->subMonthNoOverflow()->endOfMonth();
 
         // Filtros por sucursal si el usuario no es administrador
         $branchFilter = null;
@@ -58,86 +81,88 @@ class DashboardController extends Controller
         $metrics = [
             'total_sales_today' => $todayAgg->count,
             'total_sales_month' => $monthAgg->count,
-            'total_revenue_today' => $todayAgg->revenue,
-            'total_revenue_month' => $monthAgg->revenue,
-            'credit_payments_today' => $todayAgg->credit_payments,
-            'credit_payments_month' => $monthAgg->credit_payments,
-            'average_sale_today' => $todayAgg->average,
-            'average_sale_month' => $monthAgg->average,
             'total_products' => $this->getTotalProducts($branchFilter),
             'low_stock_products' => $this->getLowStockProducts($branchFilter),
             'total_clients' => $this->getTotalClients($branchFilter),
             'total_users' => $this->getTotalUsers($branchFilter),
         ];
 
-        // Comparación con mes anterior (1 query instead of 2)
+        return Inertia::render('dashboard', [
+            'metrics' => $metrics,
+            ...($seesRevenue ? $this->revenueProps($currentDate, $todayAgg, $monthAgg, $metrics, $branchFilter) : []),
+            ...($user->can('dashboard.top_products.view')
+                ? ['topProducts' => $this->getTopProducts($startOfMonth, $endOfMonth, $branchFilter, 5, $seesRevenue)]
+                : []),
+            ...($user->can('dashboard.branch_sales.view')
+                ? ['salesByBranch' => $user->isRestrictedToOwnBranch() ? [] : $this->getSalesByBranch($startOfMonth, $endOfMonth)]
+                : []),
+            ...($user->can('sales.view') ? ['recentSales' => $this->getRecentSales($branchFilter, 5)] : []),
+            // Productos con bajo stock (sin límite — se muestran todos)
+            'lowStockProducts' => $this->getLowStockProductsList($branchFilter),
+            // Ventas pendientes (stock aún no descontado)
+            ...($user->can('dashboard.pending_sales.view') ? ['pendingSales' => $this->getPendingSalesList($branchFilter)] : []),
+            'userName' => $user->name,
+            'cashSession' => $this->getCashSessionState($user),
+            'overdueCredits' => $this->getOverdueCredits($user, $branchFilter),
+            ...$this->expiryCard($user),
+        ]);
+    }
+
+    private function homeWithoutDashboard(User $user): string
+    {
+        foreach (self::HOME_WITHOUT_DASHBOARD as $permission => $route) {
+            if ($user->can($permission)) {
+                return $route;
+            }
+        }
+
+        return 'profile.edit';
+    }
+
+    /**
+     * Everything that tells how much money the business makes: only for "dashboard.revenue.view".
+     *
+     * @param  array<string, int>  $metrics
+     * @return array<string, mixed>
+     */
+    private function revenueProps(Carbon $currentDate, object $todayAgg, object $monthAgg, array $metrics, ?int $branchFilter): array
+    {
+        $startOfDay = $currentDate->copy()->startOfDay();
+        $endOfDay = $currentDate->copy()->endOfDay();
+        $startOfPreviousMonth = $currentDate->copy()->subMonthNoOverflow()->startOfMonth();
+        $endOfPreviousMonth = $currentDate->copy()->subMonthNoOverflow()->endOfMonth();
+
         $prevMonthAgg = $this->getSalesAggregates($startOfPreviousMonth, $endOfPreviousMonth, $branchFilter);
-        $previousMonthMetrics = [
-            'total_sales' => $prevMonthAgg->count,
-            'total_revenue' => $prevMonthAgg->revenue,
-        ];
 
         // The previous month up to the same day of the month, so a month in progress is compared fairly.
         $samePeriodEnd = $startOfPreviousMonth->copy()->addDays($currentDate->day - 1)->endOfDay();
         $prevSamePeriodAgg = $this->getSalesAggregates($startOfPreviousMonth, $samePeriodEnd->min($endOfPreviousMonth), $branchFilter);
 
-        // Comparación con día anterior (1 query instead of 2)
         $previousDay = $currentDate->copy()->subDay();
-        $startOfPreviousDay = $previousDay->copy()->startOfDay();
-        $endOfPreviousDay = $previousDay->copy()->endOfDay();
+        $prevDayAgg = $this->getSalesAggregates($previousDay->copy()->startOfDay(), $previousDay->copy()->endOfDay(), $branchFilter);
 
-        $prevDayAgg = $this->getSalesAggregates($startOfPreviousDay, $endOfPreviousDay, $branchFilter);
-        $previousDayMetrics = [
-            'total_sales' => $prevDayAgg->count,
-            'total_revenue' => $prevDayAgg->revenue,
-        ];
-
-        // Cálculo de crecimiento (día actual vs día anterior)
-        $growth = [
-            'sales_growth' => $this->calculateGrowth($metrics['total_sales_today'], $previousDayMetrics['total_sales']),
-            'revenue_growth' => $this->calculateGrowth($metrics['total_revenue_today'], $previousDayMetrics['total_revenue']),
-        ];
-
-        // Productos más vendidos del mes
-        $topProducts = $this->getTopProducts($startOfMonth, $endOfMonth, $branchFilter, 5);
-
-        // Ventas por sucursal (solo para administradores)
-        $salesByBranch = [];
-        if (! $user->isRestrictedToOwnBranch()) {
-            $salesByBranch = $this->getSalesByBranch($startOfMonth, $endOfMonth);
-        }
-
-        // Últimas ventas
-        $recentSales = $this->getRecentSales($branchFilter, 5);
-
-        // Productos con bajo stock (sin límite — se muestran todos)
-        $lowStockProducts = $this->getLowStockProductsList($branchFilter);
-
-        // Ventas por día (últimos 7 días)
-        $dailySales = $this->getDailySales(7, $branchFilter);
-
-        // Ventas pendientes (stock aún no descontado)
-        $pendingSales = $this->getPendingSalesList($branchFilter);
-
-        return Inertia::render('dashboard', [
-            'metrics' => $metrics,
-            'growth' => $growth,
-            'topProducts' => $topProducts,
-            'salesByBranch' => $salesByBranch,
-            'recentSales' => $recentSales,
-            'lowStockProducts' => $lowStockProducts,
-            'pendingSales' => $pendingSales,
-            'dailySales' => $dailySales,
-            'userName' => $user->name,
+        return [
+            'metrics' => [
+                ...$metrics,
+                'total_revenue_today' => $todayAgg->revenue,
+                'total_revenue_month' => $monthAgg->revenue,
+                'credit_payments_today' => $todayAgg->credit_payments,
+                'credit_payments_month' => $monthAgg->credit_payments,
+                'average_sale_today' => $todayAgg->average,
+                'average_sale_month' => $monthAgg->average,
+            ],
+            'growth' => [
+                'sales_growth' => $this->calculateGrowth($todayAgg->count, $prevDayAgg->count),
+                'revenue_growth' => $this->calculateGrowth($todayAgg->revenue, $prevDayAgg->revenue),
+            ],
+            // Ventas por día (últimos 7 días)
+            'dailySales' => $this->getDailySales(7, $branchFilter),
             'paymentBreakdown' => $this->getPaymentBreakdown($startOfDay, $endOfDay, $branchFilter),
-            'cashSession' => $this->getCashSessionState($user),
-            'overdueCredits' => $this->getOverdueCredits($user, $branchFilter),
             'previousMonth' => [
-                'revenue' => $previousMonthMetrics['total_revenue'],
+                'revenue' => $prevMonthAgg->revenue,
                 'revenue_same_period' => $prevSamePeriodAgg->revenue,
             ],
-            ...$this->expiryCard($user),
-        ]);
+        ];
     }
 
     /**
@@ -387,7 +412,7 @@ class DashboardController extends Controller
     /**
      * Get top selling products
      */
-    private function getTopProducts($startDate, $endDate, $branchId = null, $limit = 5)
+    private function getTopProducts($startDate, $endDate, $branchId = null, $limit = 5, bool $withAmounts = true)
     {
         $query = DB::table('sale_products')
             ->join('sales', 'sale_products.sale_id', '=', 'sales.id')
@@ -415,7 +440,9 @@ class DashboardController extends Controller
             $query->where('sales.branch_id', $branchId);
         }
 
-        return $query->get();
+        return $query->get()->when(! $withAmounts, fn ($rows) => $rows->each(function (object $row): void {
+            unset($row->total_amount);
+        }));
     }
 
     /**
