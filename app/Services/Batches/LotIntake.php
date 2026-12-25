@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Services\Batches;
+
+use App\Models\Product;
+use App\Models\ProductBatch;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The lot number and expiry date typed when goods come in (a stock movement
+ * or the opening stock of a new product), while the optional "batches"
+ * module is on and the user may register lots.
+ */
+class LotIntake
+{
+    public function __construct(private BatchLedger $ledger) {}
+
+    public function enabledFor(Request $request): bool
+    {
+        return $this->ledger->enabled() && (bool) $request->user()?->can('batches.manage');
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public function rules(Request $request): array
+    {
+        if (! $this->enabledFor($request)) {
+            return [];
+        }
+
+        return [
+            'batch_number' => ['nullable', 'string', 'max:64'],
+            // A lot may have no expiry date (e.g. hardware); a date without a lot number is ignored.
+            'expires_at' => ['nullable', 'date', 'after_or_equal:2000-01-01'],
+            'confirm_lot' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return ['batch_number' => 'lote', 'expires_at' => 'fecha de vencimiento'];
+    }
+
+    /**
+     * The lot the validated request asks for, or null when it has none. A lot
+     * that looks like a mistake fails as "lot_warning" until the user confirms
+     * it by sending "confirm_lot": either may be right (expired goods received
+     * to give them back, a first entry with the wrong date).
+     */
+    public function receipt(Request $request, ?Product $product = null): ?BatchIntent
+    {
+        if (! $this->enabledFor($request) || blank($request->input('batch_number'))) {
+            return null;
+        }
+
+        $intent = BatchIntent::receipt($request->input('batch_number'), $request->input('expires_at'));
+
+        if (! $intent->isReceipt()) {
+            return null;
+        }
+
+        $warnings = array_filter([$this->expiredWarning($intent), $this->otherDateWarning($intent, $product)]);
+
+        if ($warnings !== [] && ! $request->boolean('confirm_lot')) {
+            throw ValidationException::withMessages(['lot_warning' => implode(' ', $warnings)]);
+        }
+
+        return $intent;
+    }
+
+    private function expiredWarning(BatchIntent $intent): ?string
+    {
+        if ($intent->expiresAt === null || ! Carbon::parse($intent->expiresAt)->lt(today())) {
+            return null;
+        }
+
+        return "El lote {$intent->batchNumber} ya venció el ".Carbon::parse($intent->expiresAt)->format('d/m/Y').'.';
+    }
+
+    private function otherDateWarning(BatchIntent $intent, ?Product $product): ?string
+    {
+        $lots = $product === null ? collect() : ProductBatch::query()
+            ->where('product_id', $product->id)
+            ->where('batch_number', $intent->batchNumber)
+            ->orderBy('expires_at')
+            ->get(['id', 'expires_at']);
+
+        if ($lots->isEmpty() || $lots->contains(fn (ProductBatch $lot) => $lot->expires_at?->toDateString() === $intent->expiresAt)) {
+            return null;
+        }
+
+        $dates = $lots->map(fn (ProductBatch $lot) => $lot->expires_at?->format('d/m/Y') ?? 'sin fecha')->unique()->implode(', ');
+
+        return "Este producto ya tiene el lote {$intent->batchNumber} con otro vencimiento: {$dates}.";
+    }
+}
