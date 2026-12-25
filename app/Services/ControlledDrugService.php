@@ -9,11 +9,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The optional "controlled_drugs" module (reduced scope): mark products that
- * need a medical prescription or are controlled substances, and warn about
- * them at the POS without blocking the sale. No official register and no
- * prescription data — the regulatory detail is still to be confirmed with an
- * adviser. Every entry point checks enabled() first, so a tenant without the
+ * The optional "controlled_drugs" module: mark products that need a medical
+ * prescription (the POS only warns) or are controlled substances (the sale
+ * asks for the client and the prescription, see ControlledDispensingService).
+ * Every entry point checks enabled() first, so a tenant without the
  * module runs no extra query and sees nothing new.
  */
 class ControlledDrugService

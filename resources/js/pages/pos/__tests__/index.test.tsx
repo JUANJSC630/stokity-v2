@@ -832,3 +832,78 @@ describe('POS: cash register', () => {
         expect(screen.queryByText(/lleva más de 10 horas abierta/)).not.toBeInTheDocument();
     });
 });
+
+describe('POS: controlled products', () => {
+    const control = { requires_prescription: true, is_controlled: true };
+
+    /** The search answers the collar as a controlled product. */
+    function withControlled() {
+        vi.mocked(fetch).mockImplementation((async () => ({ ok: true, json: async () => [{ ...products[0], control }] })) as never);
+    }
+
+    it('charges only with the client and the prescription, and sends it', async () => {
+        withControlled();
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+
+        fireEvent.click(submitButton());
+        expect(toast.error).toHaveBeenLastCalledWith(expect.stringContaining('elige al cliente'));
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        fireEvent.click(submitButton());
+        expect(toast.error).toHaveBeenLastCalledWith(expect.stringContaining('número de la fórmula'));
+        expect(router.post).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText('N.º de fórmula'), { target: { value: 'RX-1' } });
+        fireEvent.click(submitButton());
+
+        expect(lastPost().data).toMatchObject({ client_id: '3', dispensing: { prescription_number: 'RX-1' } });
+        act(() => {
+            lastPost().options.onSuccess?.({ props: { flash: {} } });
+            lastPost().options.onFinish?.();
+        });
+        expect(screen.queryByLabelText('N.º de fórmula')).not.toBeInTheDocument();
+    });
+
+    it('lets the client of a quote be chosen when it has a controlled product', async () => {
+        const quote = { ...pendingSale, client_id: '1', products: [{ ...pendingSale.products[0], control }] };
+        vi.mocked(fetch).mockImplementation((async () => ({ ok: true, json: async () => [quote] })) as never);
+        renderPos({ pendingSalesCount: 1 });
+        fireEvent.click(screen.getByTitle('Cotizaciones pendientes'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Cargar' }));
+
+        expect(clientSelect()).toBeEnabled();
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        fireEvent.change(screen.getByLabelText('N.º de fórmula'), { target: { value: 'RX-2' } });
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+
+        expect(lastPost().url).toBe('/sales.complete/90');
+        expect(lastPost().data).toMatchObject({ client_id: '3', dispensing: { prescription_number: 'RX-2' } });
+    });
+
+    it('asks for the prescription before opening the credit, and sends it with it', async () => {
+        withControlled();
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Vender a crédito/ }));
+        expect(screen.queryByText('Registrar como crédito')).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('N.º de fórmula'), { target: { value: 'RX-3' } });
+        fireEvent.click(screen.getByRole('button', { name: /Vender a crédito/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar crédito' }));
+
+        expect(lastPost().data).toMatchObject({ dispensing: { prescription_number: 'RX-3' } });
+    });
+
+    it('says nothing about it to a cart with nothing controlled', async () => {
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+
+        expect(screen.queryByLabelText('N.º de fórmula')).not.toBeInTheDocument();
+        expect(lastPost().data).not.toHaveProperty('dispensing');
+    });
+});

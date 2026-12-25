@@ -9,6 +9,7 @@ use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
+use App\Services\ControlledDispensingService;
 use App\Services\Einvoicing\EinvoicingException;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SaleRefunds;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 
 class SaleReturnController extends Controller
 {
-    public function __construct(private StockMovementService $stockMovements, private SaleRefunds $refunds, private ElectronicInvoiceService $invoices) {}
+    public function __construct(private StockMovementService $stockMovements, private SaleRefunds $refunds, private ElectronicInvoiceService $invoices, private ControlledDispensingService $dispensings) {}
 
     public function store(Request $request, $saleId)
     {
@@ -122,6 +123,8 @@ class SaleReturnController extends Controller
                         'effective_price' => round((float) $refund / (int) $item['quantity'], 2),
                         'refund_amount' => $refund,
                     ]);
+
+                    $this->dispensings->noteReturn($sale, (int) $item['product_id'], (int) $item['quantity']);
 
                     // Lock row to prevent concurrent stock corruption (same pattern as SaleController)
                     $product = Product::lockForUpdate()->find($item['product_id']);

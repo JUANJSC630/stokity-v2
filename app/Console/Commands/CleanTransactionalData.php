@@ -26,6 +26,7 @@ class CleanTransactionalData extends Command
         'credit_sale_items',
         'credit_sales',
         'sale_audit_logs',
+        'controlled_dispensings',
         'sale_return_products',
         'sale_returns',
         'sale_products',

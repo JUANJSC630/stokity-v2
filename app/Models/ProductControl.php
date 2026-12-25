@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Prescription / controlled-substance flags of a product, only used while
  * the tenant has the optional "controlled_drugs" module on (see
- * App\Services\ControlledDrugService). They only warn at the POS — they never
- * block a sale. Kept when the module is switched off.
+ * App\Services\ControlledDrugService). A prescription only warns at the POS; a
+ * controlled product also asks for the client and the prescription. Kept when the module is switched off.
  *
  * @property int $id
  * @property int $tenant_id

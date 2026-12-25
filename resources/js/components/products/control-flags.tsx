@@ -37,12 +37,12 @@ interface ControlFlagsFieldsProps {
     onChange: (key: keyof ControlFlagsData, value: boolean) => void;
 }
 
-/** Form panel with the two flags. Marking a product only warns in the POS; it never blocks a sale. */
+/** Form panel with the two flags. A prescription only warns in the POS; a controlled product also asks for the client and the prescription. */
 export function ControlFlagsFields({ data, errors, onChange }: ControlFlagsFieldsProps) {
     return (
         <FormPanel
             title="Control especial y fórmula médica"
-            description="Al vender estos productos, el punto de venta muestra un aviso. No bloquea la venta."
+            description="Fórmula médica solo muestra un aviso al vender. Control especial exige un cliente identificado y el número de la fórmula, y deja la entrega en un registro."
         >
             <SwitchRow
                 id="requires_prescription"

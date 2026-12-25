@@ -6,6 +6,7 @@ use App\Models\CreditSale;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Batches\BatchLedger;
+use App\Services\ControlledDispensingService;
 use App\Services\Credit\Strategies\CreditStrategyInterface;
 use App\Services\Credit\Strategies\DeferredSaleStrategy;
 use App\Services\Credit\Strategies\ImmediateSaleStrategy;
@@ -32,7 +33,7 @@ class CreditService
     /**
      * Create a new credit sale.
      *
-     * @param  array  $data  Credit data (type, client_id, branch_id, notes, due_date, installments_count, initial_payment)
+     * @param  array  $data  Credit data (type, client_id, branch_id, notes, due_date, installments_count, initial_payment, prescription)
      * @param  array  $items  Array of ['product_id', 'quantity', 'unit_price', 'subtotal']
      * @param  User  $user  The user creating the credit
      *
@@ -99,6 +100,7 @@ class CreditService
             // For immediate sale types, create the Sale now
             if ($strategy instanceof ImmediateSaleStrategy) {
                 $sale = $strategy->createSaleForCredit($credit, $user);
+                app(ControlledDispensingService::class)->record($sale, $data['prescription'] ?? null, $user);
                 $credit->sale_id = $sale->id;
                 $credit->save();
             }

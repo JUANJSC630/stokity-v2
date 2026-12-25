@@ -9,11 +9,13 @@ use App\Models\CreditSale;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Rules\TenantExists;
+use App\Services\ControlledDispensingService;
 use App\Services\Credit\CreditPaymentService;
 use App\Services\Credit\CreditService;
 use App\Services\SalePricingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class CreditSaleController extends Controller
@@ -22,6 +24,7 @@ class CreditSaleController extends Controller
         private CreditService $creditService,
         private CreditPaymentService $paymentService,
         private SalePricingService $pricing,
+        private ControlledDispensingService $dispensings,
     ) {}
 
     /**
@@ -160,6 +163,16 @@ class CreditSaleController extends Controller
             'unit_price' => $line['price'],
             'subtotal' => $line['subtotal'],
         ], $priced['lines']);
+
+        $productIds = array_column($validated['items'], 'product_id');
+        if (in_array($validated['type'], [CreditSale::TYPE_LAYAWAY, CreditSale::TYPE_HOLD], true)) {
+            try {
+                $this->dispensings->refuse($productIds, 'no se puede separar ni reservar, porque la fórmula médica se pide al entregarlo. Véndelo cuando lo entregues.');
+            } catch (\RuntimeException $e) {
+                throw ValidationException::withMessages(['dispensing.prescription_number' => $e->getMessage()]);
+            }
+        }
+        $validated['prescription'] = $this->dispensings->prescriptionFor($request, $productIds, (int) $validated['client_id']);
 
         try {
             $credit = $this->creditService->create($validated, $validated['items'], $user);

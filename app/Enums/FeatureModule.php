@@ -44,7 +44,7 @@ enum FeatureModule: string
             self::Batches => 'Lote y fecha de vencimiento por ingreso de mercancía; el stock sigue siendo la suma de sus lotes.',
             self::DrugInfo => 'Principio activo, concentración, forma farmacéutica, laboratorio y registro sanitario en el producto.',
             self::Presentations => 'Cajas y blísteres que se convierten a unidades al recibir mercancía y como atajos en el POS.',
-            self::ControlledDrugs => 'Marca los productos que requieren fórmula médica o son de control especial y avisa en el POS.',
+            self::ControlledDrugs => 'Avisa en el POS qué productos requieren fórmula médica. Los de control especial piden cliente identificado y número de fórmula, y quedan en un registro consultable.',
             self::ColdChain => 'Marca los productos que requieren refrigeración y, opcionalmente, un registro de temperatura.',
             self::ElectronicInvoicing => 'Factura electrónica de la DIAN (vía Factus) para las ventas y notas crédito para devoluciones y anulaciones.',
             self::Commissions => 'Porcentaje de comisión por producto (solo productos sin IVA), calculado al vender para los vendedores marcados, y un reporte por quincena.',
