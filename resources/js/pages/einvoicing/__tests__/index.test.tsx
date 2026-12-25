@@ -29,6 +29,7 @@ const doc = (id: number, overrides: Record<string, unknown> = {}) => ({
     attempts: 1,
     validated_at: '2026-12-22T10:00:00-05:00',
     created_at: '2026-12-22T09:59:00-05:00',
+    buyer: 'Ana Pérez',
     sale: { id: 100 + id, code: `V-00${id}`, client: 'Ana Pérez', deleted: false },
     retry: null,
     ...overrides,

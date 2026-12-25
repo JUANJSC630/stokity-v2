@@ -26,6 +26,8 @@ class ElectronicDocumentController extends Controller
         'rejected' => [ElectronicDocument::STATUS_REJECTED],
     ];
 
+    public function __construct(private ElectronicInvoiceService $invoices) {}
+
     public function index(Request $request): Response
     {
         $filters = $request->validate([
@@ -50,7 +52,7 @@ class ElectronicDocumentController extends Controller
         }
 
         $documents = $visible()
-            ->with(['sale' => fn ($query) => $query->withTrashed()->with('client:id,name,email')])
+            ->with(['sale' => fn ($query) => $query->withTrashed()->with('client:id,name,email,document')])
             ->when($filters['status'] ?? null, fn (Builder $query, string $group) => $query->whereIn('status', self::STATUS_GROUPS[$group]))
             ->when($filters['kind'] ?? null, fn (Builder $query, string $kind) => $query->where('kind', $kind))
             ->when(isset($filters['search']) && $filters['search'] !== '', function (Builder $query) use ($filters) {
@@ -59,7 +61,9 @@ class ElectronicDocumentController extends Controller
                 $query->where(fn (Builder $query) => $query
                     ->whereRaw("number like ? escape '!'", [$like])
                     ->orWhereRaw("reference_code like ? escape '!'", [$like])
-                    ->orWhereHas('sale', fn (Builder $sale) => $sale->withTrashed()->whereRaw("code like ? escape '!'", [$like])));
+                    ->orWhereHas('sale', fn (Builder $sale) => $sale->withTrashed()->where(fn (Builder $sale) => $sale
+                        ->whereRaw("code like ? escape '!'", [$like])
+                        ->orWhereHas('electronicBills', fn (Builder $bill) => $this->madeOutTo($bill, $like)))));
             })
             ->latest('id')
             ->paginate(self::PER_PAGE)
@@ -72,6 +76,15 @@ class ElectronicDocumentController extends Controller
             'counts' => $counts,
             'can_issue' => $user->can('einvoicing.issue'),
         ]);
+    }
+
+    /** Bills whose buyer, by name or number, matches: a credit note is found through the bill of its sale. */
+    private function madeOutTo(Builder $bill, string $like): void
+    {
+        $grammar = $bill->getQuery()->getGrammar();
+        $bill->where(fn (Builder $query) => $query
+            ->whereRaw('lower('.$grammar->wrap('customer->name').") like ? escape '!'", [mb_strtolower($like)])
+            ->orWhereRaw($grammar->wrap('customer->identification')." like ? escape '!'", [$like]));
     }
 
     /**
@@ -93,7 +106,8 @@ class ElectronicDocumentController extends Controller
             'number' => $document->number,
             'reference_code' => $document->reference_code,
             'public_url' => $document->public_url,
-            'client_email' => $sale === null ? null : app(ElectronicInvoiceService::class)->buyerEmail($sale),
+            'client_email' => $sale === null ? null : $this->invoices->buyerEmail($sale),
+            'buyer' => $sale === null ? null : ($this->invoices->buyer($isBill ? $document : $this->invoices->billOf($sale))['name'] ?? $sale->client?->name),
             'total' => $document->total,
             'environment' => $document->environment,
             'error' => $document->last_error['message'] ?? null,

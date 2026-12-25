@@ -1,4 +1,4 @@
-import { IDENTIFICATION_TYPES } from '@/components/clients/fiscal-data-fields';
+import { IDENTIFICATION_TYPES, looksLikeNit } from '@/components/clients/fiscal-data-fields';
 import { DocumentActions } from '@/components/einvoicing/document-actions';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -30,6 +30,8 @@ export type InvoiceCustomer = {
 export interface ElectronicInvoice {
     /** Who the invoice will go to, to prefill the form that asks for it. */
     customer?: InvoiceCustomer;
+    /** Who the invoice was made out to, when it is not simply the client of the sale. */
+    buyer?: { name: string; identification: string } | null;
     /** The business invoices every new sale by itself, a few minutes after it. */
     automatic?: boolean;
     id: number | null;
@@ -65,7 +67,16 @@ function CustomerDialog({
     const [form, setForm] = useState<InvoiceCustomer>({ ...prefill, identification_type: prefill.identification_type || '13' });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [sending, setSending] = useState(false);
-    const set = (key: keyof InvoiceCustomer, value: string) => setForm((current) => ({ ...current, [key]: value }));
+    const set = (key: keyof InvoiceCustomer, value: string) => {
+        setForm((current) => ({
+            ...current,
+            [key]: value,
+            // A NIT is told by its check digit: nobody has to change the type by hand.
+            ...(key === 'identification' && current.identification_type === '13' && looksLikeNit(value) ? { identification_type: '31' } : {}),
+        }));
+        // What was wrong with the field no longer applies once it is being corrected.
+        setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => field !== `customer.${key}`)));
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -127,7 +138,7 @@ function CustomerDialog({
                             value={form.identification_type}
                             onChange={(e) => set('identification_type', e.target.value)}
                         >
-                            {Object.entries(IDENTIFICATION_TYPES).map(([code, name]) => (
+                            {IDENTIFICATION_TYPES.map(([code, name]) => (
                                 <option key={code} value={code}>
                                     {name}
                                 </option>

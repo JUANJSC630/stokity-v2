@@ -94,7 +94,10 @@ export function DocumentActions({
                                 autoComplete="off"
                                 className="h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-base sm:h-9 sm:text-sm"
                                 value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                onChange={(e) => {
+                                    setEmail(e.target.value);
+                                    setError(null);
+                                }}
                                 aria-invalid={error ? true : undefined}
                                 required
                             />

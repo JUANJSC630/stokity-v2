@@ -1425,7 +1425,7 @@ describe('the files of a document and its e-mail', function () {
         $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'no-es-correo'])->assertSessionHasErrors(['email' => 'El correo no es válido.']);
 
         $simulator->emailRejected = true;
-        $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'otro@aliada.test'])->assertSessionHas('error', 'El correo no esta autorizado para recibir correos en el entorno sandbox');
+        $this->actingAs($world['admin'])->post(fileRoute('email', $bill), ['email' => 'otro@aliada.test'])->assertSessionHasErrors(['email' => 'El correo no esta autorizado para recibir correos en el entorno sandbox']);
 
         expect($simulator->emails)->toBe([]);
     });

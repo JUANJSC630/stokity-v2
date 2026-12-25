@@ -4,20 +4,26 @@ import axios from 'axios';
 import { ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-/** DIAN codes of the kinds of identification document (same list as ClientController::IDENTIFICATION_TYPES). */
-export const IDENTIFICATION_TYPES: Record<string, string> = {
-    '13': 'Cédula de ciudadanía',
-    '31': 'NIT',
-    '22': 'Cédula de extranjería',
-    '12': 'Tarjeta de identidad',
-    '41': 'Pasaporte',
-    '11': 'Registro civil',
-    '21': 'Tarjeta de extranjería',
-    '42': 'Documento de identificación extranjero',
-    '47': 'PEP (Permiso especial de permanencia)',
-    '50': 'NIT de otro país',
-    '91': 'NUIP',
-};
+/**
+ * DIAN codes of the kinds of identification document (same list as ClientController::IDENTIFICATION_TYPES), the usual
+ * ones first. A list and not an object: numeric keys would come out sorted by code.
+ */
+export const IDENTIFICATION_TYPES: [code: string, name: string][] = [
+    ['13', 'Cédula de ciudadanía'],
+    ['31', 'NIT'],
+    ['22', 'Cédula de extranjería'],
+    ['12', 'Tarjeta de identidad'],
+    ['41', 'Pasaporte'],
+    ['11', 'Registro civil'],
+    ['21', 'Tarjeta de extranjería'],
+    ['42', 'Documento de identificación extranjero'],
+    ['47', 'PEP (Permiso especial de permanencia)'],
+    ['50', 'NIT de otro país'],
+    ['91', 'NUIP'],
+];
+
+/** A number written as a NIT with its check digit ("900.123.456-8"): a cédula never carries one. */
+export const looksLikeNit = (document: string): boolean => /^\s*[\d.]{6,14}\s*-\s*\d\s*$/.test(document);
 
 export interface FiscalData {
     identification_type: string;
@@ -198,7 +204,7 @@ export function FiscalDataFields({
                         onChange={(e) => setData('identification_type', e.target.value)}
                     >
                         <option value="">Cédula de ciudadanía (por defecto)</option>
-                        {Object.entries(IDENTIFICATION_TYPES).map(([code, name]) => (
+                        {IDENTIFICATION_TYPES.map(([code, name]) => (
                             <option key={code} value={code}>
                                 {name}
                             </option>

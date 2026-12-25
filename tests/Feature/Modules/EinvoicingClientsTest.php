@@ -59,7 +59,7 @@ describe('keeping the fiscal data of a client', function () {
         $this->actingAs($world['admin'])->post(route('clients.store'), fiscalClientData());
         $client = savedClient($world);
 
-        $this->actingAs($world['admin'])->put(route('clients.update', $client), fiscalClientData(['identification_type' => '13', 'legal_organization' => '2', 'tribute_code' => 'ZZ', 'municipality_code' => '11001', 'document' => '900123456-8']))->assertSessionHasNoErrors();
+        $this->actingAs($world['admin'])->put(route('clients.update', $client), fiscalClientData(['identification_type' => '13', 'legal_organization' => '2', 'tribute_code' => 'ZZ', 'municipality_code' => '11001', 'document' => '1020304050']))->assertSessionHasNoErrors();
         expect($client->fresh()->only(['identification_type', 'municipality_code']))->toBe(['identification_type' => '13', 'municipality_code' => '11001']);
 
         $this->actingAs($world['admin'])->put(route('clients.update', $client), fiscalClientData(['identification_type' => '', 'legal_organization' => '', 'tribute_code' => '', 'municipality_code' => '']))->assertSessionHasNoErrors();

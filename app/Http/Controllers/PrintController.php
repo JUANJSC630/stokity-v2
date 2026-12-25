@@ -377,11 +377,12 @@ class PrintController extends Controller
             $p->setEmphasis(false);
             $p->text($saleReturn->created_at->setTimezone('America/Bogota')->format('d/m/Y H:i')."\n");
 
-            if ($sale->client) {
+            $buyer = $this->invoices()->buyer($this->electronicDocument(fn () => $this->invoices()->billOf($sale)));
+            if ($buyer !== null || $sale->client) {
                 $p->setEmphasis(true);
                 $p->text('Cliente: ');
                 $p->setEmphasis(false);
-                $p->text($this->truncate($sale->client->name, $charsPerLine - 9)."\n");
+                $p->text($this->truncate($buyer['name'] ?? $sale->client->name, $charsPerLine - 9)."\n");
             }
             if ($cfg['return_show_seller'] && $sale->seller) {
                 $p->setEmphasis(true);
@@ -1015,11 +1016,19 @@ class PrintController extends Controller
             : now()->format('d/m/Y H:i');
         $p->text($date."\n");
 
-        if ($sale->client) {
+        // An invoiced sale names who the invoice was made out to, as the DIAN has it.
+        $buyer = $this->invoices()->buyer($electronic);
+        if ($buyer !== null || $sale->client) {
             $p->setEmphasis(true);
             $p->text('Cliente: ');
             $p->setEmphasis(false);
-            $p->text($this->truncate($sale->client->name, $cols - 9)."\n");
+            $p->text($this->truncate($buyer['name'] ?? $sale->client->name, $cols - 9)."\n");
+        }
+        if (filled($buyer['identification'] ?? null)) {
+            $p->setEmphasis(true);
+            $p->text('Documento:');
+            $p->setEmphasis(false);
+            $p->text(' '.$buyer['identification']."\n");
         }
 
         if ($cfg['show_seller'] && $sale->seller) {

@@ -48,6 +48,20 @@ describe('ElectronicDocumentBlock', () => {
 });
 
 describe('tickets', () => {
+    it('name who the invoice was made out to, not the client of the sale', () => {
+        const buyer = { name: 'Aliada SAS', identification: '900123456-8' };
+        const client = { name: 'Cliente Mostrador' };
+        const { unmount } = render(<SaleTicket sale={{ ...sale, client }} electronicInvoice={{ ...document, buyer }} />);
+
+        expect(screen.getByText('Aliada SAS')).toBeInTheDocument();
+        expect(screen.getByText('900123456-8')).toBeInTheDocument();
+        expect(screen.queryByText('Cliente Mostrador')).not.toBeInTheDocument();
+        unmount();
+
+        render(<SaleTicket sale={{ ...sale, client }} electronicInvoice={document} />);
+        expect(screen.getByText('Cliente Mostrador')).toBeInTheDocument();
+    });
+
     it('adds the electronic invoice to the sale ticket only when it is given', () => {
         const { rerender } = render(<SaleTicket sale={sale} businessName="Farmacia Piloto" businessNit="1113656855-7" />);
         expect(screen.queryByTestId('electronic-document')).toBeNull();

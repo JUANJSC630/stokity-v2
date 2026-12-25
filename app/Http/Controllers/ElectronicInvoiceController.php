@@ -69,14 +69,14 @@ class ElectronicInvoiceController extends Controller
         ])['customer'] ?? [];
 
         $document = trim((string) ($data['identification'] ?? ''));
-        // The type the invoice will use: the chosen one, or NIT when none was chosen and it is written as one.
-        $type = ($data['identification_type'] ?? null) ?: (Nit::looksLikeNit($document) ? '31' : '13');
+        $type = Nit::documentType($data['identification_type'] ?? null, $document);
         if ($document !== '') {
             $errors = [];
             if (blank($data['name'] ?? null)) {
                 $errors['customer.name'] = 'Escribe el nombre o la razón social del cliente.';
             }
-            if ($type === '31' && ! Nit::hasValidCheckDigit($document)) {
+            // Cédula is what the counter's form starts with, so a wrong check digit is a mistyped NIT there too.
+            if (in_array($type, ['13', '31'], true) && ! Nit::hasValidCheckDigit($document)) {
                 $errors['customer.identification'] = 'El dígito de verificación del NIT no es correcto.';
             }
             if ($errors !== []) {

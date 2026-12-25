@@ -4,6 +4,8 @@ export interface ElectronicTicketDocument {
     number: string | null;
     document_key: string | null;
     qr_url: string | null;
+    /** Who it was made out to, when it is not simply the client of the sale. */
+    buyer?: { name: string; identification: string } | null;
 }
 
 /**
