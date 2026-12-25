@@ -26,7 +26,7 @@ import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, toDateInput } from '@/lib/format';
 import { isModalOpen } from '@/lib/modal';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type SharedData } from '@/types';
@@ -1429,7 +1429,7 @@ export default function PosIndex({
                     if (key === 'installments') {
                         const d = new Date();
                         d.setMonth(d.getMonth() + creditInstallments);
-                        setCreditDueDate(d.toISOString().slice(0, 10));
+                        setCreditDueDate(toDateInput(d));
                     } else if (key !== 'due_date') {
                         setCreditDueDate('');
                     }
@@ -1439,7 +1439,7 @@ export default function PosIndex({
                     setCreditInstallments(n);
                     const d = new Date();
                     d.setMonth(d.getMonth() + n);
-                    setCreditDueDate(d.toISOString().slice(0, 10));
+                    setCreditDueDate(toDateInput(d));
                 }}
                 dueDate={creditDueDate}
                 onDueDateChange={setCreditDueDate}

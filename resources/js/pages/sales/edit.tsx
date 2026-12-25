@@ -9,7 +9,7 @@ import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import AppLayout from '@/layouts/app-layout';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, toDateTimeInput } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ChevronLeft, Save, Trash2 } from 'lucide-react';
@@ -109,7 +109,7 @@ export default function Edit({ sale, branches, clients, sellers }: Props) {
         net: sale.net.toString(),
         total: sale.total.toString(),
         payment_method: sale.payment_method,
-        date: new Date(sale.date).toISOString().slice(0, 16), // Formato: YYYY-MM-DDThh:mm
+        date: toDateTimeInput(sale.date),
         status: sale.status,
     });
 

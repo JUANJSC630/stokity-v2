@@ -25,8 +25,10 @@ use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class SaleController extends Controller
@@ -986,6 +988,11 @@ class SaleController extends Controller
             unset($validated['seller_id']);
         }
 
+        // The form works to the minute: the same minute is the same date, and the seconds of the sale stay.
+        if (Carbon::parse($validated['date'])->isSameMinute($sale->date)) {
+            unset($validated['date']);
+        }
+
         // A branch-restricted user can never reassign a sale to another branch.
         if ($user->isRestrictedToOwnBranch()) {
             unset($validated['branch_id']);
@@ -998,6 +1005,9 @@ class SaleController extends Controller
 
             if ($changesTheInvoice) {
                 return back()->with('error', $reason);
+            }
+            if (isset($validated['date'])) {
+                throw ValidationException::withMessages(['date' => 'Esta venta tiene factura electrónica: su fecha ya no se puede cambiar.']);
             }
         }
 
@@ -1019,15 +1029,16 @@ class SaleController extends Controller
 
     /**
      * F5: one SaleAuditLog row per tracked field that's actually changing.
-     * Only status/total/payment_method are tracked — the other editable
-     * fields (branch/client/seller/date) are reassignments, not the kind of
+     * Only status/total/payment_method/date are tracked — the other editable
+     * fields (branch/client/seller) are reassignments, not the kind of
      * "changed the numbers after the fact" this audit trail exists to catch.
+     * The date counts: it moves the sale to another day of the reports.
      *
      * @param  array<string, mixed>  $validated
      */
     private function logSaleFieldChanges(Sale $sale, array $validated, int $userId, ?string $ipAddress): void
     {
-        $tracked = ['status', 'total', 'payment_method'];
+        $tracked = ['status', 'total', 'payment_method', 'date'];
 
         foreach ($tracked as $field) {
             if (! array_key_exists($field, $validated)) {
@@ -1037,8 +1048,12 @@ class SaleController extends Controller
             // $sale->{$field} is read pre-update, so 'total' already comes
             // through as a fixed 2-decimal string via the model's decimal:2
             // cast — only the raw incoming value needs normalizing.
-            $oldValue = (string) $sale->{$field};
-            $newValue = $field === 'total' ? number_format((float) $validated[$field], 2, '.', '') : (string) $validated[$field];
+            $oldValue = $field === 'date' ? $sale->date->format('Y-m-d H:i') : (string) $sale->{$field};
+            $newValue = match ($field) {
+                'total' => number_format((float) $validated[$field], 2, '.', ''),
+                'date' => Carbon::parse($validated[$field])->format('Y-m-d H:i'),
+                default => (string) $validated[$field],
+            };
 
             if ($oldValue === $newValue) {
                 continue;
