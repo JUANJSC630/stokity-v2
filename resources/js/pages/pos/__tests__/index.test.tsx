@@ -20,7 +20,11 @@ vi.mock('@inertiajs/react', () => ({
     router: { post: vi.fn(), patch: vi.fn(), delete: vi.fn(), visit: vi.fn() },
     Head: () => null,
     usePage: vi.fn(() => ({
-        props: { auth: { user: { id: 7, branch_id: 1 } }, flash: page.flash, business: { module_config: page.moduleConfig, brand_color: '#C4686F' } },
+        props: {
+            auth: { user: { id: 7, branch_id: 1 }, permissions: ['sales.manage_pending'] },
+            flash: page.flash,
+            business: { module_config: page.moduleConfig, brand_color: '#C4686F' },
+        },
     })),
 }));
 vi.mock('@/layouts/app-layout', () => ({

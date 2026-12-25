@@ -271,7 +271,7 @@ class SaleController extends Controller
                 ->with('success', 'Venta registrada exitosamente.');
         }
 
-        return redirect()->route('sales.index')->with('success', 'Venta creada exitosamente.');
+        return redirect()->route(Auth::user()->can('sales.view') ? 'sales.index' : 'sales.create')->with('success', 'Venta creada exitosamente.');
     }
 
     /**
@@ -593,10 +593,10 @@ class SaleController extends Controller
         return $requested !== null && $user->can('sales.assign_seller') ? (int) $requested : $user->id;
     }
 
-    /** A user's own quotes, or any of them for whoever can delete sales. */
+    /** A user's own quotes, or any of them for whoever can delete those of others or sales. */
     private function canDeleteQuote(User $user, Sale $quote): bool
     {
-        return $quote->isQuoteOf($user) || $user->can('sales.delete');
+        return $quote->isQuoteOf($user) || $user->can('sales.delete_quotes') || $user->can('sales.delete');
     }
 
     /** Tells who already charged the quote, so nobody rings it up again as a new sale. */

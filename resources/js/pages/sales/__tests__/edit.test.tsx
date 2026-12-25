@@ -110,14 +110,44 @@ describe('Sales edit', () => {
         expect((screen.getByLabelText(/Valor neto/) as HTMLInputElement).value.replace(/\s/g, ' ')).toBe('$ 164.500');
     });
 
-    it('recomputes tax and total when the net value changes', () => {
+    it('recomputes tax and total at the rate of the sale, not always at 19 %', () => {
         render(<Edit {...props} />);
 
         fireEvent.change(screen.getByLabelText(/Valor neto/), { target: { value: '$ 100.000' } });
 
         expect(form.setData).toHaveBeenCalledWith('net', '100000');
-        expect(form.setData).toHaveBeenCalledWith('tax', '19000.00');
-        expect(form.setData).toHaveBeenCalledWith('total', '119000.00');
+        expect(form.setData).toHaveBeenCalledWith('tax', '4446.81');
+        expect(form.setData).toHaveBeenCalledWith('total', '104446.81');
+    });
+
+    it('adds no tax to a sale of excluded products', () => {
+        render(<Edit {...props} sale={{ ...sale, net: 10000, tax: 0, total: 10000 }} />);
+
+        fireEvent.change(screen.getByLabelText(/Valor neto/), { target: { value: '$ 8.000' } });
+
+        expect(form.setData).toHaveBeenCalledWith('tax', '0.00');
+        expect(form.setData).toHaveBeenCalledWith('total', '8000.00');
+    });
+
+    it('keeps the discount of the sale in the tax and the total', () => {
+        // 6.500 + 19 % with a 10 % discount: 6.500 − 649,58 + 1.111,58 = 6.962.
+        form.data = { ...form.data, net: '6500', tax: '1111.58', total: '6962' };
+        render(<Edit {...props} sale={{ ...sale, net: 6500, tax: 1111.58, total: 6962, discount_amount: 649.58 }} />);
+        expect(screen.getByText(/Descuento de la venta/)).toHaveTextContent(/650/);
+
+        fireEvent.change(screen.getByLabelText(/Valor neto/), { target: { value: '$ 6.501' } });
+        fireEvent.change(screen.getByLabelText(/Valor neto/), { target: { value: '$ 13.000' } });
+
+        expect(form.setData).toHaveBeenCalledWith('tax', '2346.58');
+        expect(form.setData).toHaveBeenCalledWith('total', '14697.00');
+    });
+
+    it('adds up the tax just typed, not the one before it', () => {
+        render(<Edit {...props} />);
+
+        fireEvent.change(screen.getByLabelText(/Impuesto/), { target: { value: '$ 500' } });
+
+        expect(form.setData).toHaveBeenCalledWith('total', '165000.00');
     });
 
     it('keeps the total read-only', () => {

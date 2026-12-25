@@ -85,7 +85,7 @@ beforeEach(() => {
     env.printer.status = 'disconnected';
     env.printer.selectedPrinter = null;
     env.printer.paperWidth = 58;
-    permissions.granted = ['sales.update'];
+    permissions.granted = ['sales.update', 'sales.refund'];
     page.errors = {};
 });
 
@@ -145,6 +145,16 @@ describe('Sales show', () => {
         permissions.granted = [];
         renderShow();
         expect(screen.getByRole('button', { name: 'Editar' })).toBeDisabled();
+    });
+
+    it('offers a return only to who may register it', () => {
+        const { unmount } = renderShow();
+        expect(screen.getByRole('button', { name: 'Devolución' })).toBeEnabled();
+        unmount();
+
+        permissions.granted = ['sales.update'];
+        renderShow();
+        expect(screen.queryByRole('button', { name: 'Devolución' })).not.toBeInTheDocument();
     });
 
     it('prints through the browser, with the paper width of this computer, when QZ Tray is not connected', async () => {

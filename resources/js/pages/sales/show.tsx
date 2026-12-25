@@ -341,15 +341,17 @@ export default function Show({
                             <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                             Ver factura
                         </button>
-                        <button
-                            onClick={() => setShowReturnForm(true)}
-                            disabled={remainingSaleProducts.length === 0 || creditLinked}
-                            title={creditLinked ? 'Esta venta es de un crédito: las devoluciones se manejan desde Créditos.' : undefined}
-                            className={ACTION}
-                        >
-                            <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                            Devolución
-                        </button>
+                        {can('sales.refund') && (
+                            <button
+                                onClick={() => setShowReturnForm(true)}
+                                disabled={remainingSaleProducts.length === 0 || creditLinked}
+                                title={creditLinked ? 'Esta venta es de un crédito: las devoluciones se manejan desde Créditos.' : undefined}
+                                className={ACTION}
+                            >
+                                <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                                Devolución
+                            </button>
+                        )}
                         {sale.id &&
                             (can('sales.update') && !creditLinked ? (
                                 <Link href={route('sales.edit', sale.id)} className={ACTION}>

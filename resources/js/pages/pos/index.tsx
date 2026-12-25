@@ -1,4 +1,5 @@
 import { sellableStock } from '@/components/batches/expiry-meta';
+import { Can } from '@/components/can';
 import { useConfirm } from '@/components/confirm-dialog';
 import PaymentMethodSelect from '@/components/PaymentMethodSelect';
 import { CartLine } from '@/components/pos/cart-line';
@@ -1155,20 +1156,22 @@ export default function PosIndex({
                                 </SelectContent>
                             </Select>
 
-                            <button
-                                type="button"
-                                onClick={openPendingPanel}
-                                className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 md:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
-                                title="Cotizaciones pendientes"
-                                aria-label="Cotizaciones pendientes"
-                            >
-                                <ClipboardList className="size-4" aria-hidden="true" />
-                                {pendingCount > 0 && (
-                                    <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white">
-                                        {pendingCount}
-                                    </span>
-                                )}
-                            </button>
+                            <Can permission="sales.manage_pending">
+                                <button
+                                    type="button"
+                                    onClick={openPendingPanel}
+                                    className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 md:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                    title="Cotizaciones pendientes"
+                                    aria-label="Cotizaciones pendientes"
+                                >
+                                    <ClipboardList className="size-4" aria-hidden="true" />
+                                    {pendingCount > 0 && (
+                                        <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white">
+                                            {pendingCount}
+                                        </span>
+                                    )}
+                                </button>
+                            </Can>
 
                             {cart.length > 0 && (
                                 <button
