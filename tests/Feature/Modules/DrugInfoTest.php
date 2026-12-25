@@ -374,3 +374,21 @@ describe('switching off after use', function () {
             ->assertJsonPath('0.drug_info.active_ingredients', 'Ibuprofeno');
     });
 });
+
+it('finds acetaminophen by either of its two names, only while the module is on', function (string $query, bool $enabled, int $found) {
+    $world = drugWorld('Sinonimos', $enabled);
+    app(TenantManager::class)->runAs($world['tenant'], function () use ($world) {
+        $byName = Product::factory()->create(['branch_id' => $world['branch']->id, 'category_id' => $world['category']->id, 'name' => 'Acetaminofén 500 mg', 'code' => 'ACE500', 'status' => true]);
+        $byIngredient = Product::factory()->create(['branch_id' => $world['branch']->id, 'category_id' => $world['category']->id, 'name' => 'Dolex 500 mg', 'code' => 'DOL500', 'status' => true]);
+        ProductDrugInfo::create(['product_id' => $byIngredient->id, 'active_ingredients' => 'Acetaminofén']);
+        Product::factory()->create(['branch_id' => $world['branch']->id, 'category_id' => $world['category']->id, 'name' => 'Ibuprofeno 400 mg', 'code' => 'IBU400', 'status' => true]);
+    });
+
+    $this->actingAs($world['admin'])->getJson(route('api.products.search', ['q' => $query]))->assertOk()->assertJsonCount($found);
+})->with([
+    'the other name' => ['paracetamol', true, 2],
+    'the start of the other name' => ['parace', true, 2],
+    'the other name and the strength' => ['paracetamol 500', true, 2],
+    'too short to mean it' => ['para', true, 0],
+    'module off' => ['paracetamol', false, 0],
+]);

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MobileTabs } from '../mobile-tabs';
@@ -86,6 +86,44 @@ beforeAll(() => {
 beforeEach(() => vi.clearAllMocks());
 
 describe('ProductSearchPanel', () => {
+    it('counts only the units that can be sold, and says when all of them expired', () => {
+        const expiry = { band: 'expired', days: -18, next_batch: null, next_band: null, next_days: null, expired_units: 5 };
+        setup({
+            query: 'metro',
+            results: [
+                { ...(products[0] as object), id: 8, name: 'Metronidazol', stock: 5, expiry: { ...expiry, sellable_stock: 0 } },
+                { ...(products[0] as object), id: 9, name: 'Loratadina', stock: 12, expiry: { ...expiry, sellable_stock: 7 } },
+            ] as never[],
+        });
+
+        const [expired, partly] = screen.getAllByRole('button', { name: /^Agregar/ });
+        expect(expired).toHaveTextContent('Sin stock vendible');
+        expect(expired).not.toHaveTextContent('Stock: 5');
+        expect(expired).toBeDisabled();
+        expect(partly).toHaveTextContent('Stock: 7');
+        expect(partly).toBeEnabled();
+    });
+
+    it('is one Tab stop for all the categories, moved with the arrows', () => {
+        const { onSelectCategory } = setup({ selectedCategory: '1' });
+        const chips = within(screen.getByRole('toolbar', { name: 'Filtrar por categoría' })).getAllByRole('button');
+        expect(chips.map((chip) => chip.textContent)).toEqual(['Todas', 'Servicios', 'Collares', 'Aretes']);
+        expect(chips.map((chip) => chip.tabIndex)).toEqual([-1, -1, 0, -1]);
+
+        act(() => chips[2].focus());
+        fireEvent.keyDown(chips[2], { key: 'ArrowRight' });
+        expect(chips[3]).toHaveFocus();
+        expect(chips.map((chip) => chip.tabIndex)).toEqual([-1, -1, -1, 0]);
+        fireEvent.keyDown(chips[3], { key: 'ArrowRight' });
+        expect(chips[0]).toHaveFocus();
+        fireEvent.keyDown(chips[0], { key: 'End' });
+        expect(chips[3]).toHaveFocus();
+        expect(onSelectCategory).not.toHaveBeenCalled();
+
+        fireEvent.click(chips[3]);
+        expect(onSelectCategory).toHaveBeenCalledWith('3');
+    });
+
     it('shows the promotion price with the list price struck out and the percentage', () => {
         const promo = { ...(products[0] as object), sale_price: 40500, list_price: 45000, discount_percent: 10 };
         setup({ query: 'col', results: [promo] as never[] });

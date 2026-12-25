@@ -195,6 +195,14 @@ describe('the sale receipt reads well on 58 mm paper', function () {
             ->toContain(str_pad('$1.250.000.000', 32, ' ', STR_PAD_LEFT)."\n");
     });
 
+    it('prints the whole note of the sale on several lines', function () {
+        $this->sale->update(['notes' => 'Entregar en la portería del edificio después de las seis']);
+
+        $bytes = mb_convert_encoding(printedReceipt($this), 'UTF-8', 'CP850');
+
+        expect($bytes)->toContain("Nota: Entregar en la portería\n")->toContain("del edificio después de las seis\n");
+    });
+
     it('names the payment method as the business does, not by its code', function () {
         PaymentMethod::factory()->create(['code' => 'bank_transfer', 'name' => 'Transferencia Bancaria', 'is_active' => true]);
         $this->sale->update(['payment_method' => 'bank_transfer']);

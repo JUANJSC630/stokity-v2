@@ -20,8 +20,10 @@ export default function FlashToaster() {
     const handlesErrorItself = PAGES_HANDLING_FLASH_ERROR.includes(component);
 
     useEffect(() => {
+        // The POS tells its own sales, with the change to give back.
+        if (component === 'pos/index' && flash.last_sale_id) return;
         if (flash.success) toast.success(flash.success, { id: `flash-success-${flash.success}` });
-    }, [flash.success]);
+    }, [flash.success, flash.last_sale_id, component]);
 
     useEffect(() => {
         if (flash.error && !handlesErrorItself) toast.error(flash.error, { id: `flash-error-${flash.error}` });

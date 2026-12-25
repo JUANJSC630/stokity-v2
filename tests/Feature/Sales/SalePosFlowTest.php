@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Client;
 use App\Models\PaymentMethod;
 use App\Models\Product;
+use App\Models\Sale;
 
 beforeEach(function () {
     $this->branch = Branch::factory()->create();
@@ -74,6 +75,38 @@ describe('POS Flow', function () {
 
         $response->assertOk();
         $response->assertHeader('X-RateLimit-Limit');
+    });
+
+    it('sends the phone of the clients, so the POS can search by it', function () {
+        Client::factory()->create(['name' => 'Ana', 'phone' => '3001234567']);
+
+        $this->actingAs($this->seller)->get(route('pos.index'))
+            ->assertInertia(fn ($page) => $page->where('clients.0.phone', '3001234567'));
+    });
+
+    it('saves the notes of a sale, a quote, its update and its charge', function () {
+        $client = Client::firstOrFail();
+        $lines = ['net' => 1000, 'total' => 1000, 'products' => [['id' => $this->product->id, 'quantity' => 1, 'price' => $this->product->sale_price, 'subtotal' => $this->product->sale_price]]];
+        $sale = [...$lines, 'source' => 'pos', 'branch_id' => $this->branch->id, 'client_id' => $client->id, 'seller_id' => $this->seller->id,
+            'date' => now('America/Bogota')->format('Y-m-d H:i'), 'discount_type' => 'none', 'discount_value' => 0];
+        $payment = ['payment_method' => 'cash', 'amount_paid' => 10_000_000, 'change_amount' => 0];
+        $this->actingAs($this->seller);
+
+        $this->post(route('sales.store'), [...$sale, ...$payment, 'status' => 'completed', 'notes' => 'Entregar a domicilio'])->assertSessionHasNoErrors();
+        expect(Sale::latest('id')->first()->notes)->toBe('Entregar a domicilio');
+
+        $this->post(route('sales.store'), [...$sale, 'status' => 'pending', 'notes' => 'Reservar hasta el lunes'])->assertSessionHasNoErrors();
+        $quote = Sale::latest('id')->first();
+        expect($quote->notes)->toBe('Reservar hasta el lunes');
+
+        $this->patch(route('sales.pending.update', $quote), [...$lines, 'notes' => 'Reservar hasta el martes'])->assertSessionHasNoErrors();
+        expect($quote->fresh()->notes)->toBe('Reservar hasta el martes');
+
+        $this->patch(route('sales.pending.update', $quote), $lines)->assertSessionHasNoErrors();
+        expect($quote->fresh()->notes)->toBe('Reservar hasta el martes');
+
+        $this->post(route('sales.complete', $quote), [...$lines, ...$payment, 'notes' => 'Pagó completo'])->assertSessionHasNoErrors();
+        expect($quote->fresh())->status->toBe('completed')->notes->toBe('Pagó completo');
     });
 
     it('POS shows require_cash_session info when enabled', function () {

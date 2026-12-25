@@ -1,4 +1,5 @@
-import { BAND, daysLabel } from '@/components/batches/expiry-meta';
+import { BAND, daysLabel, sellableStock } from '@/components/batches/expiry-meta';
+import { CategoryChips } from '@/components/pos/category-chips';
 import { ControlPills } from '@/components/products/control-flags';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { formatCurrency } from '@/lib/format';
@@ -36,15 +37,12 @@ interface ProductSearchPanelProps {
     scanner?: ReactNode;
 }
 
-const CHIP = 'flex h-10 shrink-0 items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:h-8 sm:px-3';
-const CHIP_ON = 'border-[var(--brand-primary)]/50 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]';
-const CHIP_OFF = 'border-border/60 bg-card text-muted-foreground hover:bg-muted';
-
 const SHORTCUTS: [string, string][] = [
     ['Buscar producto', '/'],
     ['Moverse entre productos', '↑ ↓'],
     ['Agregar producto resaltado', 'Enter'],
     ['Limpiar búsqueda', 'Esc'],
+    ['Elegir cliente', 'F2'],
     ['Cobrar venta', 'F9'],
     ['Ver/ocultar atajos', '?'],
 ];
@@ -118,37 +116,20 @@ export function ProductSearchPanel({
                 </div>
 
                 {categories.length > 0 && (
-                    <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
-                        <button
-                            type="button"
-                            aria-pressed={selectedCategory === '' && selectedType === ''}
-                            onClick={onSelectAll}
-                            className={cn(CHIP, selectedCategory === '' && selectedType === '' ? CHIP_ON : CHIP_OFF)}
-                        >
-                            Todas
-                        </button>
-                        <button
-                            type="button"
-                            aria-pressed={selectedType === 'servicio'}
-                            onClick={onSelectServices}
-                            className={cn(CHIP, selectedType === 'servicio' ? CHIP_ON : CHIP_OFF)}
-                        >
-                            Servicios
-                        </button>
-                        {categories
-                            .filter((category) => !/^servicios?$/i.test(category.name.trim()))
-                            .map((category) => (
-                                <button
-                                    key={category.id}
-                                    type="button"
-                                    aria-pressed={selectedCategory === String(category.id)}
-                                    onClick={() => onSelectCategory(String(category.id))}
-                                    className={cn(CHIP, selectedCategory === String(category.id) ? CHIP_ON : CHIP_OFF)}
-                                >
-                                    {category.name}
-                                </button>
-                            ))}
-                    </div>
+                    <CategoryChips
+                        chips={[
+                            { key: 'all', label: 'Todas', selected: selectedCategory === '' && selectedType === '', onSelect: onSelectAll },
+                            { key: 'services', label: 'Servicios', selected: selectedType === 'servicio', onSelect: onSelectServices },
+                            ...categories
+                                .filter((category) => !/^servicios?$/i.test(category.name.trim()))
+                                .map((category) => ({
+                                    key: String(category.id),
+                                    label: category.name,
+                                    selected: selectedCategory === String(category.id),
+                                    onSelect: () => onSelectCategory(String(category.id)),
+                                })),
+                        ]}
+                    />
                 )}
 
                 <div className="mt-2 hidden items-center gap-3 text-[11px] text-muted-foreground md:flex">
@@ -164,6 +145,9 @@ export function ProductSearchPanel({
                     </span>
                     <span>
                         <kbd className="rounded border px-1">Esc</kbd> limpiar
+                    </span>
+                    <span>
+                        <kbd className="rounded border px-1">F2</kbd> cliente
                     </span>
                     <span>
                         <kbd className="rounded border px-1">F9</kbd> cobrar
@@ -216,7 +200,8 @@ export function ProductSearchPanel({
                 <div ref={listRef} className="divide-y divide-border/50">
                     {results.map((product, index) => {
                         const isService = product.type === 'servicio';
-                        const outOfStock = !isService && product.stock <= 0;
+                        const sellable = sellableStock(product);
+                        const outOfStock = !isService && sellable <= 0;
                         return (
                             <button
                                 key={product.id}
@@ -281,12 +266,12 @@ export function ProductSearchPanel({
                                         <span
                                             className={cn(
                                                 'rounded-full px-2 py-0.5 text-[11px] font-medium',
-                                                product.stock > 0
+                                                sellable > 0
                                                     ? 'bg-muted text-muted-foreground'
                                                     : 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
                                             )}
                                         >
-                                            Stock: {product.stock}
+                                            {sellable <= 0 && product.stock > 0 ? 'Sin stock vendible' : `Stock: ${sellable}`}
                                         </span>
                                     )}
                                     {!isService && (product.expiry?.expired_units ?? 0) > 0 && (

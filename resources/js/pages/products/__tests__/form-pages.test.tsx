@@ -142,6 +142,12 @@ describe('New product', () => {
         expect(combos()[1].value).toBe('2');
     });
 
+    it('does not offer a variable price on a product: only services are sold at a typed price', () => {
+        renderCreate();
+
+        expect(document.getElementById('variable_price')).toBeNull();
+    });
+
     it('switches to a service: no stock, a variable price option and its own wording', () => {
         renderCreate();
 
@@ -684,6 +690,12 @@ describe('Edit product', () => {
 
         expect(screen.getByText(/10 de 10 etiquetas/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Etiqueta 11' })).toBeDisabled();
+    });
+
+    it('does not offer a variable price on a product, even one that had it on', () => {
+        renderEdit({ type: 'producto', variable_price: true });
+
+        expect(document.getElementById('variable_price')).toBeNull();
     });
 
     it('presents a service without stock, with the variable price option and without suppliers', () => {

@@ -1100,7 +1100,9 @@ class PrintController extends Controller
 
         if ($sale->notes) {
             $p->text($sep."\n");
-            $p->text('Nota: '.$this->truncate($sale->notes, $cols - 6)."\n");
+            foreach ($this->wrapLines('Nota: '.$this->stripControlBytes($sale->notes), $cols, 6) as $line) {
+                $p->text($line."\n");
+            }
         }
 
         // ── Electronic invoice (optional "einvoicing" module) ─────────────────

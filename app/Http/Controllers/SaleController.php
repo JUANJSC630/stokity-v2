@@ -347,6 +347,7 @@ class SaleController extends Controller
             'change_amount' => 'required|numeric',
             'net' => 'required|numeric|min:0',
             'total' => 'required|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
             'discount_type' => 'nullable|string|in:none,percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
             'products' => 'required|array|min:1',
@@ -412,6 +413,7 @@ class SaleController extends Controller
                     'discount_value' => $discountValue,
                     'discount_amount' => $discountAmount,
                     'total' => $serverTotal,
+                    'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $sale->notes,
                     'status' => 'completed',
                     'date' => now()->setTimezone('America/Bogota')->format('Y-m-d H:i'),
                     'session_id' => $openSession?->id,
@@ -491,6 +493,7 @@ class SaleController extends Controller
             'total' => 'required|numeric|min:0',
             'discount_type' => 'nullable|string|in:none,percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
@@ -518,7 +521,7 @@ class SaleController extends Controller
         $purchasePrices = Product::whereIn('id', collect($priced['lines'])->pluck('id'))
             ->pluck('purchase_price', 'id');
 
-        DB::transaction(function () use ($sale, $priced, $purchasePrices, $discountType, $discountValue, $totalTax, $discountAmount, $gross) {
+        DB::transaction(function () use ($sale, $validated, $priced, $purchasePrices, $discountType, $discountValue, $totalTax, $discountAmount, $gross) {
             $sale->update([
                 'net' => $priced['net'],
                 'tax' => $totalTax,
@@ -526,6 +529,7 @@ class SaleController extends Controller
                 'discount_type' => $discountType,
                 'discount_value' => $discountValue,
                 'discount_amount' => $discountAmount,
+                'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $sale->notes,
             ]);
 
             // Replace products
