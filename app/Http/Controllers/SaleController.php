@@ -341,6 +341,7 @@ class SaleController extends Controller
             'change_amount' => 'required|numeric',
             'net' => 'required|numeric|min:0',
             'total' => 'required|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
             'discount_type' => 'nullable|string|in:none,percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
             'products' => 'required|array|min:1',
@@ -401,6 +402,7 @@ class SaleController extends Controller
                     ...$totals,
                     'discount_type' => $discountType,
                     'discount_value' => $discountValue,
+                    'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $sale->notes,
                     'status' => 'completed',
                     'date' => now()->setTimezone('America/Bogota')->format('Y-m-d H:i'),
                     'session_id' => $openSession?->id,
@@ -480,6 +482,7 @@ class SaleController extends Controller
             'total' => 'required|numeric|min:0',
             'discount_type' => 'nullable|string|in:none,percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
@@ -505,7 +508,7 @@ class SaleController extends Controller
         $purchasePrices = Product::whereIn('id', collect($priced['lines'])->pluck('id'))
             ->pluck('purchase_price', 'id');
 
-        $wasUpdated = DB::transaction(function () use ($sale, $priced, $purchasePrices, $discountType, $discountValue, $totals): bool {
+        $wasUpdated = DB::transaction(function () use ($sale, $validated, $priced, $purchasePrices, $discountType, $discountValue, $totals): bool {
             // Someone may have charged it meanwhile: its lines are then those of a sale and must not change.
             $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
             if ($sale->status !== 'pending') {
@@ -516,6 +519,7 @@ class SaleController extends Controller
                 ...$totals,
                 'discount_type' => $discountType,
                 'discount_value' => $discountValue,
+                'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $sale->notes,
             ]);
 
             // Replace products

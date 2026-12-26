@@ -39,6 +39,32 @@ describe('CartLine', () => {
         expect(screen.queryByText(/%/)).not.toBeInTheDocument();
     });
 
+    it('says why a box cannot be sold instead of only disabling it', () => {
+        const box = { id: 4, name: 'Caja x 28', units: 28 };
+        render(
+            <ul>
+                <CartLine
+                    item={{
+                        product: product({ stock: 12, presentations: [box, { id: 5, name: 'Blíster x 10', units: 10 }] }) as never,
+                        quantity: 1,
+                        subtotal: 45000,
+                    }}
+                    onDecrease={vi.fn()}
+                    onIncrease={vi.fn()}
+                    onTypeQuantity={vi.fn()}
+                    onRemove={vi.fn()}
+                    onSellBox={vi.fn()}
+                />
+            </ul>,
+        );
+
+        expect(screen.getByRole('button', { name: /Vender Caja x 28/ })).toBeDisabled();
+        expect(screen.getByRole('button', { name: /Vender Caja x 28/ })).toHaveAccessibleDescription(
+            'Solo hay 12 unidades: no alcanza para Caja x 28.',
+        );
+        expect(screen.getByRole('button', { name: /Vender Blíster x 10/ })).toBeEnabled();
+    });
+
     it('shows the name, the unit price and the subtotal', () => {
         line();
 

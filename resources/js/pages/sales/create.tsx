@@ -147,9 +147,7 @@ export default function Create({ branches, clients }: Props) {
             })),
         };
         router.post(route('sales.store'), data, {
-            onSuccess: () => {
-                toast.success('Venta registrada correctamente');
-            },
+            onSuccess: () => {},
             onError: (errors) => {
                 if (errors && typeof errors === 'object') {
                     Object.values(errors).forEach((msg) => {

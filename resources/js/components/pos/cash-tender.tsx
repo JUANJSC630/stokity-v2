@@ -31,10 +31,10 @@ export function CashTender({ total, amountPaid, amountDisplay, onAmountTyped, on
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
-                    placeholder="0"
+                    placeholder="Pago exacto"
                     value={amountDisplay}
                     onChange={(event) => onAmountTyped(event.target.value)}
-                    className="h-12 min-w-0 flex-1 rounded-xl border border-border/60 bg-background px-3 text-right text-xl font-bold tabular-nums focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none md:h-11"
+                    className="h-12 min-w-0 flex-1 rounded-xl border border-border/60 bg-background px-3 text-right text-xl font-bold tabular-nums placeholder:text-sm placeholder:font-normal focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none md:h-11"
                 />
                 <button
                     type="button"

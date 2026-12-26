@@ -26,6 +26,7 @@ use App\Services\DrugInfoService;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\PresentationService;
 use App\Services\StockMovementService;
+use App\Support\WordSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -846,20 +847,29 @@ class ProductController extends Controller
             'q' => 'nullable|string|max:100',
             'category_id' => ['nullable', 'integer', TenantExists::in('categories')],
             'type' => 'nullable|string|in:producto,servicio',
+            'ids' => 'nullable|array|max:200',
+            'ids.*' => 'integer',
         ]);
 
         $user = Auth::user();
         $q = $request->q ?? '';
+        $ids = $request->input('ids') ?? [];
 
         $query = Product::where('status', true);
 
         if ($q !== '') {
             $query->where(function ($sub) use ($q) {
-                $sub->where('name', 'like', "%{$q}%")
-                    ->orWhere('code', 'like', "%{$q}%");
-                $this->drugInfo->orWhereIngredient($sub, $q);
+                $sub->where(function ($matches) use ($q) {
+                    foreach (WordSearch::words($q) as $word) {
+                        $matches->where(fn ($group) => $this->orWhereWord($group, $word));
+                    }
+                });
                 $this->presentations->orWhereBarcode($sub, $q);
             });
+        }
+
+        if ($ids !== []) {
+            $query->whereIn('id', $ids);
         }
 
         if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
@@ -888,7 +898,7 @@ class ProductController extends Controller
             ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [$q])
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$q.'%'])
             ->orderBy('name')
-            ->limit(50)
+            ->limit(max(50, count($ids)))
             ->get(['id', 'name', 'code', 'sale_price', 'stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price', 'discount_percent', 'discount_ends_on'])
             ->each->withSalePromotion();
 
@@ -905,6 +915,21 @@ class ProductController extends Controller
         }
 
         return response()->json($products);
+    }
+
+    /**
+     * Adds "the word is in the name, the code or the active ingredient" to a product search group.
+     *
+     * @param  Builder<Product>  $query
+     */
+    private function orWhereWord(Builder $query, string $word): void
+    {
+        WordSearch::orContains($query, 'code', $word);
+
+        foreach ([$word, ...$this->drugInfo->synonyms($word)] as $name) {
+            WordSearch::orContains($query, 'name', $name);
+            $this->drugInfo->orWhereIngredient($query, $name);
+        }
     }
 
     /**

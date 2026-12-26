@@ -7,11 +7,13 @@ import { CartLine } from '@/components/pos/cart-line';
 import { CashMovementDialog, OpenSessionDialog, VariablePriceDialog } from '@/components/pos/cash-dialogs';
 import { CashSessionWidget } from '@/components/pos/cash-session-widget';
 import { CashTender } from '@/components/pos/cash-tender';
+import { ClientPicker } from '@/components/pos/client-picker';
 import { CreditSaleDialog } from '@/components/pos/credit-sale-dialog';
 import { MobileTabs } from '@/components/pos/mobile-tabs';
 import { PendingQuotesSheet } from '@/components/pos/pending-quotes-sheet';
 import { PrinterWidget } from '@/components/pos/printer-widget';
 import { ProductSearchPanel } from '@/components/pos/product-search-panel';
+import { SaleNotes } from '@/components/pos/sale-notes';
 import { type ScanResult } from '@/components/scanner/camera-scanner';
 import { ScanButton } from '@/components/scanner/scan-button';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
@@ -24,13 +26,17 @@ import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import { usePolling } from '@/hooks/use-polling';
 import { usePrinter } from '@/hooks/use-printer';
+import { useSavedCart } from '@/hooks/use-saved-cart';
 import { useSound } from '@/hooks/use-sound';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
 import { formatCurrency, toDateInput } from '@/lib/format';
+import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
+import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
+import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
 import { saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type SharedData } from '@/types';
@@ -151,6 +157,7 @@ export default function PosIndex({
     const [discountValue, setDiscountValue] = useState(
         () => resolveWholesaleDiscount(sortedClients.find((c) => String(c.id) === defaultClientId))?.value ?? '0',
     );
+    const [notes, setNotes] = useState('');
     const [amountPaidDisplay, setAmountPaidDisplay] = useState('');
     const [amountPaid, setAmountPaid] = useState(0);
     const { submitting, start: startSubmit, finish: finishSubmit } = useSubmitGuard();
@@ -189,6 +196,7 @@ export default function PosIndex({
     const [activeIndex, setActiveIndex] = useState(0);
     const [searching, setSearching] = useState(false);
     const searchRef = useRef<HTMLInputElement>(null);
+    const clientRef = useRef<HTMLInputElement>(null);
     const searchTimeout = useRef<NodeJS.Timeout | null>(null);
     const abortRef = useRef<AbortController | null>(null);
     // The query the current results belong to, and a query whose Enter arrived before its results (barcode scanners).
@@ -236,7 +244,11 @@ export default function PosIndex({
     const { play: playSound } = useSound();
 
     // Track the last sale ID we've already printed to avoid double-printing
-    const lastPrintedSaleId = useRef<number | null>(null);
+    const lastPrintedSaleId = useRef<number | null>(readLastPrintedSale());
+    const markPrinted = (saleId: number) => {
+        lastPrintedSaleId.current = saleId;
+        writeLastPrintedSale(saleId);
+    };
 
     // --- Totals ---
     const { net, tax, savings, total } = saleTotals(
@@ -244,7 +256,9 @@ export default function PosIndex({
         discountType,
         discountValue,
     );
-    const change = Math.max(0, amountPaid - total);
+    // An empty "Recibido" box means the exact amount: most cash sales need no change.
+    const received = amountPaid > 0 ? amountPaid : total;
+    const change = Math.max(0, received - total);
 
     // F1: shown next to the discount picker when the currently active
     // discount still matches the selected client's wholesale default — the
@@ -267,7 +281,7 @@ export default function PosIndex({
         if (!saleId || saleId === lastPrintedSaleId.current) return;
         if (!printer.autoPrint || printer.status !== 'connected' || !printer.selectedPrinter) return;
 
-        lastPrintedSaleId.current = saleId;
+        markPrinted(saleId);
         printerRef.current.printReceipt(saleId).catch((err: Error) => {
             toast.error('Error al imprimir: ' + err.message);
         });
@@ -389,7 +403,7 @@ export default function PosIndex({
         });
     }, []);
 
-    const hasInvalidQuantity = cart.some((i) => invalidQuantityIds.has(i.product.id));
+    const hasInvalidQuantity = cart.some((i) => invalidQuantityIds.has(i.product.id) || exceedsStock(i));
 
     /** True (and says why) when a quantity box still shows an error, so what is charged is never different from what is on screen. */
     const blockOnInvalidQuantity = () => {
@@ -397,6 +411,88 @@ export default function PosIndex({
         toast.error('Corrige la cantidad marcada en rojo antes de continuar');
         return true;
     };
+
+    /**
+     * Brings the stock of the cart up to date, and the catalog prices too unless the lines are those of a quote, which
+     * keeps the price it was given. A product that cannot be read any more stays as it was: the server has the last word.
+     */
+    const refreshCart = async (items: CartItem[], isQuote: boolean) => {
+        try {
+            const fresh = await fetchProductsById(items.map((i) => i.product.id));
+            setCart((prev) =>
+                prev.map((item) => {
+                    const product = fresh.get(item.product.id);
+                    if (!product) return item;
+                    if (isQuote || hasTypedPrice(product)) {
+                        const { sale_price, list_price, discount_percent } = item.product;
+                        return { ...item, product: { ...product, sale_price, list_price, discount_percent } };
+                    }
+                    return { ...item, product, subtotal: item.quantity * product.sale_price };
+                }),
+            );
+        } catch {
+            // Offline: the cart keeps what it had.
+        }
+    };
+
+    const restoreCart = async (saved: SavedCart) => {
+        // The page reloaded while it was being charged, and there is a newer sale: it went through.
+        if (saved.sending && flash?.last_sale_id && flash.last_sale_id !== saved.lastSaleId) return;
+
+        const fresh = await fetchProductsById(saved.lines.map((line) => line.id));
+        let quote: PendingSale | undefined;
+        if (saved.pendingId) {
+            quote = (await fetchRawPendingSales()).find((sale) => sale.id === saved.pendingId);
+            if (!quote) {
+                toast.error('La cotización que tenías abierta ya no está pendiente.');
+                return;
+            }
+        }
+
+        const items = saved.lines.flatMap(({ id, quantity, price }): CartItem[] => {
+            const product = fresh.get(id);
+            if (!product) return [];
+            const quoted = quote?.products.find((line) => line.product_id === id);
+            const fixedPrice = quoted ? Number(quoted.price) : hasTypedPrice(product) ? price : undefined;
+            const priced = fixedPrice === undefined ? product : { ...product, sale_price: fixedPrice, list_price: undefined };
+            return [{ product: priced, quantity, subtotal: quantity * priced.sale_price }];
+        });
+        if (items.length > 0) {
+            setCart((prev) => [...prev, ...items.filter((item) => !prev.some((i) => i.product.id === item.product.id))]);
+            if (clients.some((c) => String(c.id) === saved.clientId)) setClientId(saved.clientId);
+            setDiscountType(saved.discountType);
+            setDiscountValue(saved.discountValue);
+            setActivePendingId(quote?.id ?? null);
+            setNotes(quote?.notes ?? '');
+        }
+
+        if (saved.sending) {
+            toast.error('La página se recargó mientras se guardaba. Revisa en Ventas si quedó registrada antes de cobrar de nuevo.', {
+                duration: 10000,
+            });
+        } else if (items.length > 0) {
+            toast.success('Recuperamos la venta que tenías sin terminar', { id: 'pos-cart' });
+        }
+        const missing = saved.lines.length - items.length;
+        if (missing > 0)
+            toast.error(missing === 1 ? 'Un producto del carrito ya no está disponible' : `${missing} productos del carrito ya no están disponibles`);
+    };
+
+    useSavedCart({
+        storageKey: savedCartKey(auth.user, defaultBranchId),
+        user: auth.user,
+        skip: new URLSearchParams(window.location.search).has('pending'),
+        restore: restoreCart,
+        current: {
+            lines: cart.map(({ product, quantity }) => ({ id: product.id, quantity, ...(hasTypedPrice(product) && { price: product.sale_price }) })),
+            clientId,
+            discountType,
+            discountValue,
+            pendingId: activePendingId,
+            sending: submitting,
+            lastSaleId: flash?.last_sale_id ?? null,
+        },
+    });
 
     // --- Cash session handlers ---
     function handleOpenSession(e: React.FormEvent) {
@@ -481,7 +577,7 @@ export default function PosIndex({
             setShowOpenSessionModal(true);
             return;
         }
-        if (paymentMethod === 'cash' && amountPaid < total) {
+        if (paymentMethod === 'cash' && received < total) {
             toast.error('El monto recibido es menor al total');
             return;
         }
@@ -493,10 +589,8 @@ export default function PosIndex({
             const saleId = pageFlash?.last_sale_id;
             const saleCode = pageFlash?.last_sale_code;
 
-            // Toast with change amount and link to sale
-            const lines: string[] = ['¡Venta registrada!'];
-            if (saleCode) lines.push(`Código: ${saleCode}`);
-            if (saleChange > 0) lines.push(`Cambio: ${formatCOP(saleChange)}`);
+            // Toast with change amount and link to sale. One at a time: the next sale replaces it.
+            toast.dismiss('pos-cart');
             toast.success(
                 (t) =>
                     React.createElement(
@@ -518,13 +612,14 @@ export default function PosIndex({
                                 `Ver venta ${saleCode || ''}`,
                             ),
                     ),
-                { duration: saleChange > 0 ? 6000 : 4000 },
+                { id: 'pos-sale', duration: saleChange > 0 ? 6000 : 4000 },
             );
 
             setCart([]);
             setAmountPaid(0);
             setAmountPaidDisplay('');
             setPaymentMethod('');
+            setNotes('');
             handleClientChange(defaultClientId);
             setFormKey((k) => k + 1);
             setActivePendingId(null);
@@ -535,7 +630,7 @@ export default function PosIndex({
             // Auto-print si hay impresora conectada y la opción está habilitada
             const p = printerRef.current;
             if (saleId && p.autoPrint && p.status === 'connected' && p.selectedPrinter) {
-                lastPrintedSaleId.current = saleId;
+                markPrinted(saleId);
                 p.printReceipt(saleId).catch((err: Error) => {
                     toast.error('Error al imprimir: ' + err.message);
                 });
@@ -571,6 +666,8 @@ export default function PosIndex({
                 );
             }
             playSound('error');
+            // Somebody else may have sold the last units, or the price changed: show the cart as it is now.
+            refreshCart(cart, activePendingId !== null);
         };
 
         if (!startSubmit()) return;
@@ -581,12 +678,13 @@ export default function PosIndex({
                 route('sales.complete', activePendingId),
                 {
                     payment_method: paymentMethod,
-                    amount_paid: paymentMethod === 'cash' ? amountPaid.toFixed(2) : total.toFixed(2),
+                    amount_paid: paymentMethod === 'cash' ? received.toFixed(2) : total.toFixed(2),
                     change_amount: paymentMethod === 'cash' ? change.toFixed(2) : '0',
                     net: net.toFixed(2),
                     total: total.toFixed(2),
                     discount_type: discountType,
                     discount_value: discountValue,
+                    notes,
                     products: cart.map((i) => ({
                         id: i.product.id,
                         quantity: i.quantity,
@@ -609,14 +707,14 @@ export default function PosIndex({
                 seller_id: String(auth.user.id),
                 net: net.toFixed(2),
                 total: total.toFixed(2),
-                amount_paid: paymentMethod === 'cash' ? amountPaid.toFixed(2) : total.toFixed(2),
+                amount_paid: paymentMethod === 'cash' ? received.toFixed(2) : total.toFixed(2),
                 change_amount: paymentMethod === 'cash' ? change.toFixed(2) : '0',
                 payment_method: paymentMethod,
                 date: new Date().toLocaleString('sv-SE', { timeZone: 'America/Bogota' }).slice(0, 16),
                 status: 'completed',
                 discount_type: discountType,
                 discount_value: discountValue,
-                notes: '',
+                notes,
                 products: cart.map((i) => ({
                     id: i.product.id,
                     quantity: i.quantity,
@@ -642,6 +740,7 @@ export default function PosIndex({
         currentSession,
         requireCashSession,
         hasInvalidQuantity,
+        notes,
     ]);
 
     // --- Camera scanner ---
@@ -718,6 +817,12 @@ export default function PosIndex({
                     // A scanner sends Enter right after the code, before the search answers: add it when it does.
                     pendingEnterRef.current = query;
                 }
+                return;
+            }
+            if (e.key === 'F2') {
+                e.preventDefault();
+                setMobileTab('cart');
+                clientRef.current?.focus();
                 return;
             }
             if (e.key === 'F9') {
@@ -837,8 +942,10 @@ export default function PosIndex({
         setDiscountType(sale.discount_type);
         setDiscountValue(String(sale.discount_value));
         setActivePendingId(sale.id);
+        setNotes(sale.notes ?? '');
         setShowPendingPanel(false);
-        toast.success(`Cotización #${sale.code.slice(-6)} cargada`);
+        toast.success(`Cotización #${sale.code.slice(-6)} cargada`, { id: 'pos-cart' });
+        refreshCart(newCart, true);
     }
 
     // Auto-load pending sale when arriving from dashboard (?pending=ID).
@@ -867,10 +974,12 @@ export default function PosIndex({
                 setLoadingPending(false);
             }
         })();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     function cancelActivePending() {
         setActivePendingId(null);
+        setNotes('');
         setCart([]);
         handleClientChange(defaultClientId);
         setPaymentMethod('');
@@ -885,7 +994,6 @@ export default function PosIndex({
                 setPendingSales((prev) => prev.filter((s) => s.id !== id));
                 setPendingCount((c) => Math.max(0, c - 1));
                 if (activePendingId === id) cancelActivePending();
-                toast.success('Cotización eliminada');
             },
             onError: () => toast.error('Error al eliminar cotización'),
         });
@@ -900,6 +1008,7 @@ export default function PosIndex({
 
         const resetCart = () => {
             setCart([]);
+            setNotes('');
             setAmountPaid(0);
             setAmountPaidDisplay('');
             setPaymentMethod('');
@@ -921,6 +1030,7 @@ export default function PosIndex({
                     total: total.toFixed(2),
                     discount_type: discountType,
                     discount_value: discountValue,
+                    notes,
                     products: cart.map((i) => ({
                         id: i.product.id,
                         quantity: i.quantity,
@@ -929,10 +1039,7 @@ export default function PosIndex({
                     })),
                 },
                 {
-                    onSuccess: () => {
-                        toast.success('Cotización actualizada');
-                        resetCart();
-                    },
+                    onSuccess: resetCart,
                     onError: (errors) => {
                         Object.values(errors).forEach((msg) => toast.error(String(msg)));
                     },
@@ -959,7 +1066,7 @@ export default function PosIndex({
                 status: 'pending',
                 discount_type: discountType,
                 discount_value: discountValue,
-                notes: '',
+                notes,
                 products: cart.map((i) => ({
                     id: i.product.id,
                     quantity: i.quantity,
@@ -969,7 +1076,6 @@ export default function PosIndex({
             },
             {
                 onSuccess: () => {
-                    toast.success('Cotización guardada');
                     resetCart();
                     setPendingCount((c) => c + 1);
                 },
@@ -1010,7 +1116,8 @@ export default function PosIndex({
             },
             {
                 onSuccess: () => {
-                    toast.success('Crédito registrado exitosamente');
+                    // The credit opens next, so this page is gone before it could write its empty cart.
+                    forgetSavedCarts();
                     setShowCreditModal(false);
                     setCart([]);
                     handleClientChange(defaultClientId);
@@ -1182,18 +1289,13 @@ export default function PosIndex({
                     >
                         {/* Client, quotes and clear cart */}
                         <div className="flex items-center gap-2 border-b border-border/60 p-3">
-                            <Select value={clientId} onValueChange={handleClientChange} disabled={!!activePendingId}>
-                                <SelectTrigger className="h-11 flex-1 bg-background text-base md:h-10 md:text-sm">
-                                    <SelectValue placeholder="Cliente" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {sortedClients.map((c) => (
-                                        <SelectItem key={c.id} value={String(c.id)}>
-                                            {c.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <ClientPicker
+                                clients={sortedClients}
+                                value={clientId}
+                                onChange={handleClientChange}
+                                disabled={!!activePendingId}
+                                inputRef={clientRef}
+                            />
 
                             <Can permission="sales.manage_pending">
                                 <button
@@ -1219,6 +1321,7 @@ export default function PosIndex({
                                         const accepted = await confirm({ title: '¿Vaciar el carrito?', confirmLabel: 'Vaciar' });
                                         if (accepted) {
                                             setCart([]);
+                                            setNotes('');
                                             setAmountPaid(0);
                                             setAmountPaidDisplay('');
                                         }
@@ -1294,7 +1397,10 @@ export default function PosIndex({
                                             </span>
                                         )}
                                         <Select value={discountType} onValueChange={(v) => setDiscountType(v as typeof discountType)}>
-                                            <SelectTrigger className="h-11 w-36 bg-background text-base md:h-9 md:text-xs">
+                                            <SelectTrigger
+                                                aria-label="Tipo de descuento"
+                                                className="h-11 w-36 bg-background text-base md:h-9 md:text-xs"
+                                            >
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -1361,6 +1467,8 @@ export default function PosIndex({
                                         />
                                     </div>
                                 )}
+
+                                {cart.length > 0 && <SaleNotes key={`notes-${formKey}`} value={notes} onChange={setNotes} />}
 
                                 {paymentMethod === 'cash' && cart.length > 0 && (
                                     <CashTender
