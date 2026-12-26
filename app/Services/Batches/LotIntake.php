@@ -2,10 +2,8 @@
 
 namespace App\Services\Batches;
 
-use App\Enums\FeatureModule;
 use App\Models\Product;
 use App\Models\ProductBatch;
-use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
@@ -20,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  */
 class LotIntake
 {
-    public function __construct(private BatchLedger $ledger, private TenantManager $tenants) {}
+    public function __construct(private BatchLedger $ledger) {}
 
     public function enabledFor(Request $request): bool
     {
@@ -30,7 +28,7 @@ class LotIntake
     /**
      * @return array<string, list<string>>
      */
-    public function rules(Request $request): array
+    public function rules(Request $request, bool $recordsLot = true): array
     {
         if (! $this->enabledFor($request)) {
             return [];
@@ -39,7 +37,7 @@ class LotIntake
         return [
             'batch_number' => ['nullable', 'string', 'max:64'],
             'expires_at' => [
-                Rule::requiredIf(fn () => $this->expiryRequired() && filled($request->input('batch_number'))),
+                Rule::requiredIf(fn () => $recordsLot && $this->expiryRequired() && $this->hasValidLotNumber($request)),
                 'nullable', 'date', 'after_or_equal:2000-01-01',
             ],
             'confirm_lot' => ['nullable', 'boolean'],
@@ -47,15 +45,18 @@ class LotIntake
     }
 
     /**
-     * Whether a lot must carry its expiry date: in a business that manages
-     * medicines (drug sheet or special-control module on) a lot without a date
-     * escapes the alerts, FEFO and the expired-sale block. Other businesses
-     * (hardware, supplies) may keep lots with no date.
+     * Whether a lot must carry its expiry date in this business (one rule, kept by the ledger).
      */
     public function expiryRequired(): bool
     {
-        return $this->tenants->hasFeature(FeatureModule::DrugInfo->value)
-            || $this->tenants->hasFeature(FeatureModule::ControlledDrugs->value);
+        return $this->ledger->expiryRequired();
+    }
+
+    private function hasValidLotNumber(Request $request): bool
+    {
+        $number = $request->input('batch_number');
+
+        return is_string($number) && filled($number) && mb_strlen($number) <= 64;
     }
 
     /**

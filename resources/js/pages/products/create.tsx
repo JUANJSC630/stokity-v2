@@ -43,6 +43,7 @@ interface CreateProductProps {
     userBranchId?: number | null;
     /** Only sent while the optional "presentations" module is on. */
     unitPriceRounding?: number | null;
+    lotExpiryRequired?: boolean;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -58,6 +59,7 @@ export default function Create({
     suppliers = [],
     userBranchId = null,
     unitPriceRounding = null,
+    lotExpiryRequired = false,
 }: CreateProductProps) {
     const onBrand = useOnBrandColor();
     const { can } = usePermissions();
@@ -139,6 +141,7 @@ export default function Create({
     useScrollToError(form.errors);
 
     const isService = form.data.type === 'servicio';
+    const showsLotFields = capturesLots && !isService && Number(form.data.stock) > 0;
 
     // Generar código automáticamente usando axios
     const handleGenerateCode = async () => {
@@ -177,17 +180,19 @@ export default function Create({
         save();
     };
 
-    const save = () =>
+    const save = (confirmLot = false) => {
+        form.transform(({ batch_number, expires_at, ...rest }) =>
+            showsLotFields ? { ...rest, batch_number, expires_at, ...(confirmLot ? { confirm_lot: true } : {}) } : rest,
+        );
         form.post('/products', {
             forceFormData: true,
             onError: (errors) => setLotWarning(errors.lot_warning ?? null),
         });
+    };
 
     const saveConfirmedLot = () => {
         setLotWarning(null);
-        form.transform((data) => ({ ...data, confirm_lot: true }));
-        save();
-        form.transform((data) => data);
+        save(true);
     };
 
     // A product can only have suppliers of its own branch.
@@ -492,10 +497,11 @@ export default function Create({
                                         form.clearErrors('min_stock');
                                     }}
                                 />
-                                {capturesLots && Number(form.data.stock) > 0 && (
+                                {showsLotFields && (
                                     <LotFields
                                         batchNumber={form.data.batch_number ?? ''}
                                         expiresAt={form.data.expires_at ?? ''}
+                                        expiryRequired={lotExpiryRequired}
                                         onChange={(key, value) => {
                                             form.setData(key, value);
                                             form.clearErrors(key);

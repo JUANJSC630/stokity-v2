@@ -85,9 +85,32 @@ describe('Vencimientos search', () => {
         render(<Page {...baseProps} />);
 
         type('A4B');
-        fireEvent.submit(screen.getByLabelText('Buscar producto o lote').closest('form') ?? screen.getByLabelText('Buscar producto o lote'));
+        fireEvent.submit(screen.getByRole('search'));
 
         expect(router.get).toHaveBeenCalledWith('/batches/expiring', expect.objectContaining({ search: 'A4B' }), expect.anything());
+    });
+
+    it('sends a single request when Enter is pressed while the pause is still running', () => {
+        render(<Page {...baseProps} />);
+
+        type('A4B');
+        act(() => void vi.advanceTimersByTime(100));
+        fireEvent.submit(screen.getByRole('search'));
+        act(() => void vi.advanceTimersByTime(1000));
+
+        expect(router.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps what was typed and does not undo the band chosen during the pause', () => {
+        render(<Page {...baseProps} />);
+
+        type('A4B');
+        act(() => void vi.advanceTimersByTime(100));
+        fireEvent.click(screen.getAllByRole('button', { name: /^Vencidos/ })[0]);
+        act(() => void vi.advanceTimersByTime(1000));
+
+        expect(router.get).toHaveBeenCalledTimes(1);
+        expect(router.get).toHaveBeenCalledWith('/batches/expiring', { band: 'expired', search: 'A4B' }, expect.anything());
     });
 
     it('does not search again for the text that is already applied', () => {

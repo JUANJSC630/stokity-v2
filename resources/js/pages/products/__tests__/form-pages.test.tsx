@@ -243,6 +243,21 @@ describe('New product', () => {
         expect(env.post.mock.calls[2][2]).not.toHaveProperty('confirm_lot');
     });
 
+    it('does not send the lot of a product that ends up with no opening stock', () => {
+        env.features = ['batches'];
+        renderCreate();
+        typeInto('stock', '5');
+        typeInto('batch_number', 'V1');
+        typeInto('stock', '0');
+        typeInto('sale_price', '1000');
+        chooseVat();
+        submitForm(/Guardar Producto/);
+
+        expect(document.getElementById('batch_number')).toBeNull();
+        expect(env.post.mock.calls[0][2]).not.toHaveProperty('batch_number');
+        expect(env.post.mock.calls[0][2]).not.toHaveProperty('expires_at');
+    });
+
     it('refuses to save until the sale price has been entered, and says so', () => {
         renderCreate();
         typeInto('name', 'Bolso');

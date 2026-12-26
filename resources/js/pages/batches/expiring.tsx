@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Download, Printer, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type Band = Exclude<ExpiryBand, 'none'>;
 
@@ -84,8 +84,21 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
     const canWriteOff = can('batches.write_off');
     const tracesSales = moduleEnabled('batches.traceability') && can('sales.view');
 
+    const latest = useRef({ search, filters });
+    const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const lastSentSearch = useRef(filters.search ?? '');
+
+    useEffect(() => {
+        latest.current = { search, filters };
+    });
+
     const visit = (next: Partial<Props['filters']>) => {
-        const query = { ...filters, search: search || null, ...next };
+        if (pending.current !== null) {
+            clearTimeout(pending.current);
+            pending.current = null;
+        }
+        const query = { ...latest.current.filters, search: latest.current.search || null, ...next };
+        lastSentSearch.current = query.search ?? '';
         router.get('/batches/expiring', Object.fromEntries(Object.entries(query).filter(([, value]) => value !== null && value !== '')), {
             preserveState: true,
             preserveScroll: true,
@@ -94,12 +107,17 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
     };
 
     useEffect(() => {
-        if ((search || null) === (filters.search || null)) {
+        if (search === lastSentSearch.current) {
             return;
         }
-        const timer = setTimeout(() => visit({ search: search || null }), SEARCH_DEBOUNCE_MS);
-        return () => clearTimeout(timer);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        pending.current = setTimeout(() => visit({ search: search || null }), SEARCH_DEBOUNCE_MS);
+        return () => {
+            if (pending.current !== null) {
+                clearTimeout(pending.current);
+                pending.current = null;
+            }
+        };
+         
     }, [search]);
 
     const exportQuery = new URLSearchParams(

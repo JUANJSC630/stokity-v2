@@ -9,6 +9,7 @@ use App\Models\ProductBatch;
 use App\Models\StockMovement;
 use App\Tenancy\TenantManager;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Keeps a product's lots in step with its stock while the optional "batches"
@@ -28,6 +29,18 @@ class BatchLedger
     public function enabled(): bool
     {
         return $this->tenants->hasFeature(FeatureModule::Batches->value);
+    }
+
+    /**
+     * Whether a lot must carry its expiry date: in a business that manages
+     * medicines (drug sheet or special-control module on) a lot without a date
+     * escapes the alerts, FEFO and the expired-sale block. Other businesses
+     * (hardware, supplies) may keep lots with no date.
+     */
+    public function expiryRequired(): bool
+    {
+        return $this->tenants->hasFeature(FeatureModule::DrugInfo->value)
+            || $this->tenants->hasFeature(FeatureModule::ControlledDrugs->value);
     }
 
     /**
@@ -295,6 +308,10 @@ class BatchLedger
      */
     private function receive(Product $product, int $quantity, BatchIntent $intent, StockMovement $movement): void
     {
+        if ($intent->expiresAt === null && $this->expiryRequired()) {
+            throw ValidationException::withMessages(['expires_at' => 'El campo fecha de vencimiento es obligatorio.']);
+        }
+
         $lot = ProductBatch::query()
             ->where('product_id', $product->id)
             ->where('batch_number', $intent->batchNumber)

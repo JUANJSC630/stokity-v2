@@ -2,21 +2,21 @@ import { INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
 import { ScanButton } from '@/components/scanner/scan-button';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useModules } from '@/hooks/use-modules';
 
 type LotField = 'batch_number' | 'expires_at';
 
 interface LotFieldsProps {
     batchNumber: string;
     expiresAt: string;
+    /** The server's answer to "must a lot carry its expiry date in this business?". */
+    expiryRequired: boolean;
     onChange: (field: LotField, value: string) => void;
     errors: Partial<Record<LotField, string>>;
 }
 
 /** Lot number and expiry date of incoming goods (optional "batches" module). */
-export function LotFields({ batchNumber, expiresAt, onChange, errors }: LotFieldsProps) {
-    const { moduleEnabled } = useModules();
-    const expiryRequired = (moduleEnabled('drug_info') || moduleEnabled('controlled_drugs')) && batchNumber.trim() !== '';
+export function LotFields({ batchNumber, expiresAt, expiryRequired: expiryRequiredHere, onChange, errors }: LotFieldsProps) {
+    const expiryRequired = expiryRequiredHere && batchNumber.trim() !== '';
 
     return (
         <>

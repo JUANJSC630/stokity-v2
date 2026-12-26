@@ -173,6 +173,7 @@ class ProductController extends Controller
                 ? Supplier::whereIn('branch_id', $branches->pluck('id'))->where('status', true)->orderBy('name')->get(['id', 'name', 'nit', 'branch_id'])
                 : [],
             'userBranchId' => $user->branch_id,
+            'lotExpiryRequired' => $this->lotIntake->expiryRequired(),
             ...$this->presentationProps(),
         ]);
     }

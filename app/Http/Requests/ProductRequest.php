@@ -106,7 +106,7 @@ class ProductRequest extends FormRequest
             // Same reason as `sync_tags`: "these ARE all the suppliers, even if none".
             'sync_suppliers' => ['sometimes', 'boolean'],
             ...$this->savesSuppliers() ? self::supplierRules($this->supplierBranchId()) : [],
-            ...$this->isMethod('POST') ? app(LotIntake::class)->rules($this) : [],
+            ...$this->isMethod('POST') ? app(LotIntake::class)->rules($this, $this->recordsOpeningLot()) : [],
             ...app(DrugInfoService::class)->rules(),
             ...app(ControlledDrugService::class)->rules(),
             ...app(PresentationService::class)->rules($productId),
@@ -182,6 +182,15 @@ class ProductRequest extends FormRequest
             ...app(ControlledDrugService::class)->attributes(),
             ...app(PresentationService::class)->attributes(),
         ];
+    }
+
+    /**
+     * Whether the opening stock of this product is entered as a lot: only a
+     * product (not a service) that starts with units.
+     */
+    private function recordsOpeningLot(): bool
+    {
+        return $this->input('type') !== 'servicio' && (int) $this->input('stock') > 0;
     }
 
     /**

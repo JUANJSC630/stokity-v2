@@ -115,6 +115,7 @@ class StockMovementController extends Controller
             'userBranchId' => $user->branch_id,
             'selectedType' => $request->input('type', 'ingreso'),
             'now' => now()->format('Y-m-d\TH:i'),
+            'lotExpiryRequired' => $this->lotIntake->expiryRequired(),
             'suppliers' => Supplier::when($user->isRestrictedToOwnBranch() && $user->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
                 ->where('status', true)
                 ->orderBy('name')
