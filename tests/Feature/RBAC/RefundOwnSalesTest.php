@@ -95,6 +95,25 @@ describe('returning a sale', function () {
         'custom role without either' => [['sales.view'], true, false],
     ]);
 
+    it('answers by who wrote the sale (seller or quote author), not by the seller alone', function (string $case, bool $allowed) {
+        $user = refundUser(DefaultRoleProvisioner::VENDEDOR);
+        $another = refundUser(DefaultRoleProvisioner::VENDEDOR);
+        $this->sale->forceFill(match ($case) {
+            'assigned to another seller, quote written by the user' => ['seller_id' => $another->id, 'quoted_by_user_id' => $user->id],
+            'assigned to another seller' => ['seller_id' => $another->id, 'quoted_by_user_id' => null],
+            'own sale' => ['seller_id' => $user->id, 'quoted_by_user_id' => null],
+        })->save();
+
+        $response = $this->actingAs($user)->post(route('sales.returns.store', $this->sale), $this->payload);
+
+        $allowed ? $response->assertSessionHasNoErrors() : $response->assertForbidden();
+        expect($this->sale->saleReturns()->count())->toBe($allowed ? 1 : 0);
+    })->with([
+        ['assigned to another seller, quote written by the user', true],
+        ['assigned to another seller', false],
+        ['own sale', true],
+    ]);
+
     it('keeps the sale view open to every seller of the branch', function () {
         $this->actingAs(refundUser(DefaultRoleProvisioner::VENDEDOR))->get(route('sales.show', $this->sale))->assertOk();
     });
@@ -162,9 +181,13 @@ describe('the permission', function () {
         $role('Administrador')->revokePermissionTo('sales.refund_any');
         $role('Vendedor')->givePermissionTo('products.view');
         $migration = require database_path('migrations/2026_12_26_120000_grant_refund_any_permission_to_default_roles.php');
+        $cashReview = require database_path('migrations/2026_12_26_120100_grant_encargado_cash_review_and_controlled_register.php');
 
         $migration->up();
         $migration->up();
+        $cashReview->up();
+        $cashReview->up();
+        $cashReview->down();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         expect($role('Administrador')->hasPermissionTo('sales.refund_any'))->toBeTrue()

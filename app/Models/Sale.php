@@ -101,6 +101,23 @@ class Sale extends Model
         return ($this->quoted_by_user_id ?? $this->seller_id) === $user->id;
     }
 
+    /**
+     * Whether the user wrote the sale: they sold it, or they wrote the quote it came from (a sale can be assigned
+     * to another seller, or lose its seller when that user is deleted).
+     */
+    public function isWrittenBy(User $user): bool
+    {
+        return $this->seller_id === $user->id || $this->quoted_by_user_id === $user->id;
+    }
+
+    /**
+     * A seller returns only their own sales; "sales.refund_any" lifts that limit.
+     */
+    public function canBeReturnedBy(User $user): bool
+    {
+        return $user->can('sales.refund') && ($this->isWrittenBy($user) || $user->can('sales.refund_any'));
+    }
+
     public function cashSession(): BelongsTo
     {
         return $this->belongsTo(CashSession::class, 'session_id');

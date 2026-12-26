@@ -5,10 +5,6 @@ use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Also gives every default Encargado "cash_sessions.view_all" and "controlled_drugs.view_register" (it can close the cash
- * sessions of others, so it reviews them; it answers for the controlled products of its branch). "sales.view_deleted"
- * stays administrator-only. Custom roles are not touched by this part.
- *
  * Adds "sales.refund_any" (return the sales of other sellers) additively. Until now anyone with "sales.refund"
  * could return any sale of the branch; from now on a seller only returns their own unless they hold this one.
  *
@@ -62,34 +58,15 @@ return new class extends Migration
             ]);
         }
 
-        $encargadoPermissions = ['cash_sessions.view_all', 'controlled_drugs.view_register'];
-        foreach ($encargadoPermissions as $name) {
-            DB::table($tables['permissions'])->insertOrIgnore([
-                'name' => $name, 'guard_name' => 'web', 'created_at' => $now, 'updated_at' => $now,
-            ]);
-        }
-        $encargadoIds = DB::table($tables['permissions'])->where('guard_name', 'web')->whereIn('name', $encargadoPermissions)->pluck('id');
-        $encargadoRoles = DB::table($tables['roles'])->where('is_default', true)->where('name', 'Encargado')->pluck('id');
-
-        foreach ($encargadoRoles as $roleId) {
-            foreach ($encargadoIds as $id) {
-                DB::table($tables['role_has_permissions'])->insertOrIgnore(['permission_id' => $id, 'role_id' => $roleId]);
-            }
-        }
-
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
     /**
-     * Reverse the migrations.
+     * The permission did not exist before this migration, so removing it (and, with it, every grant) restores the previous state.
      */
     public function down(): void
     {
         $tables = config('permission.table_names');
-        $encargadoRoles = DB::table($tables['roles'])->where('is_default', true)->where('name', 'Encargado')->pluck('id');
-        $grantedIds = DB::table($tables['permissions'])->whereIn('name', ['cash_sessions.view_all', 'controlled_drugs.view_register'])->pluck('id');
-        DB::table($tables['role_has_permissions'])->whereIn('role_id', $encargadoRoles)->whereIn('permission_id', $grantedIds)->delete();
-
         $ids = DB::table($tables['permissions'])->where('name', self::PERMISSION)->pluck('id');
 
         DB::table($tables['role_has_permissions'])->whereIn('permission_id', $ids)->delete();

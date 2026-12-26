@@ -144,7 +144,7 @@ export default function Show({
     businessLogoUrl,
     ticketConfig,
     auditLogs = [],
-    canRefund = true,
+    canRefund = false,
     lots,
     electronicInvoice,
 }: Props) {
@@ -346,7 +346,7 @@ export default function Show({
                             <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                             Ver factura
                         </button>
-                        {can('sales.refund') && canRefund && (
+                        {canRefund && (
                             <button
                                 onClick={() => setShowReturnForm(true)}
                                 disabled={remainingSaleProducts.length === 0 || creditLinked}
