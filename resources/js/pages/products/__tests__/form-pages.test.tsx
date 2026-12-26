@@ -3,7 +3,6 @@ import { router } from '@inertiajs/react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axios from 'axios';
-import Cookies from 'js-cookie';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreateProduct from '../create';
@@ -14,6 +13,8 @@ const env = vi.hoisted(() => ({
     flash: {} as { error?: string },
     scans: {} as Record<string, (code: string) => unknown>,
     features: [] as string[],
+    permissions: [] as string[],
+    transform: (data: Record<string, unknown>): Record<string, unknown> => data,
     lastData: {} as Record<string, unknown>,
     hasWebStore: true,
 }));
@@ -28,7 +29,7 @@ vi.mock('@inertiajs/react', async () => {
             props: {
                 flash: env.flash,
                 business: { brand_color: '#C4686F' },
-                auth: { permissions: ['products.update'] },
+                auth: { permissions: env.permissions },
                 hasWebStore: env.hasWebStore,
                 features: env.features,
             },
@@ -45,7 +46,10 @@ vi.mock('@inertiajs/react', async () => {
                 setError: (key: string, message: string) => setErrors((previous) => ({ ...previous, [key]: message })),
                 clearErrors: (...keys: string[]) =>
                     setErrors((previous) => (keys.length ? Object.fromEntries(Object.entries(previous).filter(([key]) => !keys.includes(key))) : {})),
-                post: (url: string, options: unknown) => env.post(url, options, env.lastData),
+                transform: (callback: typeof env.transform) => {
+                    env.transform = callback;
+                },
+                post: (url: string, options: unknown) => env.post(url, options, env.transform(env.lastData)),
             };
         },
     };
@@ -95,12 +99,19 @@ const text = (node: HTMLElement) => (node.textContent ?? '').replace(/\s/g, ' ')
 const field = (id: string) => document.getElementById(id) as HTMLInputElement;
 const typeInto = (id: string, value: string) => fireEvent.change(field(id), { target: { value } });
 const combos = () => screen.getAllByRole('combobox') as HTMLSelectElement[];
+const supplierPicker = () => combos().find((combo) => within(combo).queryByRole('option', { name: 'Hilos del Sur' })) as HTMLSelectElement;
+const chooseVat = () => fireEvent.click(screen.getByRole('button', { name: 'IVA 19%' }));
 const submitForm = (button: RegExp | string) => fireEvent.submit(screen.getByRole('button', { name: button }).closest('form') as HTMLFormElement);
 
-function renderCreate(props: { userBranchId?: number | null } = {}) {
+function renderCreate(props: { userBranchId?: number | null; suppliers?: unknown[] } = {}) {
     return render(
         <Tooltip.Provider>
-            <CreateProduct categories={categories as never} branches={branches as never} userBranchId={props.userBranchId ?? null} />
+            <CreateProduct
+                categories={categories as never}
+                branches={branches as never}
+                suppliers={(props.suppliers ?? []) as never}
+                userBranchId={props.userBranchId ?? null}
+            />
         </Tooltip.Provider>,
     );
 }
@@ -119,26 +130,24 @@ beforeEach(() => {
     vi.clearAllMocks();
     env.flash = {};
     env.features = [];
-    Cookies.remove('stokity_product_tax');
+    env.permissions = ['products.update', 'products.sync_suppliers', 'batches.manage'];
 });
 
 describe('New product', () => {
-    it('starts as a product with 19% tax, active, and no stock typed yet', () => {
+    it('starts as a product without a tax chosen, active, and no stock typed yet', () => {
         renderCreate();
 
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Crear Producto');
-        expect(field('tax').value).toBe('19');
+        expect(field('tax').value).toBe('');
         expect(field('stock').value).toBe('');
         expect(field('min_stock').value).toBe('');
         expect(screen.getByText('Activo')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Volver/ })).toHaveAttribute('href', '/products');
     });
 
-    it('remembers the last tax chosen and preselects the branch of the user', () => {
-        Cookies.set('stokity_product_tax', '8');
+    it('preselects the branch of the user', () => {
         renderCreate({ userBranchId: 2 });
 
-        expect(field('tax').value).toBe('8');
         expect(combos()[1].value).toBe('2');
     });
 
@@ -155,16 +164,77 @@ describe('New product', () => {
         expect(screen.getByLabelText(/No — usar el precio base siempre/)).toBeInTheDocument();
     });
 
-    it('toggles the tax between 19% and 0% and remembers it in a cookie', () => {
+    it('refuses to save until the tax is chosen, and 0 % is a valid choice', () => {
         renderCreate();
+        typeInto('sale_price', '1000');
+
+        submitForm(/Guardar Producto/);
+        expect(screen.getByText('Elige el IVA del producto.')).toBeInTheDocument();
+        expect(env.post).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByRole('button', { name: 'Sin IVA (0%)' }));
-        expect(field('tax').value).toBe('0');
-        expect(Cookies.get('stokity_product_tax')).toBe('0');
+        expect(screen.queryByText('Elige el IVA del producto.')).not.toBeInTheDocument();
+        submitForm(/Guardar Producto/);
+        expect(env.post.mock.calls[0][2]).toMatchObject({ tax: 0 });
+    });
 
-        fireEvent.click(screen.getByRole('button', { name: 'IVA 19%' }));
-        expect(field('tax').value).toBe('19');
-        expect(Cookies.get('stokity_product_tax')).toBe('19');
+    it('reminds a drugstore that many medicines are excluded from IVA', () => {
+        env.features = ['drug_info'];
+        renderCreate();
+
+        expect(screen.getByText(/Muchos medicamentos están excluidos de IVA/)).toBeInTheDocument();
+    });
+
+    it('offers the suppliers of the chosen branch and sends them with the product', () => {
+        renderCreate({
+            suppliers: [
+                { id: 11, name: 'Cueros SAS', nit: null, branch_id: 1 },
+                { id: 12, name: 'Hilos del Sur', nit: null, branch_id: 2 },
+            ],
+        });
+        expect(screen.queryByText('Proveedores')).not.toBeInTheDocument();
+
+        fireEvent.change(combos()[1], { target: { value: '1' } });
+        const picker = combos().find((combo) => within(combo).queryByRole('option', { name: 'Cueros SAS' })) as HTMLSelectElement;
+        expect(within(picker).queryByRole('option', { name: 'Hilos del Sur' })).not.toBeInTheDocument();
+        fireEvent.change(picker, { target: { value: '11' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+        typeInto('sale_price', '1000');
+        chooseVat();
+        submitForm(/Guardar Producto/);
+
+        expect(env.post.mock.calls[0][2]).toMatchObject({
+            suppliers: [{ supplier_id: 11, purchase_price: '', supplier_code: '', is_default: false }],
+        });
+    });
+
+    it('asks for the lot only with the module on and some opening stock', () => {
+        renderCreate();
+        typeInto('stock', '5');
+        expect(document.getElementById('batch_number')).toBeNull();
+    });
+
+    it('confirms a lot the server found odd, and only then sends the confirmation', () => {
+        env.features = ['batches'];
+        renderCreate();
+        expect(document.getElementById('batch_number')).toBeNull();
+        typeInto('stock', '5');
+        typeInto('batch_number', 'V1');
+        typeInto('expires_at', '2026-12-01');
+        typeInto('sale_price', '1000');
+        chooseVat();
+        submitForm(/Guardar Producto/);
+        expect(env.post.mock.calls[0][2]).toMatchObject({ batch_number: 'V1', expires_at: '2026-12-01' });
+        expect(env.post.mock.calls[0][2]).not.toHaveProperty('confirm_lot');
+
+        act(() => env.post.mock.calls[0][1].onError({ lot_warning: 'El lote V1 ya venció el 01/12/2026.' }));
+        expect(text(screen.getByRole('dialog'))).toContain('El lote V1 ya venció el 01/12/2026.');
+        fireEvent.click(screen.getByRole('button', { name: 'Ingresar de todas formas' }));
+
+        expect(env.post.mock.calls[1][2]).toMatchObject({ batch_number: 'V1', confirm_lot: true });
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        submitForm(/Guardar Producto/);
+        expect(env.post.mock.calls[2][2]).not.toHaveProperty('confirm_lot');
     });
 
     it('refuses to save until the sale price has been entered, and says so', () => {
@@ -189,6 +259,7 @@ describe('New product', () => {
         typeInto('min_stock', '3');
         typeInto('description', 'Cierre metálico');
 
+        chooseVat();
         submitForm(/Guardar Producto/);
 
         expect(env.post).toHaveBeenCalledWith('/products', expect.objectContaining({ forceFormData: true }), {
@@ -237,6 +308,7 @@ describe('New product', () => {
         typeInto('discount_ends_on', '2027-01-31');
 
         expect(screen.getByText(/Precio con descuento: .*135\.000/)).toBeInTheDocument();
+        chooseVat();
         submitForm(/Guardar Producto/);
 
         expect(env.post).toHaveBeenCalledWith(
@@ -271,6 +343,7 @@ describe('New product', () => {
         typeInto('seo_title', 'Pulsera luna dorada');
         typeInto('seo_description', 'Pulsera artesanal con dije de luna');
 
+        chooseVat();
         submitForm(/Guardar Producto/);
 
         expect(env.post).toHaveBeenCalledWith(
@@ -293,6 +366,7 @@ describe('New product', () => {
         typeInto('sale_price', '1000');
 
         fireEvent.click(screen.getByRole('switch', { name: 'Activo' }));
+        chooseVat();
         submitForm(/Guardar Producto/);
 
         expect(env.post.mock.calls[0][2]).toMatchObject({ status: false });
@@ -308,6 +382,7 @@ describe('New product', () => {
 
         await waitFor(() => expect(screen.getByAltText('Vista previa de imagen del producto')).toBeInTheDocument());
         typeInto('sale_price', '1000');
+        chooseVat();
         submitForm(/Guardar Producto/);
         expect(env.post.mock.calls[0][2]).toMatchObject({ image: file });
     });
@@ -389,6 +464,7 @@ describe('Product forms: commission', () => {
         typeInto('stock', '1');
         typeInto('min_stock', '1');
         typeInto('commission_percent', '10');
+        chooseVat();
         submitForm(/Guardar Producto/);
 
         expect(env.post).toHaveBeenCalledWith('/products', expect.anything(), expect.objectContaining({ commission_percent: 10 }));
@@ -397,6 +473,7 @@ describe('Product forms: commission', () => {
     it('warns that a product with tax earns no commission, and says how to fix it', () => {
         env.features = ['commissions'];
         renderCreate();
+        chooseVat();
 
         expect(screen.getByText(/lleva IVA, así que no genera comisión/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Sin IVA (0%)' }));
@@ -474,6 +551,7 @@ describe('Product forms: reading the code with the camera', () => {
         scan('7709990001112');
         typeInto('name', 'Bolso');
         typeInto('sale_price', '1000');
+        chooseVat();
         submitForm(/Guardar Producto/);
 
         expect(env.post).toHaveBeenCalledWith('/products', expect.anything(), expect.objectContaining({ code: '7709990001112' }));
@@ -788,29 +866,31 @@ describe('Edit product: suppliers', () => {
         renderEdit();
 
         expect(screen.getByRole('button', { name: 'Agregar' })).toBeDisabled();
-        const picker = combos().at(-1) as HTMLSelectElement;
+        const picker = supplierPicker();
         expect(within(picker).queryByRole('option', { name: /Cueros SAS/ })).not.toBeInTheDocument();
         expect(within(picker).getByRole('option', { name: 'Hilos del Sur' })).toBeInTheDocument();
     });
 
-    it('adds a supplier, makes it the default and syncs the whole list', () => {
+    it('adds a supplier, makes it the default and saves the whole list with the product', () => {
         renderEdit();
-        fireEvent.change(combos().at(-1) as HTMLSelectElement, { target: { value: '12' } });
+        fireEvent.change(supplierPicker(), { target: { value: '12' } });
         fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
         expect(screen.getByText('Hilos del Sur')).toBeInTheDocument();
 
         fireEvent.click(screen.getAllByRole('switch', { name: 'Predeterminado' })[1]);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar proveedores' }));
+        expect(screen.queryByRole('button', { name: 'Guardar proveedores' })).not.toBeInTheDocument();
+        submitForm('Guardar Cambios');
 
-        expect(router.post).toHaveBeenCalledWith(
-            '/products.sync-suppliers/9',
-            {
+        expect(env.post).toHaveBeenCalledWith(
+            '/products/9',
+            expect.anything(),
+            expect.objectContaining({
+                sync_suppliers: true,
                 suppliers: [
                     { supplier_id: 11, purchase_price: '75000', supplier_code: 'CU-1', is_default: false },
-                    { supplier_id: 12, purchase_price: null, supplier_code: null, is_default: true },
+                    { supplier_id: 12, purchase_price: '', supplier_code: '', is_default: true },
                 ],
-            },
-            expect.any(Object),
+            }),
         );
     });
 
@@ -818,8 +898,38 @@ describe('Edit product: suppliers', () => {
         renderEdit();
 
         fireEvent.click(screen.getByRole('button', { name: 'Quitar proveedor Cueros SAS' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar proveedores' }));
+        submitForm('Guardar Cambios');
 
-        expect(vi.mocked(router.post).mock.calls[0][1]).toEqual({ suppliers: [] });
+        expect(env.post.mock.calls[0][2]).toMatchObject({ suppliers: [], sync_suppliers: true });
+    });
+
+    it('leaves the links alone when nobody touched them', () => {
+        renderEdit();
+        submitForm('Guardar Cambios');
+
+        expect(env.post.mock.calls[0][2]).toMatchObject({ sync_suppliers: false });
+    });
+
+    it('hides the section from who may not link suppliers', () => {
+        env.permissions = ['products.update'];
+        renderEdit();
+
+        expect(screen.queryByText('Proveedores')).not.toBeInTheDocument();
+    });
+
+    it('does not mark the purchase price as required, as when creating', () => {
+        renderEdit();
+
+        expect(document.querySelector('label[for="purchase_price"]')).toHaveTextContent(/^Precio de compra$/);
+    });
+
+    it('keeps a product without tax at 0 % instead of turning it into 19 %', () => {
+        render(
+            <Tooltip.Provider>
+                <EditProduct product={{ ...product, tax: 0 } as never} categories={categories as never} branches={branches as never} />
+            </Tooltip.Provider>,
+        );
+
+        expect(field('tax').value).toBe('0');
     });
 });

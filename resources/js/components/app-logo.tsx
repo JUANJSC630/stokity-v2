@@ -4,7 +4,7 @@ import { usePage } from '@inertiajs/react';
 
 export default function AppLogo({ showRole = false }: { showRole?: boolean }) {
     const { business, auth } = usePage<SharedData>().props;
-    const roleLabel = showRole ? getRoleLabel(auth?.user?.role) : '';
+    const roleLabel = showRole ? (auth?.roleName ?? getRoleLabel(auth?.user?.role)) : '';
 
     return (
         <>

@@ -273,6 +273,17 @@ describe('New credit: step 2 (conditions)', () => {
         expect(screen.queryByText('Abono inicial (opcional)')).not.toBeInTheDocument();
     });
 
+    it('drops an initial payment already typed when the credit becomes a reservation', () => {
+        renderWizard();
+        toConditions('layaway');
+        fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '500' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Reservado/ }));
+        fireEvent.click(next());
+
+        expect(screen.queryByText('Abono inicial')).not.toBeInTheDocument();
+    });
+
     it('lists each installment on what is left after the down payment, the same figure the summary shows', () => {
         renderWizard();
         toConditions('installments');

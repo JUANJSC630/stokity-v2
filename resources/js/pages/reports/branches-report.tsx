@@ -1,4 +1,4 @@
-import { DateField, FilterSelect, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable } from '@/components/reports/report-parts';
+import { DateField, FilterSelect, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable, SoldAmountNote } from '@/components/reports/report-parts';
 import { type ReportFilters, useReportFilters } from '@/components/reports/use-report-filters';
 import { Section } from '@/components/sales/form-fields';
 import { Badge } from '@/components/ui/badge';
@@ -116,10 +116,12 @@ export default function BranchesReport({
                     <ReportKpi label="Total Ventas" icon={<TrendingUp className="size-4" />} hint="Ventas realizadas">
                         {formatNumber(totalSales)}
                     </ReportKpi>
-                    <ReportKpi label="Ingresos Totales" icon={<Award className="size-4" />} hint="Ingresos generados">
+                    <ReportKpi label="Ingresos Totales" icon={<Award className="size-4" />} hint="Lo vendido, con ventas a crédito">
                         {formatCurrency(totalRevenue)}
                     </ReportKpi>
                 </div>
+
+                <SoldAmountNote />
 
                 <Section title="Rendimiento de Sucursales" description="Análisis detallado por sucursal">
                     <ReportTable

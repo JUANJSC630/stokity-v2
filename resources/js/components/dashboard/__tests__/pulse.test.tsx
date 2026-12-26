@@ -91,7 +91,7 @@ describe('OverdueCreditsAlert', () => {
 describe('AttentionPanel', () => {
     it('shows what was given to it, with how many things need attention', () => {
         render(
-            <AttentionPanel count={2}>
+            <AttentionPanel count={2} watched={['stock bajo']}>
                 <p>detalle</p>
             </AttentionPanel>,
         );
@@ -103,12 +103,13 @@ describe('AttentionPanel', () => {
 
     it('celebrates an empty list instead of showing an empty box', () => {
         render(
-            <AttentionPanel count={0}>
+            <AttentionPanel count={0} watched={['stock bajo', 'créditos vencidos']}>
                 <p>detalle</p>
             </AttentionPanel>,
         );
 
         expect(screen.getByText('Todo al día')).toBeInTheDocument();
+        expect(screen.getByText('Sin stock bajo o créditos vencidos.')).toBeInTheDocument();
         expect(screen.queryByText('detalle')).not.toBeInTheDocument();
     });
 });

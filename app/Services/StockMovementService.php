@@ -16,6 +16,9 @@ class StockMovementService
      * Record a stock movement for a product. Every stock change in the app
      * goes through here, so this is also where the optional "batches"
      * module keeps the product's lots in step (a no-op while it is off).
+     *
+     * $quantity is always how many units moved — |$newStock − $previousStock|,
+     * adjustments included — so totals can simply be summed.
      */
     public function record(
         Product $product,
