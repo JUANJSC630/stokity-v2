@@ -283,6 +283,23 @@ describe('New product', () => {
         expect(screen.queryByText('El precio de venta debe ser mayor que 0.')).not.toBeInTheDocument();
     });
 
+    it('accepts a sale price filled in by the presentation helper, without typing in the price field', () => {
+        env.features = ['presentations'];
+        renderCreate();
+        typeInto('name', 'Acetaminofén');
+        chooseVat();
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar presentación' }));
+        fireEvent.change(screen.getByPlaceholderText('Ej: Caja x30'), { target: { value: 'Caja x30' } });
+        fireEvent.change(screen.getByLabelText('Unidades'), { target: { value: '30' } });
+        fireEvent.change(screen.getByLabelText('Precio de la presentación'), { target: { value: '30000' } });
+        fireEvent.click(screen.getByRole('button', { name: /Usar .* por unidad/ }));
+
+        submitForm(/Guardar Producto/);
+
+        expect(screen.queryByText('El precio de venta es obligatorio.')).not.toBeInTheDocument();
+        expect(env.post).toHaveBeenCalled();
+    });
+
     it('refuses a price above 99.999.999 on create', () => {
         renderCreate();
         typeInto('name', 'Bolso');

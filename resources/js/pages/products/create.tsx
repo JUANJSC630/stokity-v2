@@ -168,11 +168,9 @@ export default function Create({
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         const isVariablePriceService = form.data.type === 'servicio' && form.data.variable_price;
-        if (!isVariablePriceService && !salePriceTouched) {
-            form.setError('sale_price', 'El precio de venta es obligatorio.');
-            return;
-        }
-        const saleError = salePriceError({ price: form.data.sale_price, isVariablePriceService });
+        const priceProblem = salePriceError({ price: form.data.sale_price, isVariablePriceService });
+        const saleError =
+            priceProblem && !salePriceTouched && Number(form.data.sale_price) === 0 ? 'El precio de venta es obligatorio.' : priceProblem;
         const purchaseError = purchasePriceError(form.data.purchase_price);
         if (saleError || purchaseError) {
             if (saleError) form.setError('sale_price', saleError);
@@ -280,10 +278,13 @@ export default function Create({
                     </div>
                     <div className="lg:col-start-1">
                         <FormPanel title="Tipo">
-                            <TypeSwitch value={form.data.type} onChange={(type) => {
+                            <TypeSwitch
+                                value={form.data.type}
+                                onChange={(type) => {
                                     form.setData('type', type);
                                     form.clearErrors('sale_price');
-                                }} />
+                                }}
+                            />
                             {isService && (
                                 <p className="text-xs text-muted-foreground sm:col-span-2">
                                     Los servicios no tienen stock. Ideal para restauraciones, reparaciones o trabajos a pedido.

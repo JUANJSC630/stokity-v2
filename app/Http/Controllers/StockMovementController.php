@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\ProductRequest;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\ProductPresentation;
@@ -12,6 +11,7 @@ use App\Rules\TenantExists;
 use App\Services\Batches\LotIntake;
 use App\Services\PresentationService;
 use App\Services\StockMovementService;
+use App\Support\PriceLimit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -135,11 +135,13 @@ class StockMovementController extends Controller
                 'required', 'integer',
                 $request->input('type') === 'adjustment' ? 'min:0' : 'min:1',
             ],
-            'unit_cost' => 'nullable|numeric|min:0|max:'.ProductRequest::MAX_PRICE,
+            'unit_cost' => 'nullable|numeric|min:0|'.PriceLimit::rule(),
             'supplier_id' => ['nullable', TenantExists::in('suppliers')],
             'reference' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:1000',
             'movement_date' => 'required|date',
+        ], [
+            'unit_cost.max' => PriceLimit::message('El costo unitario'),
         ]);
         $isIncoming = $request->input('type') === 'ingreso';
         $request->validate($isIncoming ? $this->lotIntake->rules($request) : [], [], $this->lotIntake->attributes());

@@ -1,10 +1,15 @@
 <?php
 
+use App\Http\Requests\ProductRequest;
 use App\Models\Branch;
 use App\Models\BusinessSetting;
 use App\Models\Category;
+use App\Models\Client;
+use App\Models\PaymentMethod;
 use App\Models\Product;
+use App\Models\Sale;
 use App\Models\Supplier;
+use App\Support\PriceLimit;
 
 beforeEach(function () {
     $this->branch = Branch::factory()->create();
@@ -154,11 +159,104 @@ describe('zero price follows what is actually saved as type and variable price',
     });
 });
 
+describe('how the edited product is resolved', function () {
+    function saleRulesFor(mixed $routeProduct, array $input): array
+    {
+        $request = ProductRequest::create('/products/x', 'PUT', $input);
+        $request->setUserResolver(fn () => test()->admin);
+        $request->setRouteResolver(fn () => new class($routeProduct)
+        {
+            public function __construct(private mixed $product) {}
+
+            public function parameter(string $name, mixed $default = null): mixed
+            {
+                return $this->product;
+            }
+        });
+
+        return $request->rules()['sale_price'];
+    }
+
+    beforeEach(function () {
+        $this->product->forceFill(['sale_price' => 0])->save();
+    });
+
+    it('keeps the legacy zero exception when the route gives a bound model', function () {
+        expect(saleRulesFor($this->product, ['sale_price' => 0]))->toContain('min:0');
+    });
+
+    it('keeps the legacy zero exception when the route gives a raw id', function () {
+        expect(saleRulesFor($this->product->id, ['sale_price' => 0]))->toContain('min:0');
+    });
+
+    it('requires a price when the id points to nothing', function () {
+        expect(saleRulesFor(999999, ['sale_price' => 0]))->toContain('gt:0');
+    });
+
+    it('does not let a variable service saved at 0 become a fixed-price one at 0', function () {
+        $service = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'category_id' => $this->category->id, 'type' => 'servicio',
+            'variable_price' => true, 'sale_price' => 0, 'purchase_price' => 0, 'stock' => 0, 'tax' => 0, 'status' => true,
+        ]);
+
+        $this->actingAs($this->admin)->put(route('products.update', $service), priceUpdatePayload([
+            'name' => $service->name, 'code' => $service->code, 'type' => 'servicio', 'variable_price' => false, 'sale_price' => 0,
+        ]))->assertSessionHasErrors('sale_price');
+
+        $this->actingAs($this->admin)->put(route('products.update', $service), priceUpdatePayload([
+            'name' => $service->name, 'code' => $service->code, 'type' => 'producto', 'variable_price' => false, 'sale_price' => 0,
+        ]))->assertSessionHasErrors('sale_price');
+    });
+});
+
+describe('price limit helper', function () {
+    it('builds the rule and the Spanish message from one constant', function () {
+        expect(PriceLimit::rule())->toBe('max:99999999.99')
+            ->and(PriceLimit::message('El precio'))->toBe('El precio no puede superar $99.999.999.');
+    });
+});
+
+describe('sales near the limit', function () {
+    function posPayload(Product $product, int $quantity, float $price): array
+    {
+        return [
+            'branch_id' => $product->branch_id, 'client_id' => Client::factory()->create()->id, 'net' => 0, 'total' => 0,
+            'amount_paid' => 0, 'change_amount' => 0, 'seller_id' => test()->admin->id, 'date' => now()->format('Y-m-d\TH:i'),
+            'payment_method' => 'cash', 'status' => 'completed', 'discount_type' => 'none', 'discount_value' => 0,
+            'products' => [['id' => $product->id, 'quantity' => $quantity, 'price' => $price, 'subtotal' => 0]],
+        ];
+    }
+
+    beforeEach(function () {
+        PaymentMethod::factory()->create(['code' => 'cash', 'name' => 'Efectivo', 'is_active' => true]);
+        $this->product->forceFill(['sale_price' => 90_000_000, 'stock' => 100])->save();
+    });
+
+    it('rejects a quantity whose total does not fit the sales total column', function () {
+        $this->actingAs($this->admin)->post(route('sales.store'), posPayload($this->product, 2, 90_000_000))
+            ->assertSessionHasErrors(['products' => 'El total de la venta no puede superar $99.999.999. Divide la venta en dos.']);
+
+        expect(Sale::count())->toBe(0);
+    });
+
+    it('rejects a unit price above the limit with a Spanish message', function () {
+        $this->actingAs($this->admin)->post(route('sales.store'), posPayload($this->product, 1, 5_200_054_000))
+            ->assertSessionHasErrors(['products.0.price' => 'El precio no puede superar $99.999.999.']);
+    });
+
+    it('does not reject a sale that fits', function () {
+        $this->actingAs($this->admin)->post(route('sales.store'), [...posPayload($this->product, 1, 90_000_000), 'amount_paid' => 90_000_000])
+            ->assertSessionHasNoErrors();
+
+        expect(Sale::count())->toBe(1);
+    });
+});
+
 describe('other writers of decimal(10,2) prices', function () {
     it('rejects a stock movement unit cost above the column limit', function () {
         $this->actingAs($this->admin)->post(route('stock-movements.store'), [
             'product_id' => $this->product->id, 'type' => 'ingreso', 'quantity' => 1, 'unit_cost' => 5_200_054_000,
-        ])->assertSessionHasErrors('unit_cost');
+        ])->assertSessionHasErrors(['unit_cost' => 'El costo unitario no puede superar $99.999.999.']);
     });
 });
 

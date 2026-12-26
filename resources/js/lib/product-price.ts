@@ -1,8 +1,10 @@
-/** Largest price the decimal(10,2) price columns can hold (whole pesos). */
-export const MAX_PRODUCT_PRICE = 99_999_999;
+/** Largest price the decimal(10,2) price columns can hold; same as App\Support\PriceLimit::MAX. */
+export const MAX_PRODUCT_PRICE = 99_999_999.99;
 
-export const SALE_PRICE_MAX_MESSAGE = 'El precio de venta no puede superar $99.999.999.';
-export const PURCHASE_PRICE_MAX_MESSAGE = 'El precio de compra no puede superar $99.999.999.';
+const overLimit = (subject: string) => `${subject} no puede superar $${Math.floor(MAX_PRODUCT_PRICE).toLocaleString('es-CO')}.`;
+
+export const SALE_PRICE_MAX_MESSAGE = overLimit('El precio de venta');
+export const PURCHASE_PRICE_MAX_MESSAGE = overLimit('El precio de compra');
 
 interface SalePriceCheck {
     price: number | string;
