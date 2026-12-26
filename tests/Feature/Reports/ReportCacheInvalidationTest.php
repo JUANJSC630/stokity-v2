@@ -126,6 +126,33 @@ describe('report cache', function () {
         $tenants->forget();
     });
 
+    it('bumps the tenant of the model even with no tenant context (console, queue)', function () {
+        $tenants = app(TenantManager::class);
+        $own = Tenant::create(['name' => 'Consola', 'slug' => 'consola', 'status' => 'active']);
+        $branch = $tenants->runAs($own, fn () => Branch::factory()->create());
+        $sale = $tenants->runAs($own, fn () => Sale::factory()->create([
+            'branch_id' => $branch->id, 'seller_id' => User::factory()->create()->id, 'client_id' => Client::factory()->create()->id,
+        ]));
+        $tenants->forget();
+        $before = ReportQueryService::cacheVersion($own->id);
+        $noneBefore = ReportQueryService::cacheVersion(null);
+
+        Sale::withoutGlobalScopes()->findOrFail($sale->id)->update(['notes' => 'tocada desde consola']);
+
+        expect(ReportQueryService::cacheVersion($own->id))->not->toBe($before)
+            ->and(ReportQueryService::cacheVersion(null))->toBe($noneBefore);
+    });
+
+    it('does not bump when a sale only decrements the stock of its product', function () {
+        sellThroughThePos();
+        $before = ReportQueryService::cacheVersion($this->branch->tenant_id);
+
+        Product::find($this->product->id)->decrement('stock', 2);
+        Product::find($this->product->id)->update(['stock' => 1]);
+
+        expect(ReportQueryService::cacheVersion($this->branch->tenant_id))->toBe($before);
+    });
+
     it('bumps once per tenant per transaction, and again in the next one', function () {
         $versions = [];
         $tenantId = $this->branch->tenant_id;
@@ -175,6 +202,33 @@ describe('report cache', function () {
         $this->product->update(['name' => 'Nombre nuevo']);
 
         expect(collect(reportsScreen()['top_products'])->first()->name)->toBe('Nombre nuevo');
+    });
+
+    it('does not refresh the reports when only the stock of a product moves', function () {
+        $before = ReportQueryService::cacheVersion($this->branch->tenant_id);
+
+        Product::find($this->product->id)->update(['stock' => 7]);
+
+        expect(ReportQueryService::cacheVersion($this->branch->tenant_id))->toBe($before);
+    });
+
+    it('keeps the bump of the outer transaction when an inner savepoint rolls back', function () {
+        $tenantId = $this->branch->tenant_id;
+        $before = ReportQueryService::cacheVersion($tenantId);
+
+        DB::transaction(function () {
+            sellThroughThePos();
+            try {
+                DB::transaction(function () {
+                    sellThroughThePos();
+                    throw new RuntimeException('inner');
+                });
+            } catch (RuntimeException) {
+            }
+            sellThroughThePos();
+        });
+
+        expect(ReportQueryService::cacheVersion($tenantId))->not->toBe($before);
     });
 
     it('keeps serving the cache while nothing changes', function () {

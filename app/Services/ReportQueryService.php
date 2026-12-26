@@ -17,8 +17,15 @@ class ReportQueryService
 {
     private const CACHE_TTL = 900; // 15 minutes
 
-    /** @var array<int|string, true> */
+    /** @var array<int|string, int> */
     private static array $scheduledBumps = [];
+
+    /** The version read for the tenant of this request, so each cached figure of a page does not ask the cache again. */
+    private ?string $versionOfRequest = null;
+
+    private ?string $versionMemoStamp = null;
+
+    private static int $bumps = 0;
 
     /**
      * Current tenant id, used to scope raw DB::table() queries (which bypass the
@@ -37,7 +44,22 @@ class ReportQueryService
     {
         $tenant = $this->tenantId();
 
-        return 'report_'.($tenant ?? 'none').'_v'.self::cacheVersion($tenant)."_{$name}_".md5(serialize($filters));
+        return 'report_'.($tenant ?? 'none').'_v'.$this->versionForThisRequest($tenant)."_{$name}_".md5(serialize($filters));
+    }
+
+    /**
+     * Read once per request (and per bump), not once per cached figure of the page.
+     */
+    private function versionForThisRequest(int|string|null $tenant): string
+    {
+        $stamp = spl_object_id(request()).':'.self::$bumps.':'.($tenant ?? 'none');
+
+        if ($this->versionMemoStamp !== $stamp || $this->versionOfRequest === null) {
+            $this->versionOfRequest = self::cacheVersion($tenant);
+            $this->versionMemoStamp = $stamp;
+        }
+
+        return $this->versionOfRequest;
     }
 
     /**
@@ -52,6 +74,7 @@ class ReportQueryService
     public static function bumpCacheVersion(int|string|null $tenantId): void
     {
         Cache::forever(self::versionKey($tenantId), (string) Str::uuid());
+        self::$bumps++;
     }
 
     /**
@@ -65,7 +88,7 @@ class ReportQueryService
             return;
         }
 
-        self::$scheduledBumps[$key] = true;
+        self::$scheduledBumps[$key] = DB::transactionLevel();
 
         DB::afterCommit(static function () use ($tenantId, $key): void {
             unset(self::$scheduledBumps[$key]);
@@ -74,11 +97,12 @@ class ReportQueryService
     }
 
     /**
-     * A rolled back transaction drops the bumps it had scheduled, so they can be scheduled again.
+     * A rolled back transaction drops the bumps scheduled at a deeper level than the one left, so those can be
+     * scheduled again; the bumps of the transactions still open stay.
      */
-    public static function forgetScheduledBumps(): void
+    public static function forgetScheduledBumps(int $openLevel = -1): void
     {
-        self::$scheduledBumps = [];
+        self::$scheduledBumps = array_filter(self::$scheduledBumps, static fn (int $level): bool => $level <= $openLevel);
     }
 
     private static function versionKey(int|string|null $tenantId): string
@@ -990,7 +1014,7 @@ class ReportQueryService
      */
     private function countsCreditIncome(array $filters): bool
     {
-        return ($filters['status'] ?? 'completed') === 'completed'
+        return ($filters['status'] ?: 'completed') === 'completed'
             && empty($filters['seller_id'])
             && empty($filters['category_id']);
     }

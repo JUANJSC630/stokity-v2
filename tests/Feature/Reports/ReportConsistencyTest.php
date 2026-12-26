@@ -179,6 +179,57 @@ describe('sections of the screen add up to the headline', function () {
     });
 });
 
+describe('conciliation line of the general export', function () {
+    function conciliationSetup(): CreditSale
+    {
+        consistencySale(10000);
+        $credit = CreditSale::create([
+            'branch_id' => test()->branch->id, 'client_id' => test()->client->id, 'seller_id' => test()->admin->id,
+            'code' => 'CR-1', 'type' => 'due_date', 'total_amount' => 30000, 'balance' => 30000,
+        ]);
+        consistencySale(30000, ['credit_sale_id' => $credit->id]);
+
+        return $credit;
+    }
+
+    it('adds up at the edges of the day: an abono at 23:59:59 counts, one at 00:00:00 of the next day does not', function () {
+        $credit = conciliationSetup();
+        foreach (['2026-12-24 23:59:59' => 4000, '2026-12-25 00:00:00' => 900, '2026-12-23 23:59:59' => 700] as $at => $amount) {
+            CreditPayment::create([
+                'credit_sale_id' => $credit->id, 'amount' => $amount, 'payment_method' => 'cash',
+                'registered_by' => $this->admin->id, 'payment_date' => $at,
+            ]);
+        }
+
+        $csv = $this->actingAs($this->admin)->get(route('reports.export.excel', $this->query))->assertOk()->streamedContent();
+
+        expect($csv)->toContain('"Monto Completadas de la tabla (ventas a crédito aparte)";10000')
+            ->and($csv)->toContain('"Más abonos de crédito";4000')
+            ->and($csv)->toContain('"Igual al monto total";14000');
+    });
+
+    it('does not print the line when the credit sales are in the rows and there are no abonos to add', function (string $filter) {
+        conciliationSetup();
+        $extra = $filter === 'status' ? ['status' => 'cancelled'] : ['seller_id' => $this->admin->id];
+
+        $csv = $this->actingAs($this->admin)->get(route('reports.export.excel', [...$this->query, ...$extra]))->assertOk()->streamedContent();
+
+        expect($csv)->not->toContain('Conciliación')->and($csv)->not->toContain('Más abonos de crédito');
+    })->with(['status', 'seller']);
+
+    it('does not print it in the PDF either when a seller filter is applied', function () {
+        conciliationSetup();
+        $this->actingAs($this->admin);
+        $filters = app(ReportQueryService::class)->getFilters(Request::create('/', 'GET', [...$this->query, 'seller_id' => $this->admin->id]));
+        $queries = app(ReportQueryService::class);
+        $rows = $queries->getSalesByPeriod($filters, 'day', true);
+
+        $html = app(ReportExportService::class)->generatePdfHtml($filters, $rows, $queries->summaryTotals($filters), collect(), collect(), collect(), collect(), collect());
+
+        expect($html)->not->toContain('Conciliación');
+    });
+});
+
 describe('inverted date range', function () {
     it('rejects an inverted range in Reports with a message', function () {
         $this->actingAs($this->admin)
@@ -201,6 +252,46 @@ describe('inverted date range', function () {
             ->get(route('finances.summary', ['period' => 'custom', 'date_from' => 'no-es-fecha']))
             ->assertRedirect(route('finances.summary'))
             ->assertSessionHasErrors('date_from');
+    });
+
+    it('treats an empty status like the default one, in the headline and in the rows', function () {
+        conciliationSetup();
+        CreditPayment::create([
+            'credit_sale_id' => CreditSale::firstOrFail()->id, 'amount' => 4000, 'payment_method' => 'cash',
+            'registered_by' => $this->admin->id, 'payment_date' => now(),
+        ]);
+
+        $screen = $this->actingAs($this->admin)->get(route('reports.index', [...$this->query, 'status' => '']))->assertOk()
+            ->viewData('page')['props']['dashboardData']['sales_summary']['current'];
+        $csv = $this->actingAs($this->admin)->get(route('reports.export.excel', [...$this->query, 'status' => '']))->streamedContent();
+
+        expect($screen['total_amount'])->toEqual(14000.0)
+            ->and($csv)->toContain('"Igual al monto total";14000');
+    });
+
+    it('only takes Y-m-d dates', function (string $value) {
+        $this->actingAs($this->admin)->from(route('reports.index'))
+            ->get(route('reports.index', ['date_from' => $value]))
+            ->assertSessionHasErrors('date_from');
+    })->with(['next monday', '2026-12-01 15:00', '24/12/2026']);
+
+    it('brings the user back to the report, not to the home page, when there is no referer', function () {
+        $this->actingAs($this->admin)
+            ->get(route('reports.export.excel', ['date_from' => '2026-12-27', 'date_to' => '2026-12-20']))
+            ->assertRedirect(route('reports.index'))
+            ->assertSessionHasErrors('date_to');
+    });
+
+    it('never sends the user back to a download', function () {
+        $this->actingAs($this->admin)->from(route('reports.export.excel'))
+            ->get(route('reports.index', ['date_from' => '2026-12-27', 'date_to' => '2026-12-20']))
+            ->assertRedirect(route('reports.index'));
+    });
+
+    it('brings the user back to Finanzas when there is no referer', function () {
+        $this->actingAs($this->admin)
+            ->get(route('finances.summary', ['period' => 'custom', 'date_from' => '2026-12-27', 'date_to' => '2026-12-20']))
+            ->assertRedirect(route('finances.summary'));
     });
 
     it('accepts a range with only one end', function () {

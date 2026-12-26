@@ -458,4 +458,12 @@ class Product extends Model
             ->withPivot(['purchase_price', 'supplier_code', 'is_default'])
             ->withTimestamps();
     }
+
+    /**
+     * @return list<string>
+     */
+    public function reportCacheAttributes(): array
+    {
+        return ['name', 'code', 'category_id', 'purchase_price', 'sale_price', 'tax', 'status', 'type'];
+    }
 }

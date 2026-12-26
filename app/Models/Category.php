@@ -87,4 +87,12 @@ class Category extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    /**
+     * @return list<string>
+     */
+    public function reportCacheAttributes(): array
+    {
+        return ['name', 'status'];
+    }
 }

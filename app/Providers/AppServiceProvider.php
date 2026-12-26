@@ -34,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(DiagnosingHealth::class, fn () => DB::select('select 1'));
-        Event::listen(TransactionRolledBack::class, fn () => ReportQueryService::forgetScheduledBumps());
+        Event::listen(TransactionRolledBack::class, fn (TransactionRolledBack $event) => ReportQueryService::forgetScheduledBumps($event->connection->transactionLevel()));
 
         Gate::defaultDenialResponse(AccessResponse::deny('No tienes permiso para hacer esto.'));
 

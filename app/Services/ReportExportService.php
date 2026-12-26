@@ -570,7 +570,10 @@ class ReportExportService
      */
     private function reconciliation(array $filters, $salesData, array $totals): ?array
     {
-        if (($filters['status'] ?? 'completed') !== 'completed' || ! array_key_exists('credit_payments', $totals)) {
+        if (($filters['status'] ?? 'completed') !== 'completed'
+            || ! empty($filters['seller_id'])
+            || ! empty($filters['category_id'])
+            || ! array_key_exists('credit_payments', $totals)) {
             return null;
         }
 

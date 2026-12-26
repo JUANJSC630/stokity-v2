@@ -12,7 +12,7 @@ import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Expense, type ExpenseCategory, type ExpenseTemplate } from '@/types';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, CalendarClock, Plus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
@@ -140,6 +140,7 @@ export default function FinancesIndex({
 }: Props) {
     const { confirm, dialog } = useConfirm();
     const onBrand = useOnBrandColor();
+    const dateErrors = usePage<{ errors?: Record<string, string> }>().props.errors ?? {};
     const isWide = useMediaQuery('(min-width: 768px)');
     usePolling(['revenue', 'netRevenue', 'grossProfit', 'netProfit', 'totalExpenses', 'expensesByCategory', 'receivables'], 120_000);
 
@@ -248,6 +249,13 @@ export default function FinancesIndex({
                     </div>
                 </div>
 
+                {(dateErrors.date_from || dateErrors.date_to) && (
+                    <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                        {[dateErrors.date_from, dateErrors.date_to].filter(Boolean).map((message) => (
+                            <p key={message}>{message}</p>
+                        ))}
+                    </div>
+                )}
                 {localPeriod === 'custom' && (
                     <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-border/60 bg-card p-4">
                         <div className="min-w-36 flex-1 space-y-1.5 sm:flex-none">

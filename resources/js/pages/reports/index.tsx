@@ -330,7 +330,9 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                     </IncomeNote>
                 ) : (
                     <IncomeNote>
-                        Con estos filtros se cuentan solo las ventas, también las que fueron a crédito, sin sumar abonos ni restar devoluciones.
+                        Con estos filtros se cuentan solo las ventas, también las que fueron a crédito, sin sumar abonos ni restar devoluciones. Una
+                        venta devuelta por completo figura como cancelada si filtras por ese estado, y como completada (ingreso de su día) en el
+                        reporte sin filtros.
                     </IncomeNote>
                 )}
 
