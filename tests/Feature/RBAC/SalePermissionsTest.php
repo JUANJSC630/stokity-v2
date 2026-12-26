@@ -111,7 +111,7 @@ it('does not touch a quote without sales.manage_pending', function () {
     expect($quote->fresh()->status)->toBe('pending')->and($this->product->fresh()->stock)->toBe(20);
 });
 
-it('does not refund without sales.refund', function (array $permissions, bool $allowed) {
+it('does not refund without sales.refund, nor the sale of another seller without sales.refund_any', function (array $permissions, bool $allowed) {
     $sale = saleOf(salePermissionsUser(DefaultRoleProvisioner::VENDEDOR));
 
     $response = $this->actingAs(salePermissionsUser($permissions))->post(route('sales.returns.store', $sale), [
@@ -122,7 +122,8 @@ it('does not refund without sales.refund', function (array $permissions, bool $a
     expect(SaleReturn::count())->toBe($allowed ? 1 : 0)->and($this->product->fresh()->stock)->toBe($allowed ? 20 : 19);
 })->with([
     'without it' => [['sales.view'], false],
-    'with it' => [['sales.view', 'sales.refund'], true],
+    'with it but without refund_any (sale of another seller)' => [['sales.view', 'sales.refund'], false],
+    'with it and refund_any' => [['sales.view', 'sales.refund', 'sales.refund_any'], true],
 ]);
 
 describe('quotes of others', function () {

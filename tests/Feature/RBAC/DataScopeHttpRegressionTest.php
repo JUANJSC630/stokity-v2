@@ -274,9 +274,9 @@ it('cash-sessions index correctly separates the branch axis from the view_all pe
     // Branch axis: widened by the custom role's data_scope.
     expect($props['isAdmin'])->toBeTrue()
         ->and($props['availableBranches'])->not->toBeEmpty();
-    // Ownership axis: still restricted — Encargado excludes cash_sessions.view_all.
+    // Ownership axis: Encargado holds cash_sessions.view_all, so it also sees the closed sessions of others.
     $sessionIds = collect($props['sessions']['data'])->pluck('id');
-    expect($sessionIds)->not->toContain($otherSession->id);
+    expect($sessionIds)->toContain($otherSession->id);
 });
 
 it('returns report scopes the branches list like its sibling report methods', function () {

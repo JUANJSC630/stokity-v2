@@ -41,6 +41,8 @@ class SaleReturnController extends Controller
             abort(403, 'No tienes acceso a ventas de otra sucursal.');
         }
 
+        abort_unless($sale->seller_id === $user->id || $user->can('sales.refund_any'), 403, 'Solo puedes devolver tus propias ventas.');
+
         // A credit sale is paid through its abonos: returning items here would put them back in stock
         // while the customer kept owing them. Those returns go through the credit.
         if ($sale->credit_sale_id !== null || $sale->status === 'credit_pending') {

@@ -157,6 +157,12 @@ describe('Sales show', () => {
         expect(screen.queryByRole('button', { name: 'Devolución' })).not.toBeInTheDocument();
     });
 
+    it('hides the return on the sale of another seller even for who holds the permission', () => {
+        renderShow({}, { canRefund: false });
+
+        expect(screen.queryByRole('button', { name: 'Devolución' })).not.toBeInTheDocument();
+    });
+
     it('prints through the browser, with the paper width of this computer, when QZ Tray is not connected', async () => {
         env.printer.paperWidth = 80;
         renderShow();

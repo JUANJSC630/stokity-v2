@@ -289,6 +289,7 @@ class PermissionCatalog
             'sales.assign_seller' => ['module' => 'sales', 'label' => 'Registrar ventas a nombre de otro vendedor', 'requires' => ['sales.create']],
             'sales.view_deleted' => ['module' => 'sales', 'label' => 'Ver ventas eliminadas', 'requires' => ['sales.delete']],
             'sales.refund' => ['module' => 'sales', 'label' => 'Registrar devoluciones', 'requires' => ['sales.view']],
+            'sales.refund_any' => ['module' => 'sales', 'label' => 'Devolver ventas de otros vendedores', 'requires' => ['sales.refund']],
             'sales.view_profit' => ['module' => 'sales', 'label' => 'Ver utilidad de la venta', 'type' => 'field', 'requires' => ['sales.view']],
             'sales.view_audit' => ['module' => 'sales', 'label' => 'Ver auditoría de cambios en ventas', 'requires' => ['sales.view', 'sales.update', 'sales.delete']],
         ];
