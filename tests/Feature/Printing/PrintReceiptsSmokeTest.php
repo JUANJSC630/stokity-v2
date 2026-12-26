@@ -234,8 +234,22 @@ describe('the sale receipt reads well on 58 mm paper', function () {
 
         $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => 58])));
 
-        expect($bytes)->toContain("Drogueria Santa\n")->toContain("Maria del.\n");
+        expect($bytes)->toContain("\x1d!\x01Drogueria Santa Maria del\nRosario\n\x1d!\x00");
     });
+
+    it('prints a business name big only when it fits on one line, and never cuts a word', function (string $name, int $width, string $printed) {
+        config(['app.name' => $name]);
+
+        $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.receipt', [$this->sale, 'width' => $width])));
+
+        expect($bytes)->toContain($printed."\x1d!\x00");
+    })->with([
+        'short, 58 mm' => ['Megafarma', 58, "\x1d!\x11Megafarma\n"],
+        '18 letters, 58 mm' => ['Megafarma ensayo 4', 58, "\x1d!\x01Megafarma ensayo 4\n"],
+        '18 letters, 80 mm' => ['Megafarma ensayo 4', 80, "\x1d!\x11Megafarma ensayo 4\n"],
+        'a word longer than a big line, 58 mm' => ['Superdroguerias Farmacentroandina', 58, "\x1d!\x01Superdroguerias\nFarmacentroandina\n"],
+        'a word longer than a big line, 80 mm' => ['Superdroguerias Farmacentroandina', 80, "\x1d!\x01Superdroguerias Farmacentroandina\n"],
+    ]);
 
     it('names the method of a credit payment instead of its code', function () {
         $bytes = printedBytes($this->actingAs($this->admin)->getJson(route('print.credit-payment', [$this->payment, 'width' => 58])));
