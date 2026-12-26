@@ -1,7 +1,7 @@
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { useConfirm } from '@/components/confirm-dialog';
 import { INPUT_CLASS, Section } from '@/components/sales/form-fields';
-import { MovementTypePill, signedQuantity } from '@/components/stock/stock-meta';
+import { MovementTypePill, signedMovement } from '@/components/stock/stock-meta';
 import { SupplierAvatar, SupplierStatusPill } from '@/components/suppliers/supplier-list';
 import { Button } from '@/components/ui/button';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -357,9 +357,7 @@ export default function Show({ supplier, movements, totalCost, filters }: PagePr
                                                             `#${m.product_id}`
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-right font-semibold tabular-nums">
-                                                        {signedQuantity(m.type, m.quantity)}
-                                                    </td>
+                                                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{signedMovement(m)}</td>
                                                     <td className="px-3 py-3 text-right tabular-nums">
                                                         {m.unit_cost != null ? formatCurrency(Number(m.unit_cost)) : '-'}
                                                     </td>
@@ -387,7 +385,7 @@ export default function Show({ supplier, movements, totalCost, filters }: PagePr
                                                         `#${m.product_id}`
                                                     )}
                                                 </p>
-                                                <span className="shrink-0 font-bold tabular-nums">{signedQuantity(m.type, m.quantity)}</span>
+                                                <span className="shrink-0 font-bold tabular-nums">{signedMovement(m)}</span>
                                             </div>
                                             {(m.unit_cost != null || m.reference) && (
                                                 <p className="text-xs text-muted-foreground">

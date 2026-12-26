@@ -14,14 +14,12 @@ import {
     VatTreatmentField,
 } from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields } from '@/components/products/storefront-info-fields';
+import { supplierError, SupplierLinks, type SupplierLink } from '@/components/products/supplier-links';
 import { TagPicker } from '@/components/products/tag-picker';
 import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect, Section } from '@/components/sales/form-fields';
 import { ScanButton } from '@/components/scanner/scan-button';
 import { Button } from '@/components/ui/button';
-import { CurrencyInput } from '@/components/ui/currency-input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
@@ -29,20 +27,11 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import { useWebStore } from '@/hooks/use-web-store';
 import AppLayout from '@/layouts/app-layout';
-import { cn } from '@/lib/utils';
 import { type Branch, type BreadcrumbItem, type Category, type Product, type ProductTag, type Supplier, type SupplierProduct } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import { AlertTriangle, ArrowLeft, Loader2, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Loader2, Save, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-
-interface SupplierLink {
-    supplier_id: number;
-    name: string;
-    purchase_price: string;
-    supplier_code: string;
-    is_default: boolean;
-}
 
 interface EditProductProps {
     product: Product & { suppliers?: SupplierProduct[] };
@@ -90,48 +79,7 @@ export default function EditProduct({
         if (flash?.error) setDeleteError(flash.error);
     }, [flash?.error]);
 
-    const [supplierLinks, setSupplierLinks] = useState<SupplierLink[]>(
-        (product.suppliers ?? []).map((s) => ({
-            supplier_id: s.id,
-            name: s.name,
-            purchase_price: s.pivot.purchase_price != null ? String(s.pivot.purchase_price) : '',
-            supplier_code: s.pivot.supplier_code ?? '',
-            is_default: s.pivot.is_default,
-        })),
-    );
-    const [supplierToAdd, setSupplierToAdd] = useState('');
-    const [syncingSuppliers, setSyncingSuppliers] = useState(false);
-
-    const addSupplierLink = () => {
-        const id = Number(supplierToAdd);
-        if (!id || supplierLinks.some((s) => s.supplier_id === id)) return;
-        const sup = suppliers.find((s) => s.id === id);
-        if (!sup) return;
-        setSupplierLinks([...supplierLinks, { supplier_id: sup.id, name: sup.name, purchase_price: '', supplier_code: '', is_default: false }]);
-        setSupplierToAdd('');
-    };
-
-    const removeSupplierLink = (id: number) => setSupplierLinks(supplierLinks.filter((s) => s.supplier_id !== id));
-    const setDefault = (id: number) => setSupplierLinks(supplierLinks.map((s) => ({ ...s, is_default: s.supplier_id === id })));
-    const updateSupplierLink = (id: number, changes: Partial<SupplierLink>) =>
-        setSupplierLinks(supplierLinks.map((s) => (s.supplier_id === id ? { ...s, ...changes } : s)));
-
-    const handleSyncSuppliers = (e: React.FormEvent) => {
-        e.preventDefault();
-        setSyncingSuppliers(true);
-        router.post(
-            route('products.sync-suppliers', product.id),
-            {
-                suppliers: supplierLinks.map((s) => ({
-                    supplier_id: s.supplier_id,
-                    purchase_price: s.purchase_price !== '' ? s.purchase_price : null,
-                    supplier_code: s.supplier_code || null,
-                    is_default: s.is_default,
-                })),
-            },
-            { onFinish: () => setSyncingSuppliers(false) },
-        );
-    };
+    const linkedNames = Object.fromEntries((product.suppliers ?? []).map((supplier) => [supplier.id, supplier.name]));
 
     const form = useForm({
         name: product.name,
@@ -143,7 +91,7 @@ export default function EditProduct({
         discount_ends_on: product.discount_ends_on ? String(product.discount_ends_on).slice(0, 10) : '',
         commission_percent: product.commission_percent != null ? Number(product.commission_percent) : ('' as number | ''),
         vat_treatment: (product.vat_treatment ?? '') as '' | 'exempt' | 'excluded',
-        tax: Number(product.tax || 19),
+        tax: Number(product.tax ?? 0) as number | '',
         min_stock: product.min_stock as number | '',
         category_id: product.category_id,
         branch_id: product.branch_id,
@@ -158,6 +106,16 @@ export default function EditProduct({
         ...(hasDrugInfo ? emptyDrugInfo(product.drug_info) : {}),
         ...(hasControls ? emptyControlFlags(product.control) : {}),
         ...(hasPresentations && !isService ? emptyPresentations(product.presentations) : {}),
+        suppliers: (product.suppliers ?? []).map(
+            (supplier): SupplierLink => ({
+                supplier_id: supplier.id,
+                purchase_price: supplier.pivot.purchase_price != null ? String(supplier.pivot.purchase_price) : '',
+                supplier_code: supplier.pivot.supplier_code ?? '',
+                is_default: supplier.pivot.is_default,
+            }),
+        ),
+        // Only true once the user touches the list, so saving anything else never rewrites the links.
+        sync_suppliers: false as boolean,
         _method: 'PUT',
     });
 
@@ -371,7 +329,6 @@ export default function EditProduct({
                             <MoneyField
                                 id="purchase_price"
                                 label={isService ? 'Costo del servicio' : 'Precio de compra'}
-                                required={!isService}
                                 value={form.data.purchase_price}
                                 error={form.errors.purchase_price}
                                 hint="Lo que te cuesta comprar o producir el artículo."
@@ -397,7 +354,6 @@ export default function EditProduct({
                                 error={form.errors.tax}
                                 hint="Porcentaje de impuesto (ej: 19 para IVA)."
                                 onInput={(value) => form.setData('tax', value)}
-                                onToggle={() => form.setData('tax', form.data.tax === 19 ? 0 : 19)}
                             />
                             {isService && (
                                 <SwitchRow
@@ -426,7 +382,7 @@ export default function EditProduct({
                             {moduleEnabled('einvoicing') && (
                                 <VatTreatmentField
                                     value={form.data.vat_treatment}
-                                    tax={Number(form.data.tax)}
+                                    tax={form.data.tax}
                                     onChange={(value) => {
                                         form.setData('vat_treatment', value);
                                         form.clearErrors('vat_treatment');
@@ -473,6 +429,23 @@ export default function EditProduct({
                                     error={form.errors.min_stock}
                                     hint="Se avisa de bajo stock cuando las unidades sean iguales o menores a este valor."
                                     onChange={(value) => form.setData('min_stock', value)}
+                                />
+                            </FormPanel>
+                        </div>
+                    )}
+
+                    {!isService && suppliers.length > 0 && can('products.sync_suppliers') && (
+                        <div className="lg:col-start-1">
+                            <FormPanel title="Proveedores" description="Con su precio acordado y el código de su catálogo.">
+                                <SupplierLinks
+                                    suppliers={suppliers}
+                                    links={form.data.suppliers}
+                                    names={linkedNames}
+                                    onChange={(links) => {
+                                        form.setData('suppliers', links);
+                                        form.setData('sync_suppliers', true);
+                                    }}
+                                    error={supplierError(form.errors)}
                                 />
                             </FormPanel>
                         </div>
@@ -554,105 +527,6 @@ export default function EditProduct({
                 </form>
 
                 {hasWebStore && <GalleryAltText productId={product.id} images={product.images ?? []} />}
-
-                {/* Proveedores — solo productos físicos */}
-                {!isService && suppliers.length > 0 && (
-                    <Section
-                        title="Proveedores"
-                        description="Vincula uno o más proveedores a este producto con precio acordado y código del catálogo."
-                    >
-                        <form onSubmit={handleSyncSuppliers} className="flex flex-col gap-4 px-5 pb-5">
-                            {supplierLinks.length > 0 && (
-                                <ul className="flex flex-col gap-3">
-                                    {supplierLinks.map((link) => (
-                                        <li key={link.supplier_id} className="flex flex-col gap-3 rounded-xl border border-border/60 p-3">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="min-w-0 truncate text-sm font-semibold">{link.name}</span>
-                                                <Button
-                                                    aria-label={`Quitar proveedor ${link.name}`}
-                                                    type="button"
-                                                    variant="ghost"
-                                                    className="size-11 shrink-0 text-destructive hover:text-destructive sm:size-9"
-                                                    onClick={() => removeSupplierLink(link.supplier_id)}
-                                                >
-                                                    <Trash2 className="size-4" aria-hidden="true" />
-                                                </Button>
-                                            </div>
-                                            <div className="grid gap-3 sm:grid-cols-3">
-                                                <div className="relative">
-                                                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground">
-                                                        $
-                                                    </span>
-                                                    <CurrencyInput
-                                                        placeholder="Precio"
-                                                        className={cn(INPUT_CLASS, 'pl-7')}
-                                                        value={link.purchase_price ? Number(link.purchase_price) : 0}
-                                                        onChange={(v) =>
-                                                            updateSupplierLink(link.supplier_id, { purchase_price: v > 0 ? String(v) : '' })
-                                                        }
-                                                    />
-                                                </div>
-                                                <input
-                                                    placeholder="Cód. proveedor"
-                                                    className={INPUT_CLASS}
-                                                    value={link.supplier_code}
-                                                    onChange={(e) => updateSupplierLink(link.supplier_id, { supplier_code: e.target.value })}
-                                                />
-                                                <div className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border/60 px-3 sm:min-h-9">
-                                                    <Switch
-                                                        checked={link.is_default}
-                                                        onCheckedChange={() => setDefault(link.supplier_id)}
-                                                        id={`default-${link.supplier_id}`}
-                                                    />
-                                                    <label htmlFor={`default-${link.supplier_id}`} className="text-sm whitespace-nowrap">
-                                                        Predeterminado
-                                                    </label>
-                                                </div>
-                                            </div>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-
-                            <div className="flex items-center gap-2">
-                                <div className="min-w-0 flex-1">
-                                    <Select value={supplierToAdd} onValueChange={setSupplierToAdd}>
-                                        <SelectTrigger className="h-11 w-full bg-white text-base text-black sm:h-9 sm:text-sm dark:bg-neutral-800 dark:text-neutral-100">
-                                            <SelectValue placeholder="Agregar proveedor..." />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {suppliers
-                                                .filter((s) => !supplierLinks.some((l) => l.supplier_id === s.id))
-                                                .map((s) => (
-                                                    <SelectItem key={s.id} value={String(s.id)}>
-                                                        {s.name}
-                                                        {s.nit ? ` — ${s.nit}` : ''}
-                                                    </SelectItem>
-                                                ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    className="h-11 shrink-0 gap-1.5 sm:h-9"
-                                    onClick={addSupplierLink}
-                                    disabled={!supplierToAdd}
-                                >
-                                    <Plus className="size-4" aria-hidden="true" />
-                                    Agregar
-                                </Button>
-                            </div>
-
-                            <div className="flex justify-end">
-                                <Button type="submit" className="h-11 gap-2 sm:h-10" disabled={syncingSuppliers}>
-                                    <Save className="size-4" aria-hidden="true" />
-                                    {syncingSuppliers ? 'Guardando...' : 'Guardar proveedores'}
-                                </Button>
-                            </div>
-                        </form>
-                    </Section>
-                )}
 
                 <Section title="Zona de peligro" description={`El ${noun} se envía a la papelera y puedes restaurarlo más tarde.`}>
                     <div className="px-5 pb-5">
