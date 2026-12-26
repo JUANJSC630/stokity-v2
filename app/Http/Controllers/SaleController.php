@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ProductRequest;
 use App\Models\BatchMovement;
 use App\Models\Branch;
 use App\Models\BusinessSetting;
@@ -151,7 +152,7 @@ class SaleController extends Controller
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
-            'products.*.price' => 'required|numeric|min:0',
+            'products.*.price' => 'required|numeric|min:0|max:'.ProductRequest::MAX_PRICE,
             'products.*.subtotal' => 'required|numeric|min:0',
         ], [
             'payment_method.in' => 'El método de pago seleccionado no es válido. Por favor, selecciona un método de pago válido.',
@@ -363,7 +364,7 @@ class SaleController extends Controller
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
-            'products.*.price' => 'required|numeric|min:0',
+            'products.*.price' => 'required|numeric|min:0|max:'.ProductRequest::MAX_PRICE,
             'products.*.subtotal' => 'required|numeric|min:0',
         ], [
             'payment_method.in' => 'El método de pago seleccionado no es válido.',
@@ -508,7 +509,7 @@ class SaleController extends Controller
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
-            'products.*.price' => 'required|numeric|min:0',
+            'products.*.price' => 'required|numeric|min:0|max:'.ProductRequest::MAX_PRICE,
             'products.*.subtotal' => 'required|numeric|min:0',
         ]);
 

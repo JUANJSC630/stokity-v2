@@ -135,16 +135,25 @@ class ProductRequest extends FormRequest
     }
 
     /**
-     * Only a variable-price service may keep a base price of 0: the seller
-     * types the real price on every sale.
+     * Only a variable-price service may keep a base price of 0 (the seller types
+     * the real price on every sale), and so may a product that was ALREADY saved
+     * at 0 before the rule existed, as long as it stays at 0: otherwise it could
+     * not even be renamed. Putting 0 on a product that had a price is rejected.
      */
     private function allowsZeroSalePrice(): bool
     {
         $product = $this->route('product');
-        $type = $this->input('type', $product->type ?? 'producto');
-        $variablePrice = $this->has('variable_price') ? $this->boolean('variable_price') : (bool) $product?->variable_price;
+        $type = $this->filled('type') ? $this->input('type') : ($product->type ?? 'producto');
+        $variablePrice = $this->has('variable_price') ? $this->boolean('variable_price') : (bool) ($product->variable_price ?? false);
 
-        return $type === 'servicio' && $variablePrice;
+        if ($type === 'servicio' && $variablePrice) {
+            return true;
+        }
+
+        return $product !== null
+            && (float) $product->sale_price === 0.0
+            && is_numeric($this->input('sale_price'))
+            && (float) $this->input('sale_price') === 0.0;
     }
 
     private function savesSuppliers(): bool

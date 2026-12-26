@@ -265,6 +265,34 @@ describe('New product', () => {
         expect(env.post).not.toHaveBeenCalled();
     });
 
+    it('clears the price error when the item becomes a variable-price service', () => {
+        renderCreate();
+        typeInto('name', 'Domicilio');
+        typeInto('sale_price', '1000');
+        typeInto('sale_price', '');
+        submitForm(/Guardar Producto/);
+        expect(screen.getByText('El precio de venta debe ser mayor que 0.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Servicio/ }));
+        expect(screen.queryByText('El precio de venta debe ser mayor que 0.')).not.toBeInTheDocument();
+
+        submitForm(/Guardar/);
+        expect(screen.getByText('El precio de venta debe ser mayor que 0.')).toBeInTheDocument();
+
+        fireEvent.click(document.getElementById('variable_price') as HTMLElement);
+        expect(screen.queryByText('El precio de venta debe ser mayor que 0.')).not.toBeInTheDocument();
+    });
+
+    it('refuses a price above 99.999.999 on create', () => {
+        renderCreate();
+        typeInto('name', 'Bolso');
+        typeInto('sale_price', '100000000');
+        submitForm(/Guardar Producto/);
+
+        expect(screen.getByText('El precio de venta no puede superar $99.999.999.')).toBeInTheDocument();
+        expect(env.post).not.toHaveBeenCalled();
+    });
+
     it('posts the product as multipart form data with every field the server expects', () => {
         renderCreate();
         typeInto('name', 'Bolso de cuero');
@@ -446,6 +474,23 @@ describe('Edit product: sale price', () => {
         submitForm('Guardar Cambios');
 
         expect(screen.getByText('El precio de venta debe ser mayor que 0.')).toBeInTheDocument();
+        expect(env.post).not.toHaveBeenCalled();
+    });
+
+    it('lets a product that was saved at 0 be renamed without inventing a price', () => {
+        renderEdit({ sale_price: '0.00' });
+        typeInto('name', 'Bolso nuevo');
+        submitForm('Guardar Cambios');
+
+        expect(env.post).toHaveBeenCalled();
+    });
+
+    it('refuses a price above 99.999.999 on edit', () => {
+        renderEdit();
+        typeInto('sale_price', '100000000');
+        submitForm('Guardar Cambios');
+
+        expect(screen.getByText('El precio de venta no puede superar $99.999.999.')).toBeInTheDocument();
         expect(env.post).not.toHaveBeenCalled();
     });
 

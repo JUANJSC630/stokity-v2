@@ -90,6 +90,78 @@ describe('sale price must be greater than 0', function () {
     });
 });
 
+describe('products already saved with a price of 0', function () {
+    beforeEach(function () {
+        $this->product->forceFill(['sale_price' => 0])->save();
+    });
+
+    it('can be renamed while the price stays at 0', function () {
+        $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['name' => 'Renombrado', 'sale_price' => 0]))
+            ->assertSessionHasNoErrors();
+
+        expect($this->product->fresh()->name)->toBe('Renombrado');
+    });
+
+    it('can be given a real price', function () {
+        $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['sale_price' => 900]))
+            ->assertSessionHasNoErrors();
+
+        expect((float) $this->product->fresh()->sale_price)->toBe(900.0);
+    });
+
+    it('still rejects an empty price', function () {
+        $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['sale_price' => '']))
+            ->assertSessionHasErrors('sale_price');
+    });
+
+    it('does not let a priced product be zeroed', function () {
+        $this->product->forceFill(['sale_price' => 500])->save();
+
+        $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['sale_price' => 0]))
+            ->assertSessionHasErrors('sale_price');
+    });
+});
+
+describe('zero price follows what is actually saved as type and variable price', function () {
+    beforeEach(function () {
+        $this->service = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'category_id' => $this->category->id, 'type' => 'servicio',
+            'variable_price' => true, 'sale_price' => 30000, 'purchase_price' => 0, 'stock' => 0, 'tax' => 0, 'status' => true,
+        ]);
+    });
+
+    it('rejects 0 when a variable service is switched to a product in the same request', function () {
+        $this->actingAs($this->admin)->put(route('products.update', $this->service), priceUpdatePayload([
+            'name' => $this->service->name, 'code' => $this->service->code, 'type' => 'producto', 'variable_price' => true, 'sale_price' => 0,
+        ]))->assertSessionHasErrors('sale_price');
+    });
+
+    it('rejects 0 when a variable service stops being variable in the same request', function () {
+        $this->actingAs($this->admin)->put(route('products.update', $this->service), priceUpdatePayload([
+            'name' => $this->service->name, 'code' => $this->service->code, 'type' => 'servicio', 'variable_price' => false, 'sale_price' => 0,
+        ]))->assertSessionHasErrors('sale_price');
+    });
+
+    it('rejects 0 on a product flagged as variable price, because only services can be', function () {
+        $this->actingAs($this->admin)->post(route('products.store'), priceCreatePayload(['type' => 'producto', 'variable_price' => true, 'sale_price' => 0]))
+            ->assertSessionHasErrors('sale_price');
+    });
+
+    it('keeps accepting 0 when the request leaves type and variable price out of a saved variable service', function () {
+        $this->actingAs($this->admin)->put(route('products.update', $this->service), priceUpdatePayload([
+            'name' => $this->service->name, 'code' => $this->service->code, 'sale_price' => 0,
+        ]))->assertSessionHasNoErrors();
+    });
+});
+
+describe('other writers of decimal(10,2) prices', function () {
+    it('rejects a stock movement unit cost above the column limit', function () {
+        $this->actingAs($this->admin)->post(route('stock-movements.store'), [
+            'product_id' => $this->product->id, 'type' => 'ingreso', 'quantity' => 1, 'unit_cost' => 5_200_054_000,
+        ])->assertSessionHasErrors('unit_cost');
+    });
+});
+
 describe('prices beyond decimal(10,2)', function () {
     it('rejects a sale price above the column limit with a readable message', function () {
         $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['sale_price' => 5_200_054_000]))

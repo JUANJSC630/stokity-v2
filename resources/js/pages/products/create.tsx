@@ -28,6 +28,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import { useWebStore } from '@/hooks/use-web-store';
 import AppLayout from '@/layouts/app-layout';
+import { purchasePriceError, salePriceError } from '@/lib/product-price';
 import { cn } from '@/lib/utils';
 import { type Branch, type BreadcrumbItem, type Category, type ProductTag, type Supplier } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -166,13 +167,16 @@ export default function Create({
     // Manejar envío del formulario
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        const allowsZeroPrice = form.data.type === 'servicio' && form.data.variable_price;
-        if (!allowsZeroPrice && !salePriceTouched) {
+        const isVariablePriceService = form.data.type === 'servicio' && form.data.variable_price;
+        if (!isVariablePriceService && !salePriceTouched) {
             form.setError('sale_price', 'El precio de venta es obligatorio.');
             return;
         }
-        if (!allowsZeroPrice && !(Number(form.data.sale_price) > 0)) {
-            form.setError('sale_price', 'El precio de venta debe ser mayor que 0.');
+        const saleError = salePriceError({ price: form.data.sale_price, isVariablePriceService });
+        const purchaseError = purchasePriceError(form.data.purchase_price);
+        if (saleError || purchaseError) {
+            if (saleError) form.setError('sale_price', saleError);
+            if (purchaseError) form.setError('purchase_price', purchaseError);
             return;
         }
         if (form.data.tax === '') {
@@ -276,7 +280,10 @@ export default function Create({
                     </div>
                     <div className="lg:col-start-1">
                         <FormPanel title="Tipo">
-                            <TypeSwitch value={form.data.type} onChange={(type) => form.setData('type', type)} />
+                            <TypeSwitch value={form.data.type} onChange={(type) => {
+                                    form.setData('type', type);
+                                    form.clearErrors('sale_price');
+                                }} />
                             {isService && (
                                 <p className="text-xs text-muted-foreground sm:col-span-2">
                                     Los servicios no tienen stock. Ideal para restauraciones, reparaciones o trabajos a pedido.
@@ -422,7 +429,10 @@ export default function Create({
                                     id="variable_price"
                                     title="Precio variable"
                                     checked={form.data.variable_price}
-                                    onCheckedChange={(checked) => form.setData('variable_price', checked)}
+                                    onCheckedChange={(checked) => {
+                                        form.setData('variable_price', checked);
+                                        form.clearErrors('sale_price');
+                                    }}
                                     label={
                                         form.data.variable_price ? 'Sí — el vendedor ingresa el precio al vender' : 'No — usar el precio base siempre'
                                     }

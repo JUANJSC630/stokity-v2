@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ProductRequest;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\ProductPresentation;
@@ -134,7 +135,7 @@ class StockMovementController extends Controller
                 'required', 'integer',
                 $request->input('type') === 'adjustment' ? 'min:0' : 'min:1',
             ],
-            'unit_cost' => 'nullable|numeric|min:0',
+            'unit_cost' => 'nullable|numeric|min:0|max:'.ProductRequest::MAX_PRICE,
             'supplier_id' => ['nullable', TenantExists::in('suppliers')],
             'reference' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:1000',
