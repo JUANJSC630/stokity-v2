@@ -3,6 +3,7 @@ import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -196,7 +197,9 @@ export default function Branches({ branches, filters = { search: '', status: 'al
                             <p className="text-sm text-muted-foreground">Prueba con otra búsqueda o crea una sucursal nueva.</p>
                         </div>
                     ) : isWide ? (
-                        <BranchTable branches={branches.data} />
+                        <TableScroll>
+                            <BranchTable branches={branches.data} />
+                        </TableScroll>
                     ) : (
                         <PullToRefresh onRefresh={refresh}>{() => <BranchCards branches={branches.data} />}</PullToRefresh>
                     )}

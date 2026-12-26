@@ -7,6 +7,7 @@ import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
@@ -276,7 +277,9 @@ export default function StockMovementsIndex({ movements, branches, products, fil
                             <p className="text-sm text-muted-foreground">Prueba con otros filtros o registra un movimiento.</p>
                         </div>
                     ) : isWide ? (
-                        <MovementTable movements={movements.data} showProduct caption="Movimientos de stock" />
+                        <TableScroll>
+                            <MovementTable movements={movements.data} showProduct caption="Movimientos de stock" />
+                        </TableScroll>
                     ) : (
                         <PullToRefresh onRefresh={refresh}>{() => <MovementCards movements={movements.data} showProduct />}</PullToRefresh>
                     )}

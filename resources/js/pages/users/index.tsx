@@ -2,6 +2,7 @@ import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { UserCards, UserTable } from '@/components/users/user-list';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
@@ -181,7 +182,9 @@ export default function Users({ users, filters = { search: '', status: 'all' } }
                             <p className="text-sm text-muted-foreground">Prueba con otra búsqueda o crea un usuario nuevo.</p>
                         </div>
                     ) : isWide ? (
-                        <UserTable users={users.data} />
+                        <TableScroll>
+                            <UserTable users={users.data} />
+                        </TableScroll>
                     ) : (
                         <PullToRefresh onRefresh={refresh}>{() => <UserCards users={users.data} />}</PullToRefresh>
                     )}

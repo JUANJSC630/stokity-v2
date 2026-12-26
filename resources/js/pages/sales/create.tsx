@@ -8,6 +8,7 @@ import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct, searchProductsByCode } from '@/lib/barcode-scanner';
@@ -567,63 +568,67 @@ export default function Create({ branches, clients }: Props) {
                                         </SwipeActions>
                                     </div>
 
-                                    <table className="hidden w-full text-sm md:table">
-                                        <caption className="sr-only">Productos en la venta</caption>
-                                        <thead>
-                                            <tr className="border-y border-border/40 bg-muted/20 text-[11px] tracking-wide text-muted-foreground uppercase">
-                                                <th scope="col" className="px-5 py-2.5 text-left font-medium">
-                                                    Producto
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-center font-medium">
-                                                    Cantidad
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                                                    Precio
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                                                    Impuesto
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                                                    Subtotal
-                                                </th>
-                                                <th scope="col" className="w-14 px-5 py-2.5">
-                                                    <span className="sr-only">Quitar</span>
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border/40">
-                                            {saleProducts.map((sp) => (
-                                                <tr key={sp.product.id}>
-                                                    <td className="px-5 py-2.5 font-medium">{sp.product.name}</td>
-                                                    <td className="px-3 py-2.5">
-                                                        <div className="flex justify-center">
-                                                            <QuantityStepper
-                                                                quantity={sp.quantity}
-                                                                max={sp.product.stock}
-                                                                name={sp.product.name}
-                                                                onChange={(qty) => handleChangeQuantity(sp.product.id, qty)}
-                                                            />
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-3 py-2.5 text-right tabular-nums">{formatCOP(sp.product.sale_price)}</td>
-                                                    <td className="px-3 py-2.5 text-right text-muted-foreground tabular-nums">
-                                                        {sp.product.tax || 0}%
-                                                    </td>
-                                                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatCOP(sp.subtotal)}</td>
-                                                    <td className="px-5 py-2.5">
-                                                        <button
-                                                            type="button"
-                                                            aria-label={`Quitar ${sp.product.name}`}
-                                                            onClick={() => handleRemoveProduct(sp.product.id)}
-                                                            className="flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
-                                                        >
-                                                            <X className="size-4" aria-hidden="true" />
-                                                        </button>
-                                                    </td>
+                                    <TableScroll>
+                                        <table className="hidden w-full text-sm md:table">
+                                            <caption className="sr-only">Productos en la venta</caption>
+                                            <thead>
+                                                <tr className="border-y border-border/40 bg-muted/20 text-[11px] tracking-wide text-muted-foreground uppercase">
+                                                    <th scope="col" className="px-5 py-2.5 text-left font-medium">
+                                                        Producto
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-center font-medium">
+                                                        Cantidad
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                                                        Precio
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                                                        Impuesto
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                                                        Subtotal
+                                                    </th>
+                                                    <th scope="col" className="w-14 px-5 py-2.5">
+                                                        <span className="sr-only">Quitar</span>
+                                                    </th>
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                            </thead>
+                                            <tbody className="divide-y divide-border/40">
+                                                {saleProducts.map((sp) => (
+                                                    <tr key={sp.product.id}>
+                                                        <td className="px-5 py-2.5 font-medium">{sp.product.name}</td>
+                                                        <td className="px-3 py-2.5">
+                                                            <div className="flex justify-center">
+                                                                <QuantityStepper
+                                                                    quantity={sp.quantity}
+                                                                    max={sp.product.stock}
+                                                                    name={sp.product.name}
+                                                                    onChange={(qty) => handleChangeQuantity(sp.product.id, qty)}
+                                                                />
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums">{formatCOP(sp.product.sale_price)}</td>
+                                                        <td className="px-3 py-2.5 text-right text-muted-foreground tabular-nums">
+                                                            {sp.product.tax || 0}%
+                                                        </td>
+                                                        <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                                                            {formatCOP(sp.subtotal)}
+                                                        </td>
+                                                        <td className="px-5 py-2.5">
+                                                            <button
+                                                                type="button"
+                                                                aria-label={`Quitar ${sp.product.name}`}
+                                                                onClick={() => handleRemoveProduct(sp.product.id)}
+                                                                className="flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                                                            >
+                                                                <X className="size-4" aria-hidden="true" />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </TableScroll>
                                 </>
                             )}
                         </Section>
