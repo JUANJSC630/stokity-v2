@@ -316,7 +316,7 @@ export default function FinancesIndex({
                 </section>
 
                 <div className={cn('grid grid-cols-2 gap-3', showReceivables ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
-                    <Kpi label="Ingresos netos" tone="text-blue-600 dark:text-blue-400" hint="Ventas menos devoluciones del periodo">
+                    <Kpi label="Ingresos netos" tone="text-blue-600 dark:text-blue-400" hint="Ventas pagadas y abonos, menos devoluciones">
                         <RollingNumber value={netRevenue} format={formatPesos} intro />
                     </Kpi>
                     <Kpi
@@ -363,7 +363,7 @@ export default function FinancesIndex({
                                 <tbody>
                                     <StatementRow
                                         label="Ingresos por ventas"
-                                        hint="Ventas pagadas al momento y abonos de crédito del período"
+                                        hint="Ventas pagadas al momento y abonos de crédito del período. Una venta a crédito no suma por sí sola, y una devuelta por completo suma aquí y se resta en Devoluciones"
                                         value={revenue}
                                     />
                                     {returnsTotal > 0 && (

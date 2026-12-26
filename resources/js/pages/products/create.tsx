@@ -1,4 +1,5 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
+import { LotFields, LotWarningDialog } from '@/components/batches/lot-fields';
 import { ImageUpload } from '@/components/image-upload';
 import { ControlFlagsFields, emptyControlFlags, type ControlFlagsData } from '@/components/products/control-flags';
 import { DrugInfoFields, emptyDrugInfo, type DrugInfoData } from '@/components/products/drug-info-fields';
@@ -14,6 +15,7 @@ import {
     VatTreatmentField,
 } from '@/components/products/product-fields';
 import { emptyStorefrontInfo, StorefrontInfoFields, type StorefrontInfoData } from '@/components/products/storefront-info-fields';
+import { supplierError, SupplierLinks, type SupplierLink } from '@/components/products/supplier-links';
 import { TagPicker } from '@/components/products/tag-picker';
 import { FormPanel, INPUT_CLASS, LabeledField, OptionSelect } from '@/components/sales/form-fields';
 import { ScanButton } from '@/components/scanner/scan-button';
@@ -27,10 +29,9 @@ import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import { useWebStore } from '@/hooks/use-web-store';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
-import { type Branch, type BreadcrumbItem, type Category, type ProductTag } from '@/types';
+import { type Branch, type BreadcrumbItem, type Category, type ProductTag, type Supplier } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
 import axios from 'axios';
-import Cookies from 'js-cookie';
 import { ArrowLeft, Loader2, Save, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
@@ -38,6 +39,7 @@ interface CreateProductProps {
     categories: Category[];
     branches: Branch[];
     tags?: ProductTag[];
+    suppliers?: Supplier[];
     userBranchId?: number | null;
     /** Only sent while the optional "presentations" module is on. */
     unitPriceRounding?: number | null;
@@ -49,7 +51,14 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Crear', href: '/products/create' },
 ];
 
-export default function Create({ categories = [], branches = [], tags = [], userBranchId = null, unitPriceRounding = null }: CreateProductProps) {
+export default function Create({
+    categories = [],
+    branches = [],
+    tags = [],
+    suppliers = [],
+    userBranchId = null,
+    unitPriceRounding = null,
+}: CreateProductProps) {
     const onBrand = useOnBrandColor();
     const { can } = usePermissions();
     const hasWebStore = useWebStore();
@@ -57,6 +66,9 @@ export default function Create({ categories = [], branches = [], tags = [], user
     const hasDrugInfo = moduleEnabled('drug_info');
     const hasControls = moduleEnabled('controlled_drugs');
     const hasPresentations = moduleEnabled('presentations');
+    // Optional "batches" module: the opening stock can go in under its lot.
+    const capturesLots = moduleEnabled('batches') && can('batches.manage');
+    const [lotWarning, setLotWarning] = useState<string | null>(null);
 
     // Rastrear si el usuario ingresó explícitamente el precio de venta
     const [salePriceTouched, setSalePriceTouched] = useState(false);
@@ -64,12 +76,6 @@ export default function Create({ categories = [], branches = [], tags = [], user
     // Estado para el diálogo de error
     const [dialogOpen, setDialogOpen] = useState(false);
     const [dialogMsg, setDialogMsg] = useState('');
-
-    // Obtener el valor del impuesto desde las cookies o usar 19 por defecto
-    const defaultTax = (() => {
-        const cookieValue = Cookies.get('stokity_product_tax');
-        return cookieValue !== undefined ? Number(cookieValue) : 19;
-    })();
 
     // Configurar formulario con Inertia
     const form = useForm<
@@ -85,7 +91,7 @@ export default function Create({ categories = [], branches = [], tags = [], user
             discount_ends_on: string;
             commission_percent: number | '';
             vat_treatment: '' | 'exempt' | 'excluded';
-            tax: number;
+            tax: number | '';
             stock: number | '';
             min_stock: number | '';
             category_id: string;
@@ -93,6 +99,10 @@ export default function Create({ categories = [], branches = [], tags = [], user
             status: boolean;
             image: File | null;
             tag_ids: number[];
+            suppliers?: SupplierLink[];
+            batch_number?: string;
+            expires_at?: string;
+            lot_warning?: string;
         } & StorefrontInfoData &
             Partial<DrugInfoData> &
             Partial<ControlFlagsData> &
@@ -109,7 +119,7 @@ export default function Create({ categories = [], branches = [], tags = [], user
         discount_ends_on: '',
         commission_percent: '',
         vat_treatment: '',
-        tax: defaultTax,
+        tax: '',
         stock: '',
         min_stock: '',
         category_id: '',
@@ -122,6 +132,8 @@ export default function Create({ categories = [], branches = [], tags = [], user
         ...(hasDrugInfo ? emptyDrugInfo() : {}),
         ...(hasControls ? emptyControlFlags() : {}),
         ...(hasPresentations ? emptyPresentations() : {}),
+        ...(capturesLots ? { batch_number: '', expires_at: '' } : {}),
+        ...(suppliers.length > 0 ? { suppliers: [] as SupplierLink[] } : {}),
     });
 
     useScrollToError(form.errors);
@@ -151,12 +163,6 @@ export default function Create({ categories = [], branches = [], tags = [], user
         }
     };
 
-    // Función para cambiar el impuesto y guardar en cookies
-    const handleTaxChange = (newTax: number) => {
-        form.setData('tax', newTax);
-        Cookies.set('stokity_product_tax', String(newTax), { expires: 365 });
-    };
-
     // Manejar envío del formulario
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -164,15 +170,33 @@ export default function Create({ categories = [], branches = [], tags = [], user
             form.setError('sale_price', 'El precio de venta es obligatorio.');
             return;
         }
+        if (form.data.tax === '') {
+            form.setError('tax', 'Elige el IVA del producto.');
+            return;
+        }
+        save();
+    };
+
+    const save = () =>
         form.post('/products', {
             forceFormData: true,
-            onSuccess: () => {},
+            onError: (errors) => setLotWarning(errors.lot_warning ?? null),
         });
+
+    const saveConfirmedLot = () => {
+        setLotWarning(null);
+        form.transform((data) => ({ ...data, confirm_lot: true }));
+        save();
+        form.transform((data) => data);
     };
+
+    // A product can only have suppliers of its own branch.
+    const branchSuppliers = suppliers.filter((supplier) => String(supplier.branch_id) === form.data.branch_id);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Crear" />
+            <LotWarningDialog warning={lotWarning} onCancel={() => setLotWarning(null)} onConfirm={saveConfirmedLot} />
             {/* Diálogo de error */}
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogContent>
@@ -325,6 +349,7 @@ export default function Create({ categories = [], branches = [], tags = [], user
                                     value={form.data.branch_id.toString()}
                                     onValueChange={(value) => {
                                         form.setData('branch_id', value);
+                                        if (form.data.suppliers?.length) form.setData('suppliers', []);
                                         form.clearErrors('branch_id');
                                     }}
                                     options={branches}
@@ -377,12 +402,15 @@ export default function Create({ categories = [], branches = [], tags = [], user
                             <TaxField
                                 value={form.data.tax}
                                 error={form.errors.tax}
-                                hint="Porcentaje de impuesto aplicado al producto (ej: 19 para IVA)."
+                                hint={
+                                    hasDrugInfo || hasControls
+                                        ? 'Muchos medicamentos están excluidos de IVA: confírmalo en la factura del proveedor.'
+                                        : 'Elige el que lleve el producto; no hay uno por defecto.'
+                                }
                                 onInput={(value) => {
                                     form.setData('tax', value);
                                     form.clearErrors('tax');
                                 }}
-                                onToggle={() => handleTaxChange(form.data.tax === 19 ? 0 : 19)}
                             />
                             {isService && (
                                 <SwitchRow
@@ -413,7 +441,7 @@ export default function Create({ categories = [], branches = [], tags = [], user
                             {moduleEnabled('einvoicing') && (
                                 <VatTreatmentField
                                     value={form.data.vat_treatment}
-                                    tax={Number(form.data.tax)}
+                                    tax={form.data.tax}
                                     onChange={(value) => {
                                         form.setData('vat_treatment', value);
                                         form.clearErrors('vat_treatment');
@@ -463,6 +491,30 @@ export default function Create({ categories = [], branches = [], tags = [], user
                                         form.setData('min_stock', value);
                                         form.clearErrors('min_stock');
                                     }}
+                                />
+                                {capturesLots && Number(form.data.stock) > 0 && (
+                                    <LotFields
+                                        batchNumber={form.data.batch_number ?? ''}
+                                        expiresAt={form.data.expires_at ?? ''}
+                                        onChange={(key, value) => {
+                                            form.setData(key, value);
+                                            form.clearErrors(key);
+                                        }}
+                                        errors={form.errors}
+                                    />
+                                )}
+                            </FormPanel>
+                        </div>
+                    )}
+
+                    {!isService && branchSuppliers.length > 0 && (
+                        <div className="lg:col-start-1">
+                            <FormPanel title="Proveedores" description="Opcional. Con su precio acordado y el código de su catálogo.">
+                                <SupplierLinks
+                                    suppliers={branchSuppliers}
+                                    links={form.data.suppliers ?? []}
+                                    onChange={(links) => form.setData('suppliers', links)}
+                                    error={supplierError(form.errors)}
                                 />
                             </FormPanel>
                         </div>

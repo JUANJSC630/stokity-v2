@@ -1,4 +1,6 @@
 import { sellableStock } from '@/components/batches/expiry-meta';
+import { Can } from '@/components/can';
+import { ClosedDrawerNotice } from '@/components/cash/closed-drawer-notice';
 import { useConfirm } from '@/components/confirm-dialog';
 import PaymentMethodSelect from '@/components/PaymentMethodSelect';
 import { CartLine } from '@/components/pos/cart-line';
@@ -21,6 +23,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { usePolling } from '@/hooks/use-polling';
 import { usePrinter } from '@/hooks/use-printer';
 import { useSavedCart } from '@/hooks/use-saved-cart';
@@ -29,11 +32,12 @@ import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, toDateInput } from '@/lib/format';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
 import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
+import { saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type SharedData } from '@/types';
 import type { Product } from '@/types/product';
@@ -126,6 +130,7 @@ export default function PosIndex({
     const { confirm, dialog } = useConfirm();
     const { auth } = usePage<SharedData>().props;
     const { moduleEnabled } = useModules();
+    const { can } = usePermissions();
     const onBrand = useOnBrandColor();
 
     // Polling: refresh clients, session state and pending sales count every 60 seconds
@@ -246,13 +251,11 @@ export default function PosIndex({
     };
 
     // --- Totals ---
-    const net = cart.reduce((s, i) => s + i.subtotal, 0);
-    const tax = cart.reduce((s, i) => s + i.subtotal * ((i.product.tax || 0) / 100), 0);
-    const gross = net + tax;
-    const dVal = parseFloat(discountValue) || 0;
-    const discountAmount =
-        discountType === 'percentage' ? Math.round(gross * (dVal / 100) * 100) / 100 : discountType === 'fixed' ? Math.min(dVal, gross) : 0;
-    const total = Math.max(0, gross - discountAmount);
+    const { net, tax, savings, total } = saleTotals(
+        cart.map((i) => ({ subtotal: i.subtotal, tax: i.product.tax })),
+        discountType,
+        discountValue,
+    );
     // An empty "Recibido" box means the exact amount: most cash sales need no change.
     const received = amountPaid > 0 ? amountPaid : total;
     const change = Math.max(0, received - total);
@@ -518,11 +521,21 @@ export default function PosIndex({
 
     function handleAddMovement(e: React.FormEvent) {
         e.preventDefault();
+        submitMovement();
+    }
+
+    function submitMovement(confirmOverExpected = false) {
         if (!currentSession) return;
         setSubmittingSession(true);
         router.post(
             route('cash-sessions.movements.store', currentSession.id),
-            { type: movementType, amount: movementAmount, concept: movementConcept, notes: movementNotes },
+            {
+                type: movementType,
+                amount: movementAmount,
+                concept: movementConcept,
+                notes: movementNotes,
+                confirm_over_expected: confirmOverExpected,
+            },
             {
                 onSuccess: () => {
                     setShowMovementModal(false);
@@ -531,7 +544,16 @@ export default function PosIndex({
                     setMovementNotes('');
                     toast.success(movementType === 'cash_in' ? 'Ingreso registrado' : 'Egreso registrado');
                 },
-                onError: (errors) => {
+                onError: async (errors) => {
+                    if (errors.over_expected) {
+                        const accepted = await confirm({
+                            title: '¿Retirar más de lo que hay en la caja?',
+                            description: errors.over_expected,
+                            confirmLabel: 'Registrar egreso',
+                        });
+                        if (accepted) submitMovement(true);
+                        return;
+                    }
                     Object.values(errors).forEach((msg) => toast.error(String(msg)));
                 },
                 onFinish: () => setSubmittingSession(false),
@@ -1195,6 +1217,23 @@ export default function PosIndex({
                     </div>
                 )}
 
+                {!currentSession && !requireCashSession && (
+                    <ClosedDrawerNotice
+                        className="border-b border-amber-200 dark:border-amber-800"
+                        action={
+                            <button
+                                type="button"
+                                onClick={() => setShowOpenSessionModal(true)}
+                                className="h-9 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
+                            >
+                                Abrir mi caja
+                            </button>
+                        }
+                    >
+                        Tu caja está cerrada: el efectivo que cobres no entrará en ningún cierre.
+                    </ClosedDrawerNotice>
+                )}
+
                 {/* ── Panels (LEFT + RIGHT) — stacked on mobile, side-by-side on desktop ── */}
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
                     {/* ── LEFT: Search + Results ── */}
@@ -1258,20 +1297,22 @@ export default function PosIndex({
                                 inputRef={clientRef}
                             />
 
-                            <button
-                                type="button"
-                                onClick={openPendingPanel}
-                                className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 md:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
-                                title="Cotizaciones pendientes"
-                                aria-label="Cotizaciones pendientes"
-                            >
-                                <ClipboardList className="size-4" aria-hidden="true" />
-                                {pendingCount > 0 && (
-                                    <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white">
-                                        {pendingCount}
-                                    </span>
-                                )}
-                            </button>
+                            <Can permission="sales.manage_pending">
+                                <button
+                                    type="button"
+                                    onClick={openPendingPanel}
+                                    className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 md:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                    title="Cotizaciones pendientes"
+                                    aria-label="Cotizaciones pendientes"
+                                >
+                                    <ClipboardList className="size-4" aria-hidden="true" />
+                                    {pendingCount > 0 && (
+                                        <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white">
+                                            {pendingCount}
+                                        </span>
+                                    )}
+                                </button>
+                            </Can>
 
                             {cart.length > 0 && (
                                 <button
@@ -1388,10 +1429,8 @@ export default function PosIndex({
                                                     placeholder="0"
                                                 />
                                             ))}
-                                        {discountAmount > 0 && (
-                                            <span className="ml-auto text-sm font-semibold text-red-600 tabular-nums">
-                                                − {formatCOP(discountAmount)}
-                                            </span>
+                                        {savings > 0 && (
+                                            <span className="ml-auto text-sm font-semibold text-red-600 tabular-nums">− {formatCOP(savings)}</span>
                                         )}
                                     </div>
                                 )}
@@ -1485,7 +1524,7 @@ export default function PosIndex({
                                             <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
                                             <span className="truncate">{activePendingId ? 'Actualizar cotización' : 'Guardar cotización'}</span>
                                         </button>
-                                        {moduleEnabled('credits') && (
+                                        {moduleEnabled('credits') && can('credits.create') && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -1534,10 +1573,11 @@ export default function PosIndex({
                 type={creditType}
                 onSelectType={(key) => {
                     setCreditType(key);
+                    if (key === 'hold') setCreditInitialPayment(0);
                     if (key === 'installments') {
                         const d = new Date();
                         d.setMonth(d.getMonth() + creditInstallments);
-                        setCreditDueDate(d.toISOString().slice(0, 10));
+                        setCreditDueDate(toDateInput(d));
                     } else if (key !== 'due_date') {
                         setCreditDueDate('');
                     }
@@ -1547,7 +1587,7 @@ export default function PosIndex({
                     setCreditInstallments(n);
                     const d = new Date();
                     d.setMonth(d.getMonth() + n);
-                    setCreditDueDate(d.toISOString().slice(0, 10));
+                    setCreditDueDate(toDateInput(d));
                 }}
                 dueDate={creditDueDate}
                 onDueDateChange={setCreditDueDate}

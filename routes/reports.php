@@ -37,6 +37,9 @@ Route::middleware(['auth', 'verified', BranchFilterMiddleware::class, 'can:repor
         // Balance de caja por sucursal
         Route::get('/cash-balance', [ReportController::class, 'cashBalance'])->name('cash-balance');
 
+        // Efectivo cobrado sin una caja abierta
+        Route::get('/cash-outside', [ReportController::class, 'cashOutside'])->name('cash-outside');
+
         // Reporte de devoluciones
         Route::get('/returns', [ReportController::class, 'returnsReport'])->name('returns');
         Route::get('/returns/export/pdf', [ReportController::class, 'exportReturnsPdf'])->name('returns.export.pdf');

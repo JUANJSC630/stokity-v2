@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Switch } from '@/components/ui/switch';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { usePolling } from '@/hooks/use-polling';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,9 @@ export default function PaymentMethodsIndex({ paymentMethods }: Props) {
 
     const isWide = useMediaQuery('(min-width: 768px)');
     const onBrand = useOnBrandColor();
+    const { can } = usePermissions();
+    const canUpdate = can('payment_methods.update');
+    const canDelete = can('payment_methods.delete');
     const [items, setItems] = useState<PaymentMethod[]>(paymentMethods);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [paymentMethodToDelete, setPaymentMethodToDelete] = useState<PaymentMethod | null>(null);
@@ -107,21 +111,25 @@ export default function PaymentMethodsIndex({ paymentMethods }: Props) {
                         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Métodos de Pago</h1>
                         <p className="text-sm text-muted-foreground">Con qué te pagan tus clientes y en qué orden aparecen en el POS</p>
                     </div>
-                    <Link
-                        href="/payment-methods/create"
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
-                        style={{ color: onBrand.hex }}
-                    >
-                        <Plus className="size-4" aria-hidden="true" />
-                        Nuevo Método de Pago
-                    </Link>
+                    {can('payment_methods.create') && (
+                        <Link
+                            href="/payment-methods/create"
+                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                            style={{ color: onBrand.hex }}
+                        >
+                            <Plus className="size-4" aria-hidden="true" />
+                            Nuevo Método de Pago
+                        </Link>
+                    )}
                 </div>
 
                 <section className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
                     <div className="border-b border-border/60 p-4 sm:p-5">
                         <h2 className="text-base font-semibold">Gestionar Métodos de Pago</h2>
                         <p className="text-sm text-muted-foreground">
-                            {isWide ? (
+                            {!canUpdate ? (
+                                'En este orden aparecen en el POS'
+                            ) : isWide ? (
                                 <>
                                     Arrastra <GripVertical className="inline size-3.5 align-middle text-muted-foreground/70" aria-hidden="true" />{' '}
                                     para cambiar el orden en el que aparecen en el POS
@@ -147,14 +155,14 @@ export default function PaymentMethodsIndex({ paymentMethods }: Props) {
                                     <th className="px-3 py-3">Código</th>
                                     <th className="px-3 py-3">Descripción</th>
                                     <th className="px-3 py-3">Estado</th>
-                                    <th className="py-3 pr-5 text-right">Acciones</th>
+                                    {(canUpdate || canDelete) && <th className="py-3 pr-5 text-right">Acciones</th>}
                                 </tr>
                             </thead>
                             <tbody>
                                 {items.map((pm, index) => (
                                     <tr
                                         key={pm.id}
-                                        draggable
+                                        draggable={canUpdate}
                                         onDragStart={() => handleDragStart(index)}
                                         onDragOver={(e) => handleDragOver(e, index)}
                                         onDrop={(e) => handleDrop(e, index)}
@@ -167,10 +175,12 @@ export default function PaymentMethodsIndex({ paymentMethods }: Props) {
                                         )}
                                     >
                                         <td className="py-3 pl-5">
-                                            <GripVertical
-                                                className="size-4 cursor-grab text-muted-foreground/50 active:cursor-grabbing"
-                                                aria-hidden="true"
-                                            />
+                                            {canUpdate && (
+                                                <GripVertical
+                                                    className="size-4 cursor-grab text-muted-foreground/50 active:cursor-grabbing"
+                                                    aria-hidden="true"
+                                                />
+                                            )}
                                         </td>
                                         <td className="px-3 py-3 font-medium">{pm.name}</td>
                                         <td className="px-3 py-3">
@@ -180,36 +190,44 @@ export default function PaymentMethodsIndex({ paymentMethods }: Props) {
                                         <td className="px-3 py-3">
                                             <Badge variant={pm.is_active ? 'default' : 'secondary'}>{pm.is_active ? 'Activo' : 'Inactivo'}</Badge>
                                         </td>
-                                        <td className="py-3 pr-4">
-                                            <div className="flex items-center justify-end gap-1">
-                                                <button
-                                                    type="button"
-                                                    className={iconButton}
-                                                    onClick={() => toggleActive(pm)}
-                                                    title={pm.is_active ? 'Desactivar' : 'Activar'}
-                                                    aria-label={pm.is_active ? 'Desactivar' : 'Activar'}
-                                                >
-                                                    {pm.is_active ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                                                </button>
-                                                <Link
-                                                    href={`/payment-methods/${pm.id}/edit`}
-                                                    title="Editar"
-                                                    aria-label="Editar"
-                                                    className={iconButton}
-                                                >
-                                                    <Edit className="size-4" />
-                                                </Link>
-                                                <button
-                                                    type="button"
-                                                    className={cn(iconButton, 'hover:text-destructive')}
-                                                    onClick={() => handleDelete(pm)}
-                                                    title="Eliminar"
-                                                    aria-label="Eliminar"
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </button>
-                                            </div>
-                                        </td>
+                                        {(canUpdate || canDelete) && (
+                                            <td className="py-3 pr-4">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    {canUpdate && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                className={iconButton}
+                                                                onClick={() => toggleActive(pm)}
+                                                                title={pm.is_active ? 'Desactivar' : 'Activar'}
+                                                                aria-label={pm.is_active ? 'Desactivar' : 'Activar'}
+                                                            >
+                                                                {pm.is_active ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                                            </button>
+                                                            <Link
+                                                                href={`/payment-methods/${pm.id}/edit`}
+                                                                title="Editar"
+                                                                aria-label="Editar"
+                                                                className={iconButton}
+                                                            >
+                                                                <Edit className="size-4" />
+                                                            </Link>
+                                                        </>
+                                                    )}
+                                                    {canDelete && (
+                                                        <button
+                                                            type="button"
+                                                            className={cn(iconButton, 'hover:text-destructive')}
+                                                            onClick={() => handleDelete(pm)}
+                                                            title="Eliminar"
+                                                            aria-label="Eliminar"
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>
@@ -226,52 +244,62 @@ export default function PaymentMethodsIndex({ paymentMethods }: Props) {
                                         </div>
                                         <div className="flex shrink-0 flex-col items-end gap-1.5">
                                             <Badge variant={pm.is_active ? 'default' : 'secondary'}>{pm.is_active ? 'Activo' : 'Inactivo'}</Badge>
-                                            <Switch
-                                                checked={pm.is_active}
-                                                onCheckedChange={() => toggleActive(pm)}
-                                                aria-label={pm.is_active ? 'Desactivar' : 'Activar'}
-                                            />
+                                            {canUpdate && (
+                                                <Switch
+                                                    checked={pm.is_active}
+                                                    onCheckedChange={() => toggleActive(pm)}
+                                                    aria-label={pm.is_active ? 'Desactivar' : 'Activar'}
+                                                />
+                                            )}
                                         </div>
                                     </div>
-                                    <div className="flex items-center justify-between gap-1">
-                                        <div className="flex items-center gap-1">
-                                            <button
-                                                type="button"
-                                                className={cn(iconButton, 'size-11 border border-border/60')}
-                                                onClick={() => moveTo(index, index - 1)}
-                                                disabled={index === 0}
-                                                aria-label={`Subir ${pm.name}`}
-                                            >
-                                                <ArrowUp className="size-4" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className={cn(iconButton, 'size-11 border border-border/60')}
-                                                onClick={() => moveTo(index, index + 1)}
-                                                disabled={index === items.length - 1}
-                                                aria-label={`Bajar ${pm.name}`}
-                                            >
-                                                <ArrowDown className="size-4" />
-                                            </button>
+                                    {(canUpdate || canDelete) && (
+                                        <div className="flex items-center justify-between gap-1">
+                                            {canUpdate && (
+                                                <div className="flex items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        className={cn(iconButton, 'size-11 border border-border/60')}
+                                                        onClick={() => moveTo(index, index - 1)}
+                                                        disabled={index === 0}
+                                                        aria-label={`Subir ${pm.name}`}
+                                                    >
+                                                        <ArrowUp className="size-4" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className={cn(iconButton, 'size-11 border border-border/60')}
+                                                        onClick={() => moveTo(index, index + 1)}
+                                                        disabled={index === items.length - 1}
+                                                        aria-label={`Bajar ${pm.name}`}
+                                                    >
+                                                        <ArrowDown className="size-4" />
+                                                    </button>
+                                                </div>
+                                            )}
+                                            <div className="ml-auto flex items-center gap-1">
+                                                {canUpdate && (
+                                                    <Link
+                                                        href={`/payment-methods/${pm.id}/edit`}
+                                                        aria-label={`Editar ${pm.name}`}
+                                                        className={cn(iconButton, 'size-11 border border-border/60')}
+                                                    >
+                                                        <Edit className="size-4" />
+                                                    </Link>
+                                                )}
+                                                {canDelete && (
+                                                    <button
+                                                        type="button"
+                                                        className={cn(iconButton, 'size-11 border border-border/60 hover:text-destructive')}
+                                                        onClick={() => handleDelete(pm)}
+                                                        aria-label={`Eliminar ${pm.name}`}
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
-                                        <div className="flex items-center gap-1">
-                                            <Link
-                                                href={`/payment-methods/${pm.id}/edit`}
-                                                aria-label={`Editar ${pm.name}`}
-                                                className={cn(iconButton, 'size-11 border border-border/60')}
-                                            >
-                                                <Edit className="size-4" />
-                                            </Link>
-                                            <button
-                                                type="button"
-                                                className={cn(iconButton, 'size-11 border border-border/60 hover:text-destructive')}
-                                                onClick={() => handleDelete(pm)}
-                                                aria-label={`Eliminar ${pm.name}`}
-                                            >
-                                                <Trash2 className="size-4" />
-                                            </button>
-                                        </div>
-                                    </div>
+                                    )}
                                 </li>
                             ))}
                         </ul>

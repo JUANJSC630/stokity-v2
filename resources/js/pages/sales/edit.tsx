@@ -6,9 +6,10 @@ import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import AppLayout from '@/layouts/app-layout';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, toDateTimeInput } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ChevronLeft, Save, Trash2 } from 'lucide-react';
@@ -38,6 +39,8 @@ interface Sale {
     tax: number;
     net: number;
     total: number;
+    /** What the discount took off before IVA: net − discount + tax = total. */
+    discount_amount?: number | null;
     payment_method: string;
     date: string;
     status: string;
@@ -68,6 +71,7 @@ function unformatCOP(value: string) {
 export default function Edit({ sale, branches, clients, sellers }: Props) {
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const onBrand = useOnBrandColor();
+    const { can } = usePermissions();
 
     // Prevenir scroll del mouse en inputs de tipo número
     useEffect(() => {
@@ -107,7 +111,7 @@ export default function Edit({ sale, branches, clients, sellers }: Props) {
         net: sale.net.toString(),
         total: sale.total.toString(),
         payment_method: sale.payment_method,
-        date: new Date(sale.date).toISOString().slice(0, 16), // Formato: YYYY-MM-DDThh:mm
+        date: toDateTimeInput(sale.date),
         status: sale.status,
     });
 
@@ -123,22 +127,22 @@ export default function Edit({ sale, branches, clients, sellers }: Props) {
         setIsDeleteDialogOpen(false);
     }
 
+    // El descuento no se edita aquí: se conserva y baja la base del impuesto, como al vender
+    const discount = Number(sale.discount_amount) || 0;
+    const saleBase = Number(sale.net) - discount;
+    const taxRate = saleBase > 0 ? Number(sale.tax) / saleBase : 0;
+
     // Calcular total cuando cambia net o tax
     function calculateTotal(netValue: string, taxValue: string) {
         const net = parseFloat(netValue) || 0;
         const tax = parseFloat(taxValue) || 0;
-        return (net + tax).toFixed(2);
+        return Math.max(0, net - discount + tax).toFixed(2);
     }
 
-    // Actualizar total cuando cambia net o tax
-    function updateTotal() {
-        form.setData('total', calculateTotal(form.data.net, form.data.tax));
-    }
-
-    // Actualizar tax cuando cambia net (asumiendo impuesto del 19%)
+    // Actualizar tax cuando cambia net, con la proporción de impuesto que ya tenía la venta
     function updateTax(netValue: string) {
         const net = parseFloat(netValue) || 0;
-        const tax = (net * 0.19).toFixed(2);
+        const tax = (Math.max(0, net - discount) * taxRate).toFixed(2);
         form.setData('tax', tax);
         form.setData('total', calculateTotal(netValue, tax));
     }
@@ -170,7 +174,10 @@ export default function Edit({ sale, branches, clients, sellers }: Props) {
                             <RollingNumber value={totalNumber} format={formatCurrency} intro />
                         </p>
                     </div>
-                    <p className="max-w-[10rem] text-right text-xs text-muted-foreground">Se recalcula al cambiar el valor neto o el impuesto.</p>
+                    <div className="max-w-[10rem] text-right text-xs text-muted-foreground">
+                        <p>Se recalcula al cambiar el valor neto o el impuesto.</p>
+                        {discount > 0 && <p>Descuento de la venta, antes de IVA: {formatCurrency(discount)}.</p>}
+                    </div>
                 </div>
 
                 <FormPanel title="Datos de la venta">
@@ -205,6 +212,7 @@ export default function Edit({ sale, branches, clients, sellers }: Props) {
                             onValueChange={(value) => form.setData('seller_id', value)}
                             options={sellers}
                             placeholder="Seleccione vendedor"
+                            disabled={!can('sales.assign_seller')}
                         />
                     </LabeledField>
 
@@ -268,7 +276,7 @@ export default function Edit({ sale, branches, clients, sellers }: Props) {
                             onChange={(e) => {
                                 const raw = unformatCOP(e.target.value);
                                 form.setData('tax', raw);
-                                updateTotal();
+                                form.setData('total', calculateTotal(form.data.net, raw));
                             }}
                             required
                         />

@@ -21,7 +21,7 @@ function Harness({ initial = [], disabled = false }: { initial?: string[]; disab
     return (
         <>
             <PermissionMatrix permissionsByModule={catalog} selected={selected} onChange={setSelected} disabled={disabled} />
-            <output data-testid="selected">{[...selected].sort().join(',')}</output>
+            <div data-testid="selected">{[...selected].sort().join(',')}</div>
         </>
     );
 }
@@ -76,12 +76,43 @@ describe('PermissionMatrix', () => {
         expect(selected()).toBe('sales.delete,sales.view');
     });
 
-    it('unchecking a prerequisite also unchecks what depends on it', () => {
+    it('says which prerequisites it checked along', () => {
+        render(<Harness />);
+
+        fireEvent.click(screen.getByLabelText('Exportar ventas'));
+
+        expect(screen.getByRole('status')).toHaveTextContent('También se marcaron: Ver ventas, Ver reportes.');
+        expect(screen.getByText('Lo necesita: Exportar ventas', { selector: '#permission-reports\\.view-hint' })).toBeInTheDocument();
+    });
+
+    it('keeps a prerequisite checked while something needs it, and says what to remove first', () => {
         render(<Harness initial={['sales.view', 'sales.delete']} />);
 
         fireEvent.click(screen.getByLabelText('Ver ventas'));
 
+        expect(selected()).toBe('sales.delete,sales.view');
+        expect(screen.getByLabelText('Ver ventas')).toBeChecked();
+        expect(screen.getByRole('status')).toHaveTextContent('Sigue marcado porque lo necesita: Eliminar ventas. Quita eso primero.');
+    });
+
+    it('lets a prerequisite go once nothing needs it', () => {
+        render(<Harness initial={['sales.view', 'sales.delete']} />);
+
+        fireEvent.click(screen.getByLabelText('Eliminar ventas'));
+        fireEvent.click(screen.getByLabelText('Ver ventas'));
+
         expect(selected()).toBe('');
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('does not lose a permission when its prerequisites are clicked one by one afterwards', () => {
+        render(<Harness />);
+
+        for (const label of ['Exportar ventas', 'Ver ventas', 'Ver reportes']) {
+            fireEvent.click(screen.getByLabelText(label));
+        }
+
+        expect(selected()).toBe('reports.view,sales.export,sales.view');
     });
 
     it('selects a whole module together with prerequisites from other modules', () => {
@@ -92,18 +123,27 @@ describe('PermissionMatrix', () => {
         expect(selected()).toBe('reports.view,sales.delete,sales.export,sales.view');
     });
 
-    it('clears a whole module and whatever depended on it', () => {
+    it('clears a whole module, except what another module still needs', () => {
         render(<Harness initial={['reports.view', 'reports.cost', 'sales.view', 'sales.export']} />);
 
         fireEvent.click(screen.getByRole('button', { name: 'Quitar todos los permisos de Reportes' }));
 
-        expect(selected()).toBe('sales.view');
+        expect(selected()).toBe('reports.view,sales.export,sales.view');
+        expect(screen.getByRole('status')).toHaveTextContent('Siguen marcados porque otros permisos los necesitan: Ver reportes.');
     });
 
-    it('explains a missing prerequisite on a checked permission', () => {
+    it('clears a module nothing else depends on', () => {
+        render(<Harness initial={['sales.view', 'sales.delete', 'sales.export', 'reports.view']} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Quitar todos los permisos de Ventas' }));
+
+        expect(selected()).toBe('reports.view');
+    });
+
+    it('explains a missing prerequisite of a loaded role by its name', () => {
         render(<Harness initial={['sales.export']} />);
 
-        expect(screen.getByText(/requiere: sales.view, reports.view/)).toBeInTheDocument();
+        expect(screen.getByText('Falta: Ver ventas, Ver reportes. Se agrega al guardar.')).toBeInTheDocument();
     });
 
     it('does not change anything when disabled', () => {

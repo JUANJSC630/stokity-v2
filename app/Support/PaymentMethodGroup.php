@@ -23,7 +23,10 @@ class PaymentMethodGroup
     public const CARD_CODES = ['credit_card', 'debit_card', 'tarjeta_credito', 'tarjeta_debito'];
 
     /** @var list<string> */
-    public const TRANSFER_CODES = ['nequi', 'daviplata', 'addi', 'transfer', 'transferencia', 'pse', 'bancolombia'];
+    public const TRANSFER_CODES = ['nequi', 'daviplata', 'addi', 'transfer', 'transferencia', 'bank_transfer', 'pse', 'bancolombia'];
+
+    /** @var array<string, string> */
+    public const LABELS = [self::CASH => 'efectivo', self::CARD => 'tarjeta', self::TRANSFER => 'transf.', self::OTHER => 'otros'];
 
     /**
      * @return 'cash'|'card'|'transfer'|'other'

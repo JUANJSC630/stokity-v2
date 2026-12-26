@@ -11,7 +11,8 @@ interface TopProduct {
     code: string;
     image?: string;
     total_quantity: number;
-    total_amount: number;
+    /** Missing for whoever may not see the income. */
+    total_amount?: number;
     sales_count: number;
 }
 
@@ -75,7 +76,9 @@ export function TopProducts({ products }: TopProductsProps) {
                                         <RollingNumber value={product.total_quantity} format={(value) => String(value)} intro />
                                         <span>uds</span>
                                     </p>
-                                    <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(product.total_amount)}</p>
+                                    {product.total_amount !== undefined && (
+                                        <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(product.total_amount)}</p>
+                                    )}
                                 </div>
                             </StaggerItem>
                         ))}
