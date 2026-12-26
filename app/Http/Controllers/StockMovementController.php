@@ -8,8 +8,7 @@ use App\Models\ProductPresentation;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
-use App\Services\Batches\BatchIntent;
-use App\Services\Batches\BatchLedger;
+use App\Services\Batches\LotIntake;
 use App\Services\PresentationService;
 use App\Services\StockMovementService;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +23,7 @@ class StockMovementController extends Controller
 {
     public function __construct(
         private StockMovementService $stockMovements,
-        private BatchLedger $batches,
+        private LotIntake $lotIntake,
         private PresentationService $presentations,
     ) {}
 
@@ -141,7 +140,8 @@ class StockMovementController extends Controller
             'notes' => 'nullable|string|max:1000',
             'movement_date' => 'required|date',
         ]);
-        $request->validate($this->lotRules($request), [], ['batch_number' => 'lote', 'expires_at' => 'fecha de vencimiento']);
+        $isIncoming = $request->input('type') === 'ingreso';
+        $request->validate($isIncoming ? $this->lotIntake->rules($request) : [], [], $this->lotIntake->attributes());
         $this->convertPresentation($request);
 
         $user = Auth::user();
@@ -166,7 +166,9 @@ class StockMovementController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request, $user, $product) {
+        $lot = $isIncoming ? $this->lotIntake->receipt($request, $product) : null;
+
+        DB::transaction(function () use ($request, $user, $product, $lot) {
             // Re-read with row lock to prevent race conditions with concurrent sales
             $locked = Product::lockForUpdate()->findOrFail($product->id);
             $previousStock = $locked->stock;
@@ -198,9 +200,7 @@ class StockMovementController extends Controller
                 supplierId: $supplierId,
                 unitCost: $request->unit_cost !== null ? (float) $request->unit_cost : null,
                 movementDate: $request->movement_date,
-                batch: $request->type === 'ingreso' && filled($request->batch_number) && $this->capturesLots()
-                    ? BatchIntent::receipt($request->batch_number, $request->expires_at)
-                    : null,
+                batch: $lot,
             );
 
             // Auto-vincular producto al proveedor en el pivot cuando es una compra o entrada con proveedor
@@ -325,25 +325,6 @@ class StockMovementController extends Controller
     }
 
     /**
-     * Lot number and expiry date of an incoming movement — only while the
-     * optional "batches" module is on and the user may register lots.
-     *
-     * @return array<string, list<string>>
-     */
-    private function lotRules(Request $request): array
-    {
-        if (! $this->capturesLots() || $request->input('type') !== 'ingreso') {
-            return [];
-        }
-
-        return [
-            'batch_number' => ['nullable', 'string', 'max:64'],
-            // A lot may have no expiry date (e.g. hardware); a date without a lot number is ignored.
-            'expires_at' => ['nullable', 'date', 'after_or_equal:2000-01-01'],
-        ];
-    }
-
-    /**
      * Goods received in a presentation (optional "presentations" module):
      * turns "3 × Caja x30 at 45.000" into 90 units at 1.500 each before the
      * usual logic, which only knows units. Nothing happens while the module
@@ -370,10 +351,5 @@ class StockMovementController extends Controller
             'unit_cost' => $request->filled('unit_cost') ? round((float) $request->input('unit_cost') / $presentation->units, 2) : null,
             'notes' => implode('. ', array_filter(["{$count} × {$presentation->name}", trim((string) $request->input('notes'))])),
         ]);
-    }
-
-    private function capturesLots(): bool
-    {
-        return $this->batches->enabled() && (bool) Auth::user()?->can('batches.manage');
     }
 }
