@@ -2,20 +2,25 @@
 
 namespace App\Services\Batches;
 
+use App\Enums\FeatureModule;
 use App\Models\Product;
 use App\Models\ProductBatch;
+use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
  * The lot number and expiry date typed when goods come in (a stock movement
  * or the opening stock of a new product), while the optional "batches"
- * module is on and the user may register lots.
+ * module is on and the user may register lots. A lot always carries its
+ * expiry date in a business that manages medicines; goods entered without a
+ * lot number are never asked for one.
  */
 class LotIntake
 {
-    public function __construct(private BatchLedger $ledger) {}
+    public function __construct(private BatchLedger $ledger, private TenantManager $tenants) {}
 
     public function enabledFor(Request $request): bool
     {
@@ -33,10 +38,24 @@ class LotIntake
 
         return [
             'batch_number' => ['nullable', 'string', 'max:64'],
-            // A lot may have no expiry date (e.g. hardware); a date without a lot number is ignored.
-            'expires_at' => ['nullable', 'date', 'after_or_equal:2000-01-01'],
+            'expires_at' => [
+                Rule::requiredIf(fn () => $this->expiryRequired() && filled($request->input('batch_number'))),
+                'nullable', 'date', 'after_or_equal:2000-01-01',
+            ],
             'confirm_lot' => ['nullable', 'boolean'],
         ];
+    }
+
+    /**
+     * Whether a lot must carry its expiry date: in a business that manages
+     * medicines (drug sheet or special-control module on) a lot without a date
+     * escapes the alerts, FEFO and the expired-sale block. Other businesses
+     * (hardware, supplies) may keep lots with no date.
+     */
+    public function expiryRequired(): bool
+    {
+        return $this->tenants->hasFeature(FeatureModule::DrugInfo->value)
+            || $this->tenants->hasFeature(FeatureModule::ControlledDrugs->value);
     }
 
     /**

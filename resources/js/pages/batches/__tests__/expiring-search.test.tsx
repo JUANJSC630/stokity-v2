@@ -1,0 +1,109 @@
+import { router } from '@inertiajs/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Expiring from '../expiring';
+
+const shared = vi.hoisted(() => ({ props: { auth: { permissions: [] as string[] }, features: [] as string[] } }));
+
+vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
+vi.mock('@inertiajs/react', () => ({
+    router: { get: vi.fn() },
+    usePage: () => shared,
+    useForm: () => ({
+        data: {},
+        errors: {},
+        processing: false,
+        setData: vi.fn(),
+        post: vi.fn(),
+        reset: vi.fn(),
+        clearErrors: vi.fn(),
+        transform: vi.fn(),
+    }),
+    Head: () => null,
+    Link: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
+        <a href={href} {...rest}>
+            {children}
+        </a>
+    ),
+}));
+vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
+
+const band = { lots: 0, units: 0, value: 0, returns_due: 0, will_not_sell: 0 };
+const baseProps = {
+    rows: [],
+    truncated: false,
+    summary: { expired: band, red: band, yellow: band, green: band, returns_due: 0, will_not_sell: 0, total: 0 },
+    months: [],
+    thresholds: { red: 60, yellow: 120 },
+    suppliers: [],
+    filters: { band: null, supplier: null, search: null as string | null },
+    today: '2026-12-11',
+};
+
+const Page = Expiring as unknown as (props: typeof baseProps) => ReactNode;
+
+const type = (value: string) => fireEvent.change(screen.getByLabelText('Buscar producto o lote'), { target: { value } });
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe('Vencimientos search', () => {
+    it('filters while typing, once the typing pauses', () => {
+        render(<Page {...baseProps} />);
+
+        type('A4B');
+        act(() => void vi.advanceTimersByTime(299));
+        expect(router.get).not.toHaveBeenCalled();
+
+        act(() => void vi.advanceTimersByTime(1));
+        expect(router.get).toHaveBeenCalledTimes(1);
+        expect(router.get).toHaveBeenCalledWith('/batches/expiring', expect.objectContaining({ search: 'A4B' }), expect.anything());
+    });
+
+    it('sends only the last text of a burst of keystrokes', () => {
+        render(<Page {...baseProps} />);
+
+        type('A');
+        act(() => void vi.advanceTimersByTime(100));
+        type('A4');
+        act(() => void vi.advanceTimersByTime(100));
+        type('A4B');
+        act(() => void vi.advanceTimersByTime(300));
+
+        expect(router.get).toHaveBeenCalledTimes(1);
+        expect(router.get).toHaveBeenCalledWith('/batches/expiring', expect.objectContaining({ search: 'A4B' }), expect.anything());
+    });
+
+    it('searches at once when Enter is pressed', () => {
+        render(<Page {...baseProps} />);
+
+        type('A4B');
+        fireEvent.submit(screen.getByLabelText('Buscar producto o lote').closest('form') ?? screen.getByLabelText('Buscar producto o lote'));
+
+        expect(router.get).toHaveBeenCalledWith('/batches/expiring', expect.objectContaining({ search: 'A4B' }), expect.anything());
+    });
+
+    it('does not search again for the text that is already applied', () => {
+        render(<Page {...baseProps} filters={{ ...baseProps.filters, search: 'A4B' }} />);
+
+        act(() => void vi.advanceTimersByTime(1000));
+
+        expect(router.get).not.toHaveBeenCalled();
+    });
+
+    it('drops the search when the box is emptied', () => {
+        render(<Page {...baseProps} filters={{ ...baseProps.filters, search: 'A4B' }} />);
+
+        type('');
+        act(() => void vi.advanceTimersByTime(300));
+
+        expect(router.get).toHaveBeenCalledWith('/batches/expiring', expect.not.objectContaining({ search: expect.anything() }), expect.anything());
+    });
+});

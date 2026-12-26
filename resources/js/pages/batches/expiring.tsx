@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Download, Printer, Search } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type Band = Exclude<ExpiryBand, 'none'>;
 
@@ -74,6 +74,8 @@ function paceText(row: ExpiryRow): { pace: string; risk: string; tone: string } 
     return { pace, risk: 'Se alcanza a vender', tone: BAND.green.text };
 }
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 export default function Expiring({ rows, truncated, summary, months, thresholds, suppliers, filters, today }: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
     const [writingOff, setWritingOff] = useState<WriteOffLot | null>(null);
@@ -90,6 +92,15 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
             replace: true,
         });
     };
+
+    useEffect(() => {
+        if ((search || null) === (filters.search || null)) {
+            return;
+        }
+        const timer = setTimeout(() => visit({ search: search || null }), SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
 
     const exportQuery = new URLSearchParams(
         Object.entries({ band: filters.band, supplier: filters.supplier, search: filters.search }).flatMap(([key, value]) =>

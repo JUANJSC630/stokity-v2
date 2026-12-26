@@ -2,6 +2,7 @@ import { INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
 import { ScanButton } from '@/components/scanner/scan-button';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useModules } from '@/hooks/use-modules';
 
 type LotField = 'batch_number' | 'expires_at';
 
@@ -14,6 +15,9 @@ interface LotFieldsProps {
 
 /** Lot number and expiry date of incoming goods (optional "batches" module). */
 export function LotFields({ batchNumber, expiresAt, onChange, errors }: LotFieldsProps) {
+    const { moduleEnabled } = useModules();
+    const expiryRequired = (moduleEnabled('drug_info') || moduleEnabled('controlled_drugs')) && batchNumber.trim() !== '';
+
     return (
         <>
             <LabeledField id="batch_number" label="Lote" error={errors.batch_number}>
@@ -38,7 +42,7 @@ export function LotFields({ batchNumber, expiresAt, onChange, errors }: LotField
                 </div>
                 <p className="text-xs text-muted-foreground">Déjalo vacío si la mercancía no trae lote.</p>
             </LabeledField>
-            <LabeledField id="expires_at" label="Vence" error={errors.expires_at}>
+            <LabeledField id="expires_at" label="Vence" required={expiryRequired} error={errors.expires_at}>
                 <input
                     id="expires_at"
                     type="date"
@@ -46,7 +50,9 @@ export function LotFields({ batchNumber, expiresAt, onChange, errors }: LotField
                     onChange={(e) => onChange('expires_at', e.target.value)}
                     className={INPUT_CLASS}
                 />
-                <p className="text-xs text-muted-foreground">Fecha de vencimiento del lote, si la tiene.</p>
+                <p className="text-xs text-muted-foreground">
+                    {expiryRequired ? 'Obligatoria para un lote de medicamentos.' : 'Fecha de vencimiento del lote, si la tiene.'}
+                </p>
             </LabeledField>
         </>
     );
