@@ -164,14 +164,14 @@ describe('daily cash balance', function () {
 });
 
 describe('sales totals', function () {
-    it('adds up the sold amount in the header of the detail export', function () {
+    it('adds up the sold amount in the header of the detail export, a sale returned in full included', function () {
         figuresDay();
 
         $csv = $this->actingAs($this->admin)
             ->get(route('reports.sales-detail.export.excel', ['date_from' => '2026-12-24', 'date_to' => '2026-12-24']))
             ->streamedContent();
 
-        expect($csv)->toContain('"Ventas completadas";4;"Monto total";25500;Promedio;6375');
+        expect($csv)->toContain('"Ventas completadas";5;"Monto total";27500;Promedio;5500');
     });
 
     it('gives the general export the figures of the screen: returned sales kept, abonos added', function () {
@@ -194,9 +194,9 @@ describe('sales totals', function () {
         $this->actingAs($this->admin)
             ->get(route('reports.sales-detail', ['date_from' => '2026-12-24', 'date_to' => '2026-12-24']))
             ->assertInertia(fn ($page) => $page
-                ->where('salesSummary.total_sales', 4)
-                ->where('salesSummary.total_amount', 25500)
-                ->where('salesSummary.average_sale', 6375));
+                ->where('salesSummary.total_sales', 5)
+                ->where('salesSummary.total_amount', 27500)
+                ->where('salesSummary.average_sale', 5500));
     });
 
     it('puts the totals in the PDF summary', function () {
@@ -208,7 +208,7 @@ describe('sales totals', function () {
         $totals = app(ReportQueryService::class)->completedTotals($rows);
         $html = app(ReportExportService::class)->generatePdfHtml($filters, $rows, $totals, [], [], [], [], []);
 
-        expect($html)->toContain('<strong>4</strong>')->toContain('<strong>$ 25.500,00</strong>');
+        expect($html)->toContain('<strong>5</strong>')->toContain('<strong>$ 27.500,00</strong>');
     });
 });
 

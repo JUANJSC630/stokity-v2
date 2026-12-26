@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\DateRangeRequest;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Sale;
@@ -26,7 +27,7 @@ class ReportController extends Controller
     /**
      * Dashboard principal de reportes
      */
-    public function index(Request $request)
+    public function index(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
 
@@ -57,7 +58,7 @@ class ReportController extends Controller
     /**
      * Reporte detallado de ventas por período
      */
-    public function salesDetail(Request $request)
+    public function salesDetail(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $groupBy = $request->get('group_by', 'day');
@@ -77,7 +78,7 @@ class ReportController extends Controller
     /**
      * Reporte de productos más vendidos
      */
-    public function productsReport(Request $request)
+    public function productsReport(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
 
@@ -106,7 +107,7 @@ class ReportController extends Controller
     /**
      * Reporte de vendedores
      */
-    public function sellersReport(Request $request)
+    public function sellersReport(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
 
@@ -135,7 +136,7 @@ class ReportController extends Controller
     /**
      * Reporte de sucursales
      */
-    public function branchesReport(Request $request)
+    public function branchesReport(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
 
@@ -156,7 +157,7 @@ class ReportController extends Controller
     /**
      * Reporte de devoluciones
      */
-    public function returnsReport(Request $request)
+    public function returnsReport(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
 
@@ -368,10 +369,10 @@ class ReportController extends Controller
     /**
      * Exportar reporte general a PDF
      */
-    public function exportPdf(Request $request)
+    public function exportPdf(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
-        $salesData = $this->queries->getSalesByPeriod($filters, 'day');
+        $salesData = $this->queries->getSalesByPeriod($filters, 'day', true);
         $topProducts = $this->queries->getTopProducts($filters, 20);
         $salesByBranch = $this->queries->getSalesByBranch($filters);
         $salesBySeller = $this->queries->getSalesBySeller($filters);
@@ -391,10 +392,10 @@ class ReportController extends Controller
     /**
      * Exportar reporte general a CSV (streaming)
      */
-    public function exportExcel(Request $request)
+    public function exportExcel(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
-        $salesData = $this->queries->getSalesByPeriod($filters, 'day');
+        $salesData = $this->queries->getSalesByPeriod($filters, 'day', true);
         $topProducts = $this->queries->getTopProducts($filters, 50);
         $salesByBranch = $this->queries->getSalesByBranch($filters);
         $salesBySeller = $this->queries->getSalesBySeller($filters);
@@ -412,7 +413,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte detallado de ventas a PDF
      */
-    public function exportSalesDetailPdf(Request $request)
+    public function exportSalesDetailPdf(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $groupBy = $request->get('group_by', 'day');
@@ -431,7 +432,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte detallado de ventas a CSV (streaming)
      */
-    public function exportSalesDetailExcel(Request $request)
+    public function exportSalesDetailExcel(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $groupBy = $request->get('group_by', 'day');
@@ -448,7 +449,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte de productos a PDF
      */
-    public function exportProductsPdf(Request $request)
+    public function exportProductsPdf(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $productsData = $this->queries->getProductsPerformance($filters);
@@ -466,7 +467,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte de productos a CSV (streaming)
      */
-    public function exportProductsExcel(Request $request)
+    public function exportProductsExcel(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $productsData = $this->queries->getProductsPerformance($filters);
@@ -483,7 +484,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte de vendedores a PDF
      */
-    public function exportSellersPdf(Request $request)
+    public function exportSellersPdf(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $sellersData = $this->queries->getSellersPerformance($filters);
@@ -500,7 +501,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte de vendedores a CSV (streaming)
      */
-    public function exportSellersExcel(Request $request)
+    public function exportSellersExcel(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $sellersData = $this->queries->getSellersPerformance($filters);
@@ -516,7 +517,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte de sucursales a PDF
      */
-    public function exportBranchesPdf(Request $request)
+    public function exportBranchesPdf(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $branchesData = $this->queries->getBranchesPerformance($filters);
@@ -532,7 +533,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte de sucursales a CSV (streaming)
      */
-    public function exportBranchesExcel(Request $request)
+    public function exportBranchesExcel(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $branchesData = $this->queries->getBranchesPerformance($filters);
@@ -548,7 +549,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte de devoluciones a PDF
      */
-    public function exportReturnsPdf(Request $request)
+    public function exportReturnsPdf(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $returnsData = $this->queries->getReturnsSummary($filters);
@@ -566,7 +567,7 @@ class ReportController extends Controller
     /**
      * Exportar reporte de devoluciones a CSV (streaming)
      */
-    public function exportReturnsExcel(Request $request)
+    public function exportReturnsExcel(DateRangeRequest $request)
     {
         $filters = $this->queries->getFilters($request);
         $returnsData = $this->queries->getReturnsSummary($filters);

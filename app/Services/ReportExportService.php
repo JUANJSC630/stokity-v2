@@ -88,7 +88,7 @@ class ReportExportService
 
         // Sales by period
         if (count($salesData) > 0) {
-            $html .= $this->salesByPeriodTable($salesData);
+            $html .= $this->salesByPeriodTable($salesData).$this->reconciliationNote($filters, $salesData, $totals);
         }
 
         // Top products
@@ -155,9 +155,7 @@ class ReportExportService
             $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
             $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
             $this->writeRow($h, ['Ventas completadas', $totals['total_sales'], 'Monto total', round($totals['total_amount'], 2), 'Promedio', round($totals['average_sale'], 2)]);
-            if (($totals['credit_payments'] ?? 0) > 0) {
-                $this->writeRow($h, ['Abonos de crédito incluidos en el monto total', round($totals['credit_payments'], 2)]);
-            }
+            $this->writeCreditPaymentsRow($h, $totals);
             $this->writeRow($h, []);
 
             if (count($salesData) > 0) {
@@ -175,6 +173,7 @@ class ReportExportService
                         $sale['pending']['total_sales'], round($sale['pending']['total_amount'], 2), round($sale['pending']['net_amount'], 2), round($sale['pending']['tax_amount'], 2), round($sale['pending']['average_sale'], 2),
                     ]);
                 }
+                $this->writeReconciliationRows($h, $filters, $salesData, $totals);
                 $this->writeRow($h, []);
             }
 
@@ -253,9 +252,6 @@ class ReportExportService
             $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
             $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
             $this->writeRow($h, ['Ventas completadas', $totals['total_sales'], 'Monto total', round($totals['total_amount'], 2), 'Promedio', round($totals['average_sale'], 2)]);
-            if (($totals['credit_payments'] ?? 0) > 0) {
-                $this->writeRow($h, ['Abonos de crédito incluidos en el monto total', round($totals['credit_payments'], 2)]);
-            }
             $this->writeRow($h, []);
 
             $this->writeRow($h, [
@@ -552,6 +548,72 @@ class ReportExportService
         }
 
         return $html.'</div>';
+    }
+
+    /**
+     * @param  resource  $h
+     * @param  array<string, mixed>  $totals
+     */
+    private function writeCreditPaymentsRow($h, array $totals): void
+    {
+        if (($totals['credit_payments'] ?? 0) > 0) {
+            $this->writeRow($h, ['Abonos de crédito incluidos en el monto total', round($totals['credit_payments'], 2)]);
+        }
+    }
+
+    /**
+     * The completed rows of the table plus the abonos are the headline's total amount.
+     *
+     * @param  array<string, mixed>  $filters
+     * @param  array<string, mixed>  $totals
+     * @return array{rows: float, abonos: float, total: float}|null
+     */
+    private function reconciliation(array $filters, $salesData, array $totals): ?array
+    {
+        if (($filters['status'] ?? 'completed') !== 'completed' || ! array_key_exists('credit_payments', $totals)) {
+            return null;
+        }
+
+        return [
+            'rows' => (float) collect($salesData)->sum('completed.total_amount'),
+            'abonos' => (float) $totals['credit_payments'],
+            'total' => (float) $totals['total_amount'],
+        ];
+    }
+
+    /**
+     * @param  resource  $h
+     * @param  array<string, mixed>  $filters
+     * @param  array<string, mixed>  $totals
+     */
+    private function writeReconciliationRows($h, array $filters, $salesData, array $totals): void
+    {
+        $check = $this->reconciliation($filters, $salesData, $totals);
+
+        if ($check === null) {
+            return;
+        }
+
+        $this->writeRow($h, ['Conciliación', 'Monto Completadas de la tabla (ventas a crédito aparte)', round($check['rows'], 2)]);
+        $this->writeRow($h, ['', 'Más abonos de crédito', round($check['abonos'], 2)]);
+        $this->writeRow($h, ['', 'Igual al monto total', round($check['total'], 2)]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  array<string, mixed>  $totals
+     */
+    private function reconciliationNote($filters, $salesData, array $totals): string
+    {
+        $check = $this->reconciliation($filters, $salesData, $totals);
+
+        if ($check === null) {
+            return '';
+        }
+
+        return '<p><strong>Conciliación:</strong> Monto de Completadas en la tabla (las ventas a crédito no suman por sí solas) $ '
+            .number_format($check['rows'], 2, ',', '.').' + abonos de crédito $ '.number_format($check['abonos'], 2, ',', '.')
+            .' = monto total $ '.number_format($check['total'], 2, ',', '.').'</p>';
     }
 
     private function salesByPeriodTable($salesData): string

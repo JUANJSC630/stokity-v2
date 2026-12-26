@@ -130,6 +130,55 @@ describe('report figures agree with each other', function () {
     });
 });
 
+describe('sections of the screen add up to the headline', function () {
+    it('counts a sale returned in full in every section', function () {
+        $returned = consistencySale(10000);
+        consistencySale(5000);
+
+        $this->actingAs($this->admin)->post(route('sales.returns.store', $returned), [
+            'products' => [['product_id' => $this->product->id, 'quantity' => 1]], 'reason' => 'Defectuoso',
+        ])->assertSessionHasNoErrors();
+
+        $dash = $this->actingAs($this->admin)->get(route('reports.index', $this->query))->assertOk()
+            ->viewData('page')['props']['dashboardData'];
+        $headline = (float) $dash['sales_summary']['current']['total_amount'];
+
+        $period = app(ReportQueryService::class)->getSalesByPeriod(
+            app(ReportQueryService::class)->getFilters(Request::create('/', 'GET', $this->query)),
+        );
+
+        expect($headline)->toBe(15000.0)
+            ->and((float) collect($dash['sales_by_branch'])->sum('total_amount'))->toBe($headline)
+            ->and((float) collect($dash['sales_by_seller'])->sum('total_amount'))->toBe($headline)
+            ->and((float) collect($dash['payment_methods'])->sum('total_amount'))->toBe($headline)
+            ->and((float) collect($dash['top_products'])->sum('total_amount'))->toBe($headline)
+            ->and((float) $period->sum('completed.total_amount'))->toBe($headline)
+            ->and((int) $period->sum('completed.total_sales'))->toBe(2);
+    });
+
+    it('lets the rows of the exported table plus the abonos explain the headline', function () {
+        consistencySale(10000);
+        $credit = CreditSale::create([
+            'branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $this->admin->id,
+            'code' => 'CR-1', 'type' => 'due_date', 'total_amount' => 30000, 'balance' => 30000,
+        ]);
+        consistencySale(30000, ['credit_sale_id' => $credit->id]);
+        CreditPayment::create([
+            'credit_sale_id' => $credit->id, 'amount' => 4000, 'payment_method' => 'cash',
+            'registered_by' => $this->admin->id, 'payment_date' => now(),
+        ]);
+
+        $csv = $this->actingAs($this->admin)->get(route('reports.export.excel', $this->query))->assertOk()->streamedContent();
+        preg_match('/"Ventas completadas";(\d+);"Monto total";([\d.]+)/', $csv, $head);
+        $rows = collect(explode("\n", $csv))->first(fn ($line) => str_starts_with($line, '2026-12-24;'));
+        $cells = str_getcsv($rows, ';');
+
+        expect((int) $head[1])->toBe((int) $cells[1])
+            ->and((float) $cells[2] + 4000.0)->toBe((float) $head[2])
+            ->and($csv)->toContain('"Igual al monto total";14000');
+    });
+});
+
 describe('inverted date range', function () {
     it('rejects an inverted range in Reports with a message', function () {
         $this->actingAs($this->admin)
@@ -145,6 +194,18 @@ describe('inverted date range', function () {
             ->get(route('finances.summary', ['period' => 'custom', 'date_from' => '2026-12-27', 'date_to' => '2026-12-20']))
             ->assertRedirect(route('finances.summary'))
             ->assertSessionHasErrors('date_to');
+    });
+
+    it('rejects a date that is not a date instead of failing with a server error', function () {
+        $this->actingAs($this->admin)->from(route('finances.summary'))
+            ->get(route('finances.summary', ['period' => 'custom', 'date_from' => 'no-es-fecha']))
+            ->assertRedirect(route('finances.summary'))
+            ->assertSessionHasErrors('date_from');
+    });
+
+    it('accepts a range with only one end', function () {
+        $this->actingAs($this->admin)->get(route('reports.index', ['date_to' => '2026-12-24']))->assertOk();
+        $this->actingAs($this->admin)->get(route('reports.index', ['date_from' => '2026-12-01']))->assertOk();
     });
 
     it('accepts a range of a single day', function () {

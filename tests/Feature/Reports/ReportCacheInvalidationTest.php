@@ -8,7 +8,10 @@ use App\Models\CreditSale;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\Tenant;
+use App\Models\User;
 use App\Services\ReportQueryService;
+use App\Tenancy\TenantManager;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 beforeEach(function () {
     Carbon::setTestNow(Carbon::parse('2026-12-24 15:00:00'));
     Cache::flush();
+    ReportQueryService::forgetScheduledBumps();
 
     BusinessSetting::factory()->create(['require_cash_session' => false]);
     PaymentMethod::factory()->create(['code' => 'cash', 'name' => 'Efectivo', 'is_active' => true]);
@@ -103,13 +107,56 @@ describe('report cache', function () {
         expect($after)->not->toBe($before);
     });
 
-    it('does not leak the refresh of one tenant to the cache of another', function () {
-        $before = ReportQueryService::cacheVersion(1);
+    it('bumps the version of the tenant that owns the saved sale and not the one of another tenant', function () {
+        $tenants = app(TenantManager::class);
+        $own = Tenant::create(['name' => 'Propio', 'slug' => 'propio', 'status' => 'active']);
+        $other = Tenant::create(['name' => 'Otro', 'slug' => 'otro', 'status' => 'active']);
+        $ownBefore = ReportQueryService::cacheVersion($own->id);
+        $otherBefore = ReportQueryService::cacheVersion($other->id);
 
-        ReportQueryService::bumpCacheVersion(2);
+        $tenants->runAs($own, fn () => Sale::factory()->create([
+            'branch_id' => $tenants->runAs($own, fn () => Branch::factory()->create())->id,
+            'seller_id' => User::factory()->create()->id,
+            'client_id' => Client::factory()->create()->id,
+        ]));
 
-        expect(ReportQueryService::cacheVersion(1))->toBe($before)
-            ->and(ReportQueryService::cacheVersion(2))->not->toBe('0');
+        expect(ReportQueryService::cacheVersion($own->id))->not->toBe($ownBefore)
+            ->and(ReportQueryService::cacheVersion($other->id))->toBe($otherBefore);
+
+        $tenants->forget();
+    });
+
+    it('bumps once per tenant per transaction, and again in the next one', function () {
+        $versions = [];
+        $tenantId = $this->branch->tenant_id;
+
+        DB::transaction(function () use (&$versions, $tenantId) {
+            sellThroughThePos();
+            $versions[] = ReportQueryService::cacheVersion($tenantId);
+        });
+        $afterFirst = ReportQueryService::cacheVersion($tenantId);
+
+        DB::transaction(fn () => sellThroughThePos());
+
+        expect($versions[0])->not->toBe($afterFirst)
+            ->and(ReportQueryService::cacheVersion($tenantId))->not->toBe($afterFirst);
+    });
+
+    it('keeps bumping after a rolled back transaction', function () {
+        $tenantId = $this->branch->tenant_id;
+
+        try {
+            DB::transaction(function () {
+                sellThroughThePos();
+                throw new RuntimeException('rollback');
+            });
+        } catch (RuntimeException) {
+        }
+        $before = ReportQueryService::cacheVersion($tenantId);
+
+        sellThroughThePos();
+
+        expect(ReportQueryService::cacheVersion($tenantId))->not->toBe($before);
     });
 
     it('refreshes the reports when a sale is cancelled (soft deleted)', function () {
@@ -119,6 +166,15 @@ describe('report cache', function () {
         $sale->delete();
 
         expect(reportsScreen()['sales_summary']['current']['total_sales'])->toBe(0);
+    });
+
+    it('shows a renamed product in the top products right away', function () {
+        sellThroughThePos();
+        expect(collect(reportsScreen()['top_products'])->first()->name)->toBe($this->product->name);
+
+        $this->product->update(['name' => 'Nombre nuevo']);
+
+        expect(collect(reportsScreen()['top_products'])->first()->name)->toBe('Nombre nuevo');
     });
 
     it('keeps serving the cache while nothing changes', function () {

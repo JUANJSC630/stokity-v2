@@ -11,11 +11,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 
 class ReportQueryService
 {
     private const CACHE_TTL = 900; // 15 minutes
+
+    /** @var array<int|string, true> */
+    private static array $scheduledBumps = [];
 
     /**
      * Current tenant id, used to scope raw DB::table() queries (which bypass the
@@ -48,7 +51,34 @@ class ReportQueryService
 
     public static function bumpCacheVersion(int|string|null $tenantId): void
     {
-        Cache::forever(self::versionKey($tenantId), (string) hrtime(true));
+        Cache::forever(self::versionKey($tenantId), (string) Str::uuid());
+    }
+
+    /**
+     * Bumps the version once the running transaction commits, however many models of the tenant were saved in it.
+     */
+    public static function bumpCacheVersionAfterCommit(int|string|null $tenantId): void
+    {
+        $key = $tenantId ?? 'none';
+
+        if (isset(self::$scheduledBumps[$key])) {
+            return;
+        }
+
+        self::$scheduledBumps[$key] = true;
+
+        DB::afterCommit(static function () use ($tenantId, $key): void {
+            unset(self::$scheduledBumps[$key]);
+            self::bumpCacheVersion($tenantId);
+        });
+    }
+
+    /**
+     * A rolled back transaction drops the bumps it had scheduled, so they can be scheduled again.
+     */
+    public static function forgetScheduledBumps(): void
+    {
+        self::$scheduledBumps = [];
     }
 
     private static function versionKey(int|string|null $tenantId): string
@@ -81,12 +111,6 @@ class ReportQueryService
             $filters['branch_id'] = $user->branch_id;
         }
 
-        if ($filters['date_from'] && $filters['date_to'] && $filters['date_from'] > $filters['date_to']) {
-            throw ValidationException::withMessages([
-                'date_to' => 'La fecha final no puede ser anterior a la fecha inicial.',
-            ]);
-        }
-
         // Default to current month when no dates specified (Bogota timezone — matches FinanceController)
         if (! $filters['date_from'] && ! $filters['date_to']) {
             $now = now('America/Bogota');
@@ -106,7 +130,7 @@ class ReportQueryService
 
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
-            $this->applyDbFilters($query, $filters, true);
+            $this->applyDbFilters($query, $filters);
             $this->leaveCreditSalesOut($query, $filters);
 
             $summary = $query->select([
@@ -120,7 +144,7 @@ class ReportQueryService
 
             $previousPeriod = $this->getPreviousPeriod($filters);
             $previousQuery = DB::table('sales')->whereNull('sales.deleted_at');
-            $this->applyDbFilters($previousQuery, $previousPeriod, true);
+            $this->applyDbFilters($previousQuery, $previousPeriod);
             $this->leaveCreditSalesOut($previousQuery, $previousPeriod);
 
             $previousSummary = $previousQuery->select([
@@ -171,7 +195,7 @@ class ReportQueryService
             $results = DB::table('sales')
                 ->join('sale_products', 'sales.id', '=', 'sale_products.sale_id')
                 ->join('products', 'sale_products.product_id', '=', 'products.id')
-                ->where('sales.status', 'completed')
+                ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
                 ->whereNull('sales.deleted_at')
                 ->when($this->tenantId(), fn ($q, $tid) => $q
                     ->where('sales.tenant_id', $tid)
@@ -342,13 +366,15 @@ class ReportQueryService
     }
 
     /**
-     * Sales grouped by time period (day/week/month/year).
+     * Sales grouped by time period (day/week/month/year). A sale returned in full counts as completed, as in the
+     * summary; with $leaveCreditSalesOut the sales of a credit are left out too (their abonos are the income),
+     * which is how the general report's rows add up to its headline.
      */
-    public function getSalesByPeriod(array $filters, string $groupBy = 'day'): \Illuminate\Support\Collection
+    public function getSalesByPeriod(array $filters, string $groupBy = 'day', bool $leaveCreditSalesOut = false): \Illuminate\Support\Collection
     {
-        $cacheKey = $this->cacheKey('sales_by_period', $filters).'_'.$groupBy;
+        $cacheKey = $this->cacheKey('sales_by_period', $filters).'_'.$groupBy.($leaveCreditSalesOut ? '_nocredit' : '');
 
-        return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters, $groupBy): \Illuminate\Support\Collection {
+        return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters, $groupBy, $leaveCreditSalesOut): \Illuminate\Support\Collection {
             $query = DB::table('sales')
                 ->whereNull('sales.deleted_at');
 
@@ -379,20 +405,26 @@ class ReportQueryService
 
             $query->whereIn('sales.status', ['completed', 'cancelled', 'credit_pending']);
 
+            $bucket = "CASE WHEN sales.status = 'cancelled' AND EXISTS (SELECT 1 FROM sale_returns WHERE sale_returns.sale_id = sales.id) THEN 'completed' ELSE sales.status END";
+
+            if ($leaveCreditSalesOut && $this->countsCreditIncome($filters)) {
+                $query->whereRaw("NOT (sales.credit_sale_id IS NOT NULL AND {$bucket} = 'completed')");
+            }
+
             $dateFormat = $this->getDateFormat($groupBy);
 
             return $query->select([
                 DB::raw("DATE_FORMAT(sales.date, '{$dateFormat}') as period"),
-                'sales.status',
+                DB::raw("{$bucket} as bucket"),
                 DB::raw('COUNT(*) as total_sales'),
                 DB::raw('COALESCE(SUM(sales.total), 0) as total_amount'),
                 DB::raw('COALESCE(SUM(sales.net), 0) as net_amount'),
                 DB::raw('COALESCE(SUM(sales.tax), 0) as tax_amount'),
                 DB::raw('COALESCE(AVG(sales.total), 0) as average_sale'),
             ])
-                ->groupBy('period', 'sales.status')
+                ->groupBy('period', 'bucket')
                 ->orderBy('period')
-                ->orderBy('sales.status')
+                ->orderBy('bucket')
                 ->get()
                 ->groupBy('period')
                 ->map(function ($periodGroup) {
@@ -417,7 +449,7 @@ class ReportQueryService
                     ];
 
                     foreach ($periodGroup as $item) {
-                        $status = $item->status;
+                        $status = $item->bucket;
                         $result[$status] = [
                             'total_sales' => (int) $item->total_sales,
                             'total_amount' => (float) $item->total_amount,
@@ -483,7 +515,7 @@ class ReportQueryService
                 ->join('sale_products', 'sales.id', '=', 'sale_products.sale_id')
                 ->join('products', 'sale_products.product_id', '=', 'products.id')
                 ->join('categories', 'products.category_id', '=', 'categories.id')
-                ->where('sales.status', 'completed')
+                ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
                 ->whereNull('sales.deleted_at')
                 ->when($this->tenantId(), fn ($q, $tid) => $q
                     ->where('sales.tenant_id', $tid)
@@ -1053,7 +1085,7 @@ class ReportQueryService
     /**
      * Apply standard sales filters to a DB query builder.
      */
-    public function applyDbFilters(\Illuminate\Database\Query\Builder $query, array $filters, bool $keepReturnedSales = false): void
+    public function applyDbFilters(\Illuminate\Database\Query\Builder $query, array $filters): void
     {
         // Tenant isolation for raw DB::table('sales') queries.
         if ($tid = $this->tenantId()) {
@@ -1082,7 +1114,7 @@ class ReportQueryService
         }
         $status = $filters['status'] ?: 'completed';
 
-        if ($status === 'completed' && $keepReturnedSales) {
+        if ($status === 'completed') {
             SaleRefunds::onlyCountedSales($query);
         } elseif ($status !== 'all') {
             $query->where('sales.status', $status);

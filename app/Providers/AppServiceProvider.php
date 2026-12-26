@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Models\TenantApiKey;
+use App\Services\ReportQueryService;
 use Illuminate\Auth\Access\Response as AccessResponse;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(DiagnosingHealth::class, fn () => DB::select('select 1'));
+        Event::listen(TransactionRolledBack::class, fn () => ReportQueryService::forgetScheduledBumps());
 
         Gate::defaultDenialResponse(AccessResponse::deny('No tienes permiso para hacer esto.'));
 
