@@ -8,10 +8,12 @@ use App\Models\CashSession;
 use App\Models\PaymentMethod;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\CashSessionTotals;
 use App\Services\Credit\CreditPaymentIncome;
 use App\Services\SaleRefunds;
 use App\Support\PaymentMethodGroup;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,13 +21,6 @@ use Inertia\Inertia;
 
 class CashSessionController extends Controller
 {
-    // Payment method code groupings
-    private const CASH_CODES = PaymentMethodGroup::CASH_CODES;
-
-    private const CARD_CODES = PaymentMethodGroup::CARD_CODES;
-
-    private const TRANSFER_CODES = PaymentMethodGroup::TRANSFER_CODES;
-
     /**
      * GET /cash-sessions/current — JSON for POS
      */
@@ -69,6 +64,9 @@ class CashSessionController extends Controller
         }
 
         $sessions = $query->paginate(20)->withQueryString();
+
+        $totals = $this->totalsFor($sessions->getCollection(), $user->can('cash_sessions.view_expected'));
+        $sessions->through(fn (CashSession $session) => array_merge($session->toArray(), $totals[$session->id] ?? []));
 
         $availableBranches = ! $user->isRestrictedToOwnBranch()
             ? \App\Models\Branch::where('status', true)->get(['id', 'name'])
@@ -146,8 +144,10 @@ class CashSessionController extends Controller
 
         $isBlind = $session->status === 'open' && ! $user->can('cash_sessions.view_expected');
 
+        $totals = $this->totalsFor(collect([$session]), ! $isBlind);
+
         return Inertia::render('cash-sessions/show', [
-            'session' => $session,
+            'session' => array_merge($session->toArray(), $totals[$session->id] ?? []),
             'movements' => $isBlind ? $this->withoutAmounts($movements) : $movements,
             'salesDetail' => $isBlind ? $this->withoutSalesTotals($salesDetail) : $salesDetail,
             'refundsByGroup' => $isBlind ? null : $this->refundsByGroup($session->id),
@@ -221,32 +221,8 @@ class CashSessionController extends Controller
                 throw new \RuntimeException('Esta sesión ya fue cerrada.');
             }
 
-            // Aggregate sales by payment method group
-            $salesByMethod = Sale::where('session_id', $session->id)
-                ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
-                ->whereNull('credit_sale_id')
-                ->selectRaw('payment_method, SUM(total) as total, COUNT(*) as count')
-                ->groupBy('payment_method')
-                ->get()
-                ->keyBy('payment_method');
-
-            $totalSalesCash = 0;
-            $totalSalesCard = 0;
-            $totalSalesTransfer = 0;
-            $totalSalesOther = 0;
-
-            foreach ($salesByMethod as $method => $row) {
-                $t = (float) $row->total;
-                if (in_array($method, self::CASH_CODES)) {
-                    $totalSalesCash += $t;
-                } elseif (in_array($method, self::CARD_CODES)) {
-                    $totalSalesCard += $t;
-                } elseif (in_array($method, self::TRANSFER_CODES)) {
-                    $totalSalesTransfer += $t;
-                } else {
-                    $totalSalesOther += $t;
-                }
-            }
+            $totals = CashSessionTotals::asColumns(app(CashSessionTotals::class)->forSession($session->id));
+            $totalSalesCash = $totals['total_sales_cash'];
 
             // Cash movements
             $movements = CashMovement::where('session_id', $session->id)->get();
@@ -271,10 +247,8 @@ class CashSessionController extends Controller
                 'closed_at' => now()->setTimezone('America/Bogota'),
                 'closing_amount_declared' => $validated['closing_amount_declared'],
                 'closing_notes' => $validated['closing_notes'] ?? null,
-                'total_sales_cash' => $totalSalesCash,
-                'total_sales_card' => $totalSalesCard,
-                'total_sales_transfer' => $totalSalesTransfer,
-                'total_sales_other' => $totalSalesOther,
+                ...$totals,
+                'totals_are_net' => true,
                 'total_cash_in' => $totalCashIn,
                 'total_cash_out' => $totalCashOut,
                 'total_refunds_cash' => $totalRefundsCash,
@@ -361,6 +335,32 @@ class CashSessionController extends Controller
         }
     }
 
+    /**
+     * What is shown beside a shift's saved columns: the sales by family of the open ones, worked out from their
+     * sales (they have no saved totals yet, and net of returns like a closed one), and for all of them the single
+     * net-of-returns sales figure. A closed shift keeps the columns it was closed with. Whoever closes blind gets
+     * nothing for the open ones, as on the shift page. The models are not modified: the figures come apart.
+     *
+     * @param  Collection<int, CashSession>  $sessions
+     * @return array<int, array<string, float|bool>>
+     */
+    private function totalsFor(Collection $sessions, bool $canSeeOpen): array
+    {
+        $visible = $sessions->filter(fn (CashSession $session) => $session->status !== 'open' || $canSeeOpen);
+        $service = app(CashSessionTotals::class);
+        $live = $service->forSessions($visible->where('status', 'open')->pluck('id')->map(fn ($id) => (int) $id)->all());
+
+        $extra = [];
+        foreach ($service->netSales($visible) as $id => $netSales) {
+            $extra[$id] = ['net_sales' => $netSales];
+            if (isset($live[$id])) {
+                $extra[$id] += CashSessionTotals::asColumns($live[$id]) + ['totals_are_net' => true];
+            }
+        }
+
+        return $extra;
+    }
+
     /** Cash that should be in the drawer right now: base + cash sales + cash in − cash out − cash refunds. */
     private function expectedCash(CashSession $session): float
     {
@@ -406,9 +406,9 @@ class CashSessionController extends Controller
      * other method than cash no longer create a movement, and the ones older
      * versions did create are left out so the lists and the expected cash agree.
      *
-     * @return \Illuminate\Support\Collection<int, \Illuminate\Database\Eloquent\Model>
+     * @return Collection<int, \Illuminate\Database\Eloquent\Model>
      */
-    private function drawerMovements(CashSession $session): \Illuminate\Support\Collection
+    private function drawerMovements(CashSession $session): Collection
     {
         $nonCashIds = app(CreditPaymentIncome::class)->nonCashMovementIds($session->id);
 
@@ -447,10 +447,10 @@ class CashSessionController extends Controller
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, \Illuminate\Database\Eloquent\Model>  $movements
+     * @param  Collection<int, \Illuminate\Database\Eloquent\Model>  $movements
      * @return list<array<string, mixed>>
      */
-    private function withoutAmounts(\Illuminate\Support\Collection $movements): array
+    private function withoutAmounts(Collection $movements): array
     {
         return $movements->map(fn ($movement) => collect($movement->toArray())->except('amount')->all())->values()->all();
     }
@@ -466,20 +466,11 @@ class CashSessionController extends Controller
 
         return $rows->map(function ($row) use ($paymentMethodNames) {
             $method = (string) data_get($row, 'payment_method', '');
-            if (in_array($method, self::CASH_CODES)) {
-                $group = 'cash';
-            } elseif (in_array($method, self::CARD_CODES)) {
-                $group = 'card';
-            } elseif (in_array($method, self::TRANSFER_CODES)) {
-                $group = 'transfer';
-            } else {
-                $group = 'other';
-            }
 
             return [
                 'method' => $method,
                 'name' => $paymentMethodNames[$method] ?? ucfirst($method),
-                'group' => $group,
+                'group' => PaymentMethodGroup::of($method),
                 'count' => (int) data_get($row, 'count', 0),
                 'total' => (float) data_get($row, 'total', 0),
             ];

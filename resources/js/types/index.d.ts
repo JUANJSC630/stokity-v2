@@ -67,6 +67,10 @@ export interface CashSession {
     total_sales_card: number;
     total_sales_transfer: number;
     total_sales_other: number;
+    /** Card, transfer and other sales were saved net of returns (shifts closed before that keep them gross). */
+    totals_are_net: boolean;
+    /** Sales net of returns (cash included), worked out the same way for the history, the page and the ticket. */
+    net_sales?: number;
     total_cash_in: number;
     total_cash_out: number;
     total_refunds_cash: number;

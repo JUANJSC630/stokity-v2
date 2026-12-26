@@ -151,7 +151,7 @@ class CreditPaymentIncome
             ->where('cm.session_id', $sessionId)
             ->where('cm.type', 'cash_in')
             ->where('cm.reference_type', 'credit_payment')
-            ->whereNotIn('cp.payment_method', PaymentMethodGroup::CASH_CODES)
+            ->tap(fn ($query) => PaymentMethodGroup::whereCash($query, 'cp.payment_method', true))
             ->pluck('cm.id')
             ->map(fn ($id) => (int) $id)
             ->all();

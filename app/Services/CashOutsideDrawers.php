@@ -27,13 +27,13 @@ class CashOutsideDrawers
             ->tap(fn ($query) => SaleRefunds::onlyCountedSales($query))
             ->whereNull('credit_sale_id')
             ->whereNull('session_id')
-            ->whereIn('payment_method', PaymentMethodGroup::CASH_CODES)
+            ->tap(fn ($query) => PaymentMethodGroup::whereCash($query))
             ->whereBetween('date', $range)
             ->when($branchId, fn ($query) => $query->where('branch_id', $branchId));
 
         $abonos = CreditPayment::query()
             ->whereNull('cash_movement_id')
-            ->whereIn('payment_method', PaymentMethodGroup::CASH_CODES)
+            ->tap(fn ($query) => PaymentMethodGroup::whereCash($query))
             ->whereBetween('payment_date', $range)
             ->when($branchId, fn (Builder $query) => $query->whereHas('creditSale', fn (Builder $credit) => $credit->where('branch_id', $branchId)));
 
