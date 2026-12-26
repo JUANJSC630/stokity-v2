@@ -194,6 +194,54 @@ describe('Dashboard', () => {
         );
     });
 
+    it('shows a seller only the blocks the server sent, with no income at all', () => {
+        render(
+            <Dashboard
+                userName="Laura"
+                metrics={{
+                    total_sales_today: 24,
+                    total_sales_month: 312,
+                    total_products: 1,
+                    total_clients: 1,
+                    total_users: 1,
+                }}
+                recentSales={[]}
+            />,
+        );
+
+        expect(screen.queryByRole('region', { name: 'Ingresos' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Este mes' })).not.toBeInTheDocument();
+        expect(screen.queryByText('Más Vendidos')).not.toBeInTheDocument();
+        expect(screen.getByText('Ventas Recientes')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Para atender' })).not.toBeInTheDocument();
+    });
+
+    it('survives the nulls a polled reload brings for the blocks that were not sent', () => {
+        const { total_revenue_today, total_revenue_month, average_sale_today, average_sale_month, ...metrics } = props.metrics;
+        void [total_revenue_today, total_revenue_month, average_sale_today, average_sale_month];
+
+        render(
+            <Dashboard
+                {...props}
+                metrics={metrics}
+                growth={null}
+                dailySales={null}
+                paymentBreakdown={null}
+                previousMonth={null}
+                topProducts={null}
+                recentSales={null}
+                salesByBranch={null}
+                pendingSales={null}
+                lowStockProducts={null}
+                overdueCredits={{ count: 0, balance: 0 }}
+            />,
+        );
+
+        expect(screen.getByText('Sin créditos vencidos.')).toBeInTheDocument();
+        expect(screen.getByText('Todo al día')).toBeInTheDocument();
+        expect(screen.queryByText('Ventas Recientes')).not.toBeInTheDocument();
+    });
+
     it('works while the daily sales are missing', () => {
         render(<Dashboard {...props} dailySales={undefined as never} />);
 

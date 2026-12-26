@@ -45,7 +45,7 @@ describe('ReportHeader', () => {
         render(<ReportHeader title="Reporte X" subtitle="Algo" onExport={onExport} />);
 
         expect(screen.getByRole('heading', { name: 'Reporte X' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /Exportar Excel/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Exportar CSV/ }));
         fireEvent.click(screen.getByRole('button', { name: /Exportar PDF/ }));
         expect(onExport.mock.calls).toEqual([['excel'], ['pdf']]);
     });

@@ -225,6 +225,16 @@ class User extends Authenticatable
         return $hidden === [] ? $names : array_values(array_diff($names, $hidden));
     }
 
+    /**
+     * The name of the user's role as the business named it, or null while the
+     * user has no role assigned (super-admin, or a user not migrated yet) —
+     * `users.role` is only an approximation for a custom role.
+     */
+    public function roleName(): ?string
+    {
+        return $this->isSuperAdmin() ? null : $this->roles->sortBy('id')->pluck('name')->first();
+    }
+
     /** Whether the permission belongs to an optional module the current tenant has off. */
     private function isHiddenByFeature(string $permission): bool
     {

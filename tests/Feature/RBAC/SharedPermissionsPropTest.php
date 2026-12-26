@@ -92,3 +92,23 @@ it('shares an empty permission list for a guest', function () {
     $permissions = $response->viewData('page')['props']['auth']['permissions'];
     expect($permissions)->toBe([]);
 });
+
+it('shares the real name of the role, also of a custom one', function (string $role) {
+    $user = app(TenantManager::class)->runAs($this->tenant, function () use ($role) {
+        \App\Models\Role::findOrCreate($role, 'web');
+        $user = User::factory()->create(['role' => 'encargado', 'branch_id' => $this->branch->id]);
+        $user->assignRole($role);
+
+        return $user;
+    });
+
+    $this->actingAs($user)->get(route('profile.edit'))->assertInertia(fn ($page) => $page->where('auth.roleName', $role));
+})->with([DefaultRoleProvisioner::ENCARGADO, 'Cajero mostrador']);
+
+it('shares no role name for a user without a role assigned', function () {
+    $user = app(TenantManager::class)->runAs($this->tenant, fn () => User::factory()->create([
+        'role' => 'vendedor', 'branch_id' => $this->branch->id,
+    ]));
+
+    $this->actingAs($user)->get(route('profile.edit'))->assertInertia(fn ($page) => $page->where('auth.roleName', null));
+});

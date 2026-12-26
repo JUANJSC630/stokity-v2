@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BusinessSetting;
 use App\Models\Client;
+use App\Models\CreditSale;
 use App\Models\SaleReturnProduct;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\Einvoicing\Municipalities;
@@ -199,7 +201,32 @@ class ClientController extends Controller
             'client' => $client,
             'sales' => $sales,
             'stats' => $stats,
+            'credit' => $this->creditBalance($client),
         ]);
+    }
+
+    /**
+     * What the client owes on active credits, or null when the user or the business has no credits.
+     *
+     * @return array{balance: float, active: int}|null
+     */
+    private function creditBalance(Client $client): ?array
+    {
+        $user = Auth::user();
+
+        if (! BusinessSetting::moduleEnabled('credits') || ! $user->can('credits.view')) {
+            return null;
+        }
+
+        $row = CreditSale::query()
+            ->where('client_id', $client->id)
+            ->whereIn('status', [CreditSale::STATUS_ACTIVE, CreditSale::STATUS_OVERDUE])
+            ->when($user->isRestrictedToOwnBranch(), fn ($q) => $q->where('branch_id', $user->branch_id))
+            ->toBase()
+            ->selectRaw('COUNT(*) as active, COALESCE(SUM(balance), 0) as balance')
+            ->first();
+
+        return ['balance' => (float) $row->balance, 'active' => (int) $row->active];
     }
 
     /**
