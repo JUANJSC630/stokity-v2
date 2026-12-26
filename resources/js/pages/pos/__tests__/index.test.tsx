@@ -13,7 +13,7 @@ import PosIndex from '../index';
 const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
     moduleConfig: {} as Record<string, boolean>,
-    permissions: ['credits.create'] as string[],
+    permissions: ['credits.create', 'sales.manage_pending'] as string[],
     play: vi.fn(),
 }));
 
@@ -219,7 +219,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     page.flash = {};
     page.moduleConfig = {};
-    page.permissions = ['credits.create'];
+    page.permissions = ['credits.create', 'sales.manage_pending'];
     window.history.replaceState({}, '', '/pos');
     vi.stubGlobal(
         'fetch',

@@ -61,7 +61,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    permissions.granted = ['sales.update', 'sales.view_deleted'];
+    permissions.granted = ['sales.create', 'sales.update', 'sales.view_deleted'];
     window.history.replaceState({}, '', '/sales');
 });
 
@@ -95,6 +95,7 @@ describe('Sales index', () => {
 
         expect(screen.queryByRole('link', { name: 'Editar venta V-1003' })).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Ver ventas eliminadas' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Nueva venta' })).not.toBeInTheDocument();
     });
 
     it('marks a credit sale', () => {
