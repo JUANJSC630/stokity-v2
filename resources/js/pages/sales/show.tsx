@@ -90,6 +90,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
     status: 'Estado',
     total: 'Total',
     payment_method: 'Método de pago',
+    date: 'Fecha y hora',
 };
 
 const ACTION =

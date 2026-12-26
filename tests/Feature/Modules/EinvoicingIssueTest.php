@@ -805,10 +805,26 @@ describe('editing an invoiced sale', function () {
         pharmInvoiced($this, $world, $sale);
         $fields = [
             'branch_id' => $sale->branch_id, 'client_id' => $sale->client_id, 'seller_id' => $sale->seller_id, 'tax' => $sale->tax, 'net' => $sale->net,
-            'total' => $sale->total, 'payment_method' => 'cash', 'date' => now()->subDay()->toDateString(), 'status' => 'completed',
+            'total' => $sale->total, 'payment_method' => 'cash', 'date' => $sale->date->format('Y-m-d\TH:i'), 'status' => 'completed',
         ];
 
         $this->actingAs($world['admin'])->put(route('sales.update', $sale), $fields)->assertSessionHas('success');
+    });
+
+    it('does not let the date of an invoiced sale change', function () {
+        (new FactusSimulator)->install();
+        $world = pharmWorld();
+        $sale = pharmSale($world, [['price' => 4500, 'quantity' => 2, 'rate' => 0]]);
+        pharmInvoiced($this, $world, $sale);
+        $fields = [
+            'branch_id' => $sale->branch_id, 'client_id' => $sale->client_id, 'seller_id' => $sale->seller_id, 'tax' => $sale->tax, 'net' => $sale->net,
+            'total' => $sale->total, 'payment_method' => 'cash', 'date' => $sale->date->copy()->addHours(5)->format('Y-m-d\TH:i'), 'status' => 'completed',
+        ];
+
+        $this->actingAs($world['admin'])->putJson(route('sales.update', $sale), $fields)->assertUnprocessable()->assertJsonValidationErrors('date');
+        $this->actingAs($world['admin'])->put(route('sales.update', $sale), $fields)->assertSessionHasErrors('date');
+
+        expect($sale->fresh()->date->equalTo($sale->date))->toBeTrue();
     });
 });
 

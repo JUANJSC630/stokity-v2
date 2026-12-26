@@ -6,6 +6,7 @@ import Edit from '../edit';
 
 const form = vi.hoisted(() => ({
     data: {} as Record<string, string>,
+    initial: {} as Record<string, string>,
     errors: {} as Record<string, string>,
     put: vi.fn(),
     setData: vi.fn(),
@@ -16,7 +17,10 @@ vi.mock('@inertiajs/react', () => ({
     router: { delete: vi.fn() },
     Head: () => null,
     Link: 'a',
-    useForm: () => form,
+    useForm: (initial: Record<string, string>) => {
+        form.initial = initial;
+        return form;
+    },
     usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' }, auth: { permissions: [] } } })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
@@ -79,6 +83,12 @@ beforeEach(() => {
 });
 
 describe('Sales edit', () => {
+    it('starts with the time of the sale in Bogotá, not in UTC', () => {
+        render(<Edit {...props} sale={{ ...sale, date: '2026-12-24T17:59:27.000000Z' }} />);
+
+        expect(form.initial.date).toBe('2026-12-24T12:59');
+    });
+
     it('lets only a user who can assign sellers change whose sale it is', () => {
         const { unmount } = render(<Edit {...props} />);
         expect(screen.getByRole('combobox', { name: /Vendedor/ })).toBeDisabled();
