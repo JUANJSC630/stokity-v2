@@ -13,7 +13,7 @@ import PosIndex from '../index';
 const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
     moduleConfig: {} as Record<string, boolean>,
-    permissions: ['credits.create', 'sales.manage_pending'] as string[],
+    permissions: ['credits.create', 'sales.manage_pending', 'cash_sessions.open', 'cash_sessions.movements', 'cash_sessions.close'] as string[],
     play: vi.fn(),
     printer: {} as Record<string, unknown>,
     userId: 7,
@@ -244,7 +244,7 @@ beforeEach(() => {
     sessionStorage.clear();
     page.flash = {};
     page.moduleConfig = {};
-    page.permissions = ['credits.create', 'sales.manage_pending'];
+    page.permissions = ['credits.create', 'sales.manage_pending', 'cash_sessions.open', 'cash_sessions.movements', 'cash_sessions.close'];
     page.printer = {};
     page.userId = 7;
     window.history.replaceState({}, '', '/pos');

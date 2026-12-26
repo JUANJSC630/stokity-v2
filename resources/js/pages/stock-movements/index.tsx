@@ -1,3 +1,4 @@
+import { Can } from '@/components/can';
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
 import { INPUT_CLASS, SELECT_TRIGGER } from '@/components/sales/form-fields';
@@ -112,14 +113,16 @@ export default function StockMovementsIndex({ movements, branches, products, fil
                             {movements.total === 1 ? 'movimiento registrado' : 'movimientos registrados'} · cada entrada y salida del inventario
                         </p>
                     </div>
-                    <Link
-                        href="/stock-movements/create"
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
-                        style={{ color: onBrand.hex }}
-                    >
-                        <Plus className="size-4" aria-hidden="true" />
-                        Nuevo Movimiento
-                    </Link>
+                    <Can permission="stock_movements.create">
+                        <Link
+                            href="/stock-movements/create"
+                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                            style={{ color: onBrand.hex }}
+                        >
+                            <Plus className="size-4" aria-hidden="true" />
+                            Nuevo Movimiento
+                        </Link>
+                    </Can>
                 </div>
 
                 <section aria-label="Filtros" className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card p-4">

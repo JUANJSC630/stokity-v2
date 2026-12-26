@@ -18,7 +18,7 @@ vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn(), visit: vi.fn(), reload: vi.fn() },
     Head: () => null,
     Link: 'a',
-    usePage: () => ({ props: { business: { brand_color: '#C4686F' } } }),
+    usePage: () => ({ props: { business: { brand_color: '#C4686F' }, auth: { permissions: ['reports.export'] } } }),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/use-polling', () => ({ usePolling: vi.fn() }));

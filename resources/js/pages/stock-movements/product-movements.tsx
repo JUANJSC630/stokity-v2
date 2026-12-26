@@ -1,3 +1,4 @@
+import { Can } from '@/components/can';
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { MovementCards, MovementTable, type MovementRow } from '@/components/stock/movement-list';
 import { Button } from '@/components/ui/button';
@@ -88,15 +89,17 @@ export default function ProductMovements({ product, movements }: Props) {
                         <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Movimientos de Stock</p>
                         <h1 className="truncate text-xl font-bold tracking-tight sm:text-2xl">{product.name}</h1>
                     </div>
-                    <Link
-                        href={`/stock-movements/create?product_id=${product.id}`}
-                        className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
-                        style={{ color: onBrand.hex }}
-                    >
-                        <Plus className="size-4" aria-hidden="true" />
-                        <span className="hidden sm:inline">Nuevo Movimiento</span>
-                        <span className="sr-only sm:hidden">Nuevo Movimiento</span>
-                    </Link>
+                    <Can permission="stock_movements.create">
+                        <Link
+                            href={`/stock-movements/create?product_id=${product.id}`}
+                            className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                            style={{ color: onBrand.hex }}
+                        >
+                            <Plus className="size-4" aria-hidden="true" />
+                            <span className="hidden sm:inline">Nuevo Movimiento</span>
+                            <span className="sr-only sm:hidden">Nuevo Movimiento</span>
+                        </Link>
+                    </Can>
                 </div>
 
                 <section

@@ -1,3 +1,4 @@
+import { Can } from '@/components/can';
 import { formatTime } from '@/lib/format';
 import type { CashSession } from '@/types';
 import { router } from '@inertiajs/react';
@@ -36,14 +37,16 @@ export function CashSessionWidget({ session, requireCashSession, onOpen, onMovem
 
     if (!session) {
         return (
-            <button
-                type="button"
-                onClick={onOpen}
-                className="flex h-10 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:px-2.5 sm:text-[11px]"
-            >
-                <span className="size-2 rounded-full bg-muted-foreground/60" aria-hidden="true" />
-                {requireCashSession ? 'Abrir caja' : 'Caja cerrada'}
-            </button>
+            <Can permission="cash_sessions.open">
+                <button
+                    type="button"
+                    onClick={onOpen}
+                    className="flex h-10 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:px-2.5 sm:text-[11px]"
+                >
+                    <span className="size-2 rounded-full bg-muted-foreground/60" aria-hidden="true" />
+                    {requireCashSession ? 'Abrir caja' : 'Caja cerrada'}
+                </button>
+            </Can>
         );
     }
 
@@ -64,40 +67,44 @@ export function CashSessionWidget({ session, requireCashSession, onOpen, onMovem
 
             {open && (
                 <div className="absolute top-full right-0 z-50 mt-1.5 w-56 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-xl">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            onMovement('cash_in');
-                            setOpen(false);
-                        }}
-                        className={ITEM}
-                    >
-                        <ArrowDownCircle className="size-4 text-emerald-600" aria-hidden="true" />
-                        Ingreso de efectivo
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            onMovement('cash_out');
-                            setOpen(false);
-                        }}
-                        className={ITEM}
-                    >
-                        <ArrowUpCircle className="size-4 text-red-500" aria-hidden="true" />
-                        Egreso de efectivo
-                    </button>
-                    <div className="my-1 border-t border-border/60" />
-                    <button
-                        type="button"
-                        onClick={() => {
-                            router.visit(route('cash-sessions.close.form', session.id));
-                            setOpen(false);
-                        }}
-                        className={`${ITEM} text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30`}
-                    >
-                        <DoorOpen className="size-4" aria-hidden="true" />
-                        Cerrar caja
-                    </button>
+                    <Can permission="cash_sessions.movements">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onMovement('cash_in');
+                                setOpen(false);
+                            }}
+                            className={ITEM}
+                        >
+                            <ArrowDownCircle className="size-4 text-emerald-600" aria-hidden="true" />
+                            Ingreso de efectivo
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onMovement('cash_out');
+                                setOpen(false);
+                            }}
+                            className={ITEM}
+                        >
+                            <ArrowUpCircle className="size-4 text-red-500" aria-hidden="true" />
+                            Egreso de efectivo
+                        </button>
+                        <div className="my-1 border-t border-border/60" />
+                    </Can>
+                    <Can any={['cash_sessions.close', 'cash_sessions.close_any']}>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                router.visit(route('cash-sessions.close.form', session.id));
+                                setOpen(false);
+                            }}
+                            className={`${ITEM} text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30`}
+                        >
+                            <DoorOpen className="size-4" aria-hidden="true" />
+                            Cerrar caja
+                        </button>
+                    </Can>
                 </div>
             )}
         </div>

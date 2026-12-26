@@ -9,8 +9,8 @@ Route::middleware(['auth', BranchFilterMiddleware::class, 'can:stock_movements.v
     Route::get('/stock-movements', [StockMovementController::class, 'index'])->name('stock-movements.index');
 
     // Static routes must come before dynamic routes to avoid conflicts
-    Route::get('/stock-movements/create', [StockMovementController::class, 'create'])->name('stock-movements.create');
-    Route::post('/stock-movements', [StockMovementController::class, 'store'])->name('stock-movements.store');
+    Route::get('/stock-movements/create', [StockMovementController::class, 'create'])->middleware('can:stock_movements.create')->name('stock-movements.create');
+    Route::post('/stock-movements', [StockMovementController::class, 'store'])->middleware('can:stock_movements.create')->name('stock-movements.store');
     Route::get('/stock-movements/{stockMovement}', [StockMovementController::class, 'show'])->name('stock-movements.show');
 
     Route::get('/products/{product}/movements', [StockMovementController::class, 'productMovements'])->name('stock-movements.product');
