@@ -39,15 +39,6 @@ class AppServiceProvider extends ServiceProvider
             // Force HTTPS scheme for all URLs
             URL::forceScheme('https');
 
-            // Trust all proxies for Railway deployment
-            Request::setTrustedProxies(['*'],
-                Request::HEADER_X_FORWARDED_FOR |
-                Request::HEADER_X_FORWARDED_HOST |
-                Request::HEADER_X_FORWARDED_PORT |
-                Request::HEADER_X_FORWARDED_PROTO |
-                Request::HEADER_X_FORWARDED_AWS_ELB
-            );
-
             // Force root URL to be HTTPS
             if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
                 URL::forceRootUrl(config('app.url'));
