@@ -671,6 +671,7 @@ class SaleController extends Controller
             'public_url' => $document?->public_url,
             'client_email' => app(ElectronicInvoiceService::class)->buyerEmail($sale),
             'customer' => app(ElectronicInvoiceService::class)->customerPrefill($sale),
+            'buyer' => app(ElectronicInvoiceService::class)->buyer($document),
             'automatic' => $this->isAutomatic(),
             'can_issue' => $user->can('einvoicing.issue') && in_array($sale->status, ['completed', 'credit_pending'], true) && $sale->wholesale_sale_id === null,
             'status' => $document?->status,
@@ -934,6 +935,7 @@ class SaleController extends Controller
             'branches' => $branches,
             'clients' => $clients,
             'sellers' => $sellers,
+            ...(app(ElectronicInvoiceService::class)->enabled() ? ['annuls_invoice' => app(ElectronicInvoiceService::class)->invoiceToAnnul($sale)] : []),
         ]);
     }
 

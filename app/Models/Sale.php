@@ -123,6 +123,11 @@ class Sale extends Model
         return $this->hasMany(SaleReturn::class);
     }
 
+    public function electronicBills(): HasMany
+    {
+        return $this->hasMany(ElectronicDocument::class)->where('kind', ElectronicDocument::KIND_BILL);
+    }
+
     public function auditLogs(): HasMany
     {
         return $this->hasMany(SaleAuditLog::class);

@@ -76,7 +76,7 @@ class BillPayloadBuilder
             'observation' => $credit === null ? "Venta {$sale->code}" : "Venta a crédito {$sale->code}",
             'payment_details' => [self::paymentDetail($sale, $credit, $totalCents)],
             'cash_rounding_amount' => self::money($roundingCents),
-            'customer' => self::customer($sale->client, $customer),
+            'customer' => self::withAddress(self::customer($sale->client, $customer), $sale),
             'items' => array_map(fn (array $line) => $line['item'], $lines),
         ];
         if ($establishment = self::establishment($sale)) {
@@ -127,7 +127,7 @@ class BillPayloadBuilder
                 'observation' => $observation,
                 'payment_details' => [self::paymentDetail($sale, $this->creditOf($sale), $targetCents)],
                 'cash_rounding_amount' => self::money($roundingCents),
-                'customer' => self::customer($sale->client, $customer),
+                'customer' => self::withAddress(self::customer($sale->client, $customer), $sale),
                 'items' => array_map(fn (array $line) => $line['item'], $lines),
             ],
             'total' => self::money($targetCents),
@@ -260,8 +260,7 @@ class BillPayloadBuilder
     /**
      * Who the invoice goes to. The law asks of the buyer only a name, an identification and an e-mail: with nothing
      * given it is "consumidor final". $given is what was written when the invoice was asked for (identification_type,
-     * identification, name, email); without it, the client of the sale. The address is sent only together with its
-     * municipality: the DIAN warns about an incomplete one, and nobody has to give it.
+     * identification, name, email); without it, the client of the sale. The address is never asked for: withAddress().
      *
      * @param  array<string, mixed>|null  $given
      * @return array<string, string>
@@ -279,8 +278,7 @@ class BillPayloadBuilder
         $document = trim((string) $client->document);
         // A document written as a NIT with its check digit ("900123456-8") is a NIT even if nobody said so: a cédula
         // never carries one. Anything else without a type is taken for a cédula.
-        $inferredNit = ! $client->identification_type && Nit::looksLikeNit($document);
-        $type = $client->identification_type ?: ($inferredNit ? '31' : '13');
+        $type = Nit::documentType($client->identification_type, $document);
         $legalOrganization = $client->legal_organization ?: ($type === '31' ? '1' : '2');
 
         $customer = self::identified($type, $document, $legalOrganization, (string) $client->name, $client->tribute_code ?: 'ZZ');
@@ -290,13 +288,8 @@ class BillPayloadBuilder
                 $customer[$key] = (string) $value;
             }
         }
-        if (filled($client->address) && filled($client->municipality_code)) {
-            $customer['address'] = (string) $client->address;
-            $customer['municipality_code'] = (string) $client->municipality_code;
-            $customer['country_code'] = 'CO';
-        }
 
-        return $customer;
+        return $customer + self::address($client->address, $client->municipality_code);
     }
 
     /**
@@ -311,14 +304,37 @@ class BillPayloadBuilder
             return self::finalConsumer($email);
         }
 
-        $type = (string) ($given['identification_type'] ?? '') ?: (Nit::looksLikeNit($document) ? '31' : '13');
+        $type = Nit::documentType($given['identification_type'] ?? null, $document);
         $legalOrganization = (string) ($given['legal_organization'] ?? '') ?: ($type === '31' ? '1' : '2');
         $customer = self::identified($type, $document, $legalOrganization, (string) ($given['name'] ?? ''), (string) ($given['tribute_code'] ?? '') ?: 'ZZ');
         if ($email !== null) {
             $customer['email'] = $email;
         }
 
-        return $customer;
+        return $customer + self::address($given['address'] ?? null, $given['municipality_code'] ?? null);
+    }
+
+    /**
+     * The DIAN wants to know where an identified buyer is (notice FAK08 on the invoice, CAK28 on the note), and nobody
+     * has to give an address at the counter: without a complete one on file it is the branch that sold, address and
+     * municipality together, never half of each.
+     *
+     * @param  array<string, string>  $customer
+     * @return array<string, string>
+     */
+    private static function withAddress(array $customer, Sale $sale): array
+    {
+        return isset($customer['address']) || $customer['identification'] === self::FINAL_CONSUMER_ID
+            ? $customer
+            : $customer + self::address($sale->branch?->address, $sale->branch?->municipality_code);
+    }
+
+    /** @return array<string, string> nothing unless both are known: the DIAN warns about half an address */
+    private static function address(?string $address, ?string $municipalityCode): array
+    {
+        return blank($address) || blank($municipalityCode)
+            ? []
+            : ['address' => mb_substr((string) $address, 0, 250), 'municipality_code' => (string) $municipalityCode, 'country_code' => 'CO'];
     }
 
     /** @return array<string, string> */

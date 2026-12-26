@@ -183,7 +183,7 @@ const SaleReturnTicket: React.FC<SaleReturnTicketProps> = ({
                 { label: 'Devol.:  ', value: String(saleReturn.code ?? saleReturn.id) },
                 { label: 'Venta:   ', value: sale.code },
                 { label: 'Fecha:   ', value: fmtDate(saleReturn.created_at) },
-                { label: 'Cliente: ', value: sale.client?.name ?? 'Consumidor Final' },
+                { label: 'Cliente: ', value: electronicCreditNote?.buyer?.name ?? sale.client?.name ?? 'Consumidor Final' },
                 ...(returnShowSeller && sale.seller ? [{ label: 'Vendedor:', value: ' ' + sale.seller.name }] : []),
                 ...(returnShowBranch && sale.branch ? [{ label: 'Sucursal:', value: ' ' + sale.branch.name }] : []),
                 ...(returnShowReason && saleReturn.reason ? [{ label: 'Motivo:  ', value: saleReturn.reason }] : []),

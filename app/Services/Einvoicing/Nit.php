@@ -47,6 +47,19 @@ class Nit
         return $parsed !== null && $parsed['dv'] !== null;
     }
 
+    /**
+     * The DIAN code of the kind of document: the chosen one, except that a number with the check digit of a NIT is one
+     * even when it was left as a cédula. Without a choice, one written as a NIT is a NIT and the rest are cédulas.
+     */
+    public static function documentType(?string $chosen, string $document): string
+    {
+        return match ((string) $chosen) {
+            '' => self::looksLikeNit($document) ? '31' : '13',
+            '13' => self::looksLikeNit($document) && self::hasValidCheckDigit($document) ? '31' : '13',
+            default => (string) $chosen,
+        };
+    }
+
     /** Whether a document written with its check digit has the right one. A document without one passes. */
     public static function hasValidCheckDigit(string $document): bool
     {

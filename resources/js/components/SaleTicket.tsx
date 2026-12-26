@@ -177,7 +177,8 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
             {[
                 { label: 'Recibo:  ', value: sale.code },
                 { label: 'Fecha:   ', value: dateStr },
-                { label: 'Cliente: ', value: sale.client?.name ?? 'Consumidor Final' },
+                { label: 'Cliente: ', value: electronicInvoice?.buyer?.name ?? sale.client?.name ?? 'Consumidor Final' },
+                ...(electronicInvoice?.buyer?.identification ? [{ label: 'Documento:', value: electronicInvoice.buyer.identification }] : []),
                 ...(config.show_seller && sale.seller ? [{ label: 'Vendedor:', value: ' ' + sale.seller.name }] : []),
                 ...(config.show_branch && sale.branch ? [{ label: 'Sucursal:', value: ' ' + sale.branch.name }] : []),
             ].map(({ label, value }) => (

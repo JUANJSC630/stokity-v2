@@ -21,6 +21,8 @@ interface Doc {
     reference_code: string;
     public_url: string | null;
     client_email: string | null;
+    /** Who the invoice was made out to: it may not be the client of the sale. */
+    buyer: string | null;
     total: string;
     environment: string;
     error: string | null;
@@ -99,7 +101,7 @@ function DocumentCard({ doc, canIssue }: { doc: Doc; canIssue: boolean }) {
                         ) : (
                             'Venta no disponible'
                         )}
-                        {doc.sale?.client && ` · ${doc.sale.client}`}
+                        {doc.buyer && ` · ${doc.buyer}`}
                         {doc.created_at && ` · ${formatDateTime(doc.created_at)}`}
                     </p>
                 </div>
@@ -211,7 +213,7 @@ export default function Index({ documents, filters, counts, can_issue }: Props) 
                 <SearchField
                     id="einvoicing-search"
                     label="Buscar facturas electrónicas"
-                    placeholder="Número, código de venta o referencia"
+                    placeholder="Número, comprador, NIT o código de venta"
                     value={search}
                     onChange={setSearch}
                     onSubmit={() => go({ search })}

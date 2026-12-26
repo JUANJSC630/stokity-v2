@@ -189,6 +189,17 @@ describe('Sales edit', () => {
         expect(router.delete).not.toHaveBeenCalled();
     });
 
+    it('warns that deleting an invoiced sale annuls its invoice with a credit note', () => {
+        const { unmount } = render(<Edit {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar venta' }));
+        expect(screen.queryByText(/nota crédito/)).not.toBeInTheDocument();
+        unmount();
+
+        render(<Edit {...props} annuls_invoice="SETP990049920" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar venta' }));
+        expect(screen.getByRole('alert')).toHaveTextContent(/SETP990049920.*nota crédito que la anula ante la DIAN/);
+    });
+
     it('goes back to the sale from cancel and from the back arrow', () => {
         render(<Edit {...props} />);
 

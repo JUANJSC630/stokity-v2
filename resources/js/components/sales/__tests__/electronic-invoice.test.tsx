@@ -78,6 +78,44 @@ describe('ElectronicInvoiceNotice', () => {
         expect(screen.getByLabelText('Nombre o razón social')).toHaveAttribute('aria-invalid', 'true');
     });
 
+    it('takes a number with check digit for a NIT without being told, and never the other way around', () => {
+        setup({});
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura electrónica' }));
+        const type = screen.getByLabelText('Tipo de documento');
+        const number = screen.getByLabelText('Número de documento');
+
+        fireEvent.change(number, { target: { value: '1020304050' } });
+        expect(type).toHaveValue('13');
+        fireEvent.change(number, { target: { value: '900.123.456-8' } });
+        expect(type).toHaveValue('31');
+
+        fireEvent.change(type, { target: { value: '41' } });
+        fireEvent.change(number, { target: { value: '900123456-8' } });
+        expect(type).toHaveValue('41');
+    });
+
+    it('offers the usual kinds of document first', () => {
+        setup({});
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura electrónica' }));
+
+        const options = Array.from(screen.getByLabelText<HTMLSelectElement>('Tipo de documento').options).map((option) => option.text);
+        expect(options.slice(0, 2)).toEqual(['Cédula de ciudadanía', 'NIT']);
+    });
+
+    it('drops the error of a field as soon as it is corrected, and only that one', () => {
+        vi.mocked(router.post).mockImplementation(((_url: string, _data: unknown, options: { onError?: (e: Record<string, string>) => void }) => {
+            options.onError?.({ 'customer.name': 'Escribe el nombre o la razón social del cliente.', 'customer.email': 'El correo no es válido.' });
+        }) as never);
+        setup({});
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura electrónica' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Emitir factura' }));
+        expect(screen.getAllByRole('alert')).toHaveLength(2);
+
+        fireEvent.change(screen.getByLabelText('Nombre o razón social'), { target: { value: 'Ana' } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent('El correo no es válido.');
+    });
+
     it('retries a waiting invoice straight away, because it already knows who it is for', () => {
         setup({ status: 'queued', error: 'Factus no pudo atender la solicitud.' });
 

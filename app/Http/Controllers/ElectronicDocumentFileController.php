@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 /**
  * What a business gives its customer of a validated electronic invoice or credit note: the PDF, the XML and an e-mail
@@ -46,13 +47,13 @@ class ElectronicDocumentFileController extends Controller
                 ? $client->sendBillEmail((string) $document->number, $data['email'])
                 : $client->sendCreditNoteEmail((string) $document->number, $data['email']);
         } catch (EinvoicingException $e) {
-            return back()->with('error', $e->getMessage());
+            throw ValidationException::withMessages(['email' => $e->getMessage()]);
         }
 
         if (! $response->successful()) {
             Log::warning('Factus did not send an electronic document by e-mail', ['document' => $document->id, 'status' => $response->status()]);
 
-            return back()->with('error', $this->reasonOf($response) ?: 'Factus no pudo enviar el correo. Inténtalo de nuevo.');
+            throw ValidationException::withMessages(['email' => $this->reasonOf($response) ?: 'Factus no pudo enviar el correo. Inténtalo de nuevo.']);
         }
 
         return back()->with('success', "Enviamos {$document->number} a {$data['email']}.");

@@ -227,13 +227,13 @@ class ElectronicInvoiceService
 
         $client = $sale->client;
         if ($client === null || BillPayloadBuilder::isFinalConsumer($client)) {
-            return ['identification_type' => '', 'identification' => '', 'name' => '', 'email' => (string) $client?->email];
+            return ['identification_type' => '', 'identification' => '', 'name' => '', 'email' => ''];
         }
 
         $document = trim((string) $client->document);
 
         return [
-            'identification_type' => (string) ($client->identification_type ?: (Nit::looksLikeNit($document) ? '31' : '13')),
+            'identification_type' => Nit::documentType($client->identification_type, $document),
             'identification' => $document,
             'name' => (string) $client->name,
             'email' => (string) $client->email,
@@ -247,14 +247,42 @@ class ElectronicInvoiceService
     public function buyerEmail(Sale $sale): ?string
     {
         $given = $this->billOf($sale)?->customer;
-        $email = $given !== null ? ($given['email'] ?? null) : $sale->client?->email;
+        $client = $sale->client;
+        // The generic client may carry a filler e-mail: an invoice must never be offered to it.
+        $email = $given !== null ? ($given['email'] ?? null) : ($client === null || BillPayloadBuilder::isFinalConsumer($client) ? null : $client->email);
 
         return filled($email) ? (string) $email : null;
     }
 
     /**
+     * Who the invoice of a sale was made out to, to name it on screen and on the ticket: it may not be the client of the
+     * sale. Null when the invoice says nothing of its own and the client of the sale is the one to name.
+     *
+     * @return array{name: string, identification: string}|null
+     */
+    public function buyer(?ElectronicDocument $bill): ?array
+    {
+        $given = $bill?->customer;
+        if ($given === null) {
+            return null;
+        }
+
+        return filled($given['identification'] ?? null)
+            ? ['name' => (string) ($given['name'] ?? ''), 'identification' => (string) $given['identification']]
+            : ['name' => 'Consumidor final', 'identification' => ''];
+    }
+
+    /** The number of the validated invoice that deleting the sale would annul with a credit note, or null. */
+    public function invoiceToAnnul(Sale $sale): ?string
+    {
+        $bill = $this->billOf($sale);
+
+        return $bill !== null && $bill->isValidated() && $sale->status !== 'cancelled' ? (string) $bill->number : null;
+    }
+
+    /**
      * When what was written is the client of the sale (same document), the invoice keeps what that client has on file
-     * about the kind of person and the tax responsibility; for anybody else it is worked out from the document.
+     * about the kind of person, the tax responsibility and the address; for anybody else it is worked out from the document.
      *
      * @param  array<string, string|null>  $customer
      * @return array<string, string|null>
@@ -267,7 +295,11 @@ class ElectronicInvoiceService
             return $customer;
         }
 
-        return $customer + ['legal_organization' => $client->legal_organization ?: null, 'tribute_code' => $client->tribute_code ?: null];
+        return $customer + [
+            'legal_organization' => $client->legal_organization ?: null,
+            'tribute_code' => $client->tribute_code ?: null,
+            ...(filled($client->address) && filled($client->municipality_code) ? ['address' => $client->address, 'municipality_code' => $client->municipality_code] : []),
+        ];
     }
 
     /** A document without its check digit or punctuation, to tell whether two writings are the same one. */

@@ -51,6 +51,8 @@ interface Props {
     branches: Branch[];
     clients: Client[];
     sellers: User[];
+    /** Number of the validated electronic invoice that deleting the sale annuls (optional "einvoicing" module). */
+    annuls_invoice?: string | null;
 }
 
 // Utilidad para formatear a COP
@@ -68,7 +70,7 @@ function unformatCOP(value: string) {
         .replace(',', '.');
 }
 
-export default function Edit({ sale, branches, clients, sellers }: Props) {
+export default function Edit({ sale, branches, clients, sellers, annuls_invoice: annulsInvoice = null }: Props) {
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const onBrand = useOnBrandColor();
     const { can } = usePermissions();
@@ -324,6 +326,15 @@ export default function Edit({ sale, branches, clients, sellers }: Props) {
                             confirmar.
                         </DialogDescription>
                     </DialogHeader>
+                    {annulsInvoice && (
+                        <p
+                            role="alert"
+                            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
+                        >
+                            Esta venta tiene la factura electrónica {annulsInvoice}. Al eliminarla se emite una nota crédito que la anula ante la
+                            DIAN. Si la nota crédito no pasa, la venta no se elimina.
+                        </p>
+                    )}
                     <DialogFooter className="gap-2 sm:gap-2">
                         <button
                             type="button"

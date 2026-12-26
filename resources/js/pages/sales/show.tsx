@@ -156,7 +156,7 @@ export default function Show({
     const validatedNoteOf = (returnId: number) => {
         const note = electronicInvoice?.credit_notes?.find((item) => item.sale_return_id === returnId);
 
-        return note?.status === 'validated' ? note : null;
+        return note?.status === 'validated' ? { ...note, buyer: electronicInvoice?.buyer } : null;
     };
 
     useEffect(() => {
