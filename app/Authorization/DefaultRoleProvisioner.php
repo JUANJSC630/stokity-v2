@@ -208,7 +208,8 @@ class DefaultRoleProvisioner
             'cash_sessions.view_all',
             'dashboard.branch_sales.view',
             'clients.wholesale.manage',
-            // Discounts up to 30% like any Encargado; one without a cap is the administrator's.
+            // EXCLUDED from Encargado: the discount without a cap is the administrator's alone. The Encargado keeps
+            // pos.discount_extended (up to 30%), which this list does not exclude.
             'pos.discount_unlimited',
             'wholesale.view', 'wholesale.create', 'wholesale.update', 'wholesale.delete', 'wholesale.view_deleted',
         ];

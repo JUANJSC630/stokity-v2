@@ -349,13 +349,13 @@ export default function Create({ branches, clients, discountCap }: Props) {
     }
 
     const totalValue = parseFloat(form.data.total) || 0;
-    const clientRate = canDiscount ? resolveWholesaleDiscount(clients.find((c) => String(c.id) === form.data.client_id)) : null;
+    const clientRate = resolveWholesaleDiscount(clients.find((c) => String(c.id) === form.data.client_id));
     const discountError = discountProblem({
         lines: saleProducts.map((sp) => ({ subtotal: sp.subtotal, tax: sp.product.tax })),
         type: form.data.discount_type,
         value: form.data.discount_value,
         cap: discountCap,
-        exempt: !!clientRate && form.data.discount_type === clientRate.type && Number(form.data.discount_value) === Number(clientRate.value),
+        exempt: !!clientRate && form.data.discount_type === 'percentage' && Number(form.data.discount_value) <= Number(clientRate.value),
     });
     const discountApplied = form.data.discount_type !== 'none' && parseFloat(form.data.discount_amount) > 0;
     const itemCount = saleProducts.reduce((sum, sp) => sum + sp.quantity, 0);
@@ -511,7 +511,15 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                         <OptionSelect
                                             id="client_id"
                                             value={form.data.client_id || ''}
-                                            onValueChange={(value) => form.setData('client_id', value)}
+                                            onValueChange={(value) => {
+                                                const rate = resolveWholesaleDiscount(clients.find((c) => String(c.id) === value));
+                                                form.setData((data) => ({
+                                                    ...data,
+                                                    client_id: value,
+                                                    discount_type: rate ? rate.type : 'none',
+                                                    discount_value: rate ? rate.value : '0',
+                                                }));
+                                            }}
                                             options={clientsWithAnonymous}
                                             placeholder="Seleccione cliente"
                                         />
@@ -651,74 +659,85 @@ export default function Create({ branches, clients, discountCap }: Props) {
                             )}
                         </Section>
 
-                        {canDiscount && (
+                        {(canDiscount || form.data.discount_type !== 'none') && (
                             <Section title="Descuento">
                                 <div className="flex flex-col gap-3 px-5 pb-5">
-                                    <div role="group" aria-label="Tipo de descuento" className="grid grid-cols-3 gap-2">
-                                        {(
-                                            [
-                                                ['none', 'Sin descuento'],
-                                                ['percentage', 'Porcentaje %'],
-                                                ['fixed', 'Monto fijo $'],
-                                            ] as const
-                                        ).map(([value, label]) => (
-                                            <button
-                                                key={value}
-                                                type="button"
-                                                aria-pressed={form.data.discount_type === value}
-                                                onClick={() => form.setData('discount_type', value)}
-                                                className={cn(
-                                                    'flex h-11 items-center justify-center rounded-lg border px-2 text-center text-sm leading-tight font-medium transition-colors sm:h-9',
-                                                    form.data.discount_type === value
-                                                        ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
-                                                        : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',
-                                                )}
-                                            >
-                                                {label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                    {form.data.discount_type !== 'none' && (
-                                        <div className="flex items-center gap-3">
-                                            {form.data.discount_type === 'fixed' ? (
-                                                <CurrencyInput
-                                                    aria-label="Monto del descuento"
-                                                    value={Number(form.data.discount_value) || 0}
-                                                    onChange={(v) => form.setData('discount_value', v > 0 ? String(v) : '0')}
-                                                    className="h-11 flex-1 bg-white text-base sm:h-9 sm:text-sm dark:bg-neutral-800"
-                                                    placeholder="0"
-                                                />
-                                            ) : (
-                                                <input
-                                                    aria-label="Porcentaje de descuento"
-                                                    type="number"
-                                                    inputMode="decimal"
-                                                    min={0}
-                                                    max={discountCap}
-                                                    step={1}
-                                                    placeholder="0"
-                                                    value={form.data.discount_value === '0' ? '' : form.data.discount_value}
-                                                    onChange={(e) => form.setData('discount_value', e.target.value || '0')}
-                                                    className={cn(INPUT_CLASS, 'flex-1')}
-                                                />
-                                            )}
-                                            {discountApplied && !discountError && (
-                                                <span className="shrink-0 text-sm font-semibold text-red-600 tabular-nums dark:text-red-400">
-                                                    − {formatCOP(form.data.discount_amount)}
-                                                </span>
-                                            )}
-                                        </div>
-                                    )}
-                                    {form.data.discount_type !== 'none' && (
-                                        <p className="text-xs text-muted-foreground">
-                                            Máximo {percentLabel(discountCap)}
-                                            {form.data.discount_type === 'fixed' && ' de la venta'}
+                                    {!canDiscount ? (
+                                        <p className="text-sm text-muted-foreground">
+                                            Descuento mayorista de este cliente:{' '}
+                                            <span className="font-medium text-foreground tabular-nums">
+                                                {percentLabel(Number(form.data.discount_value))}
+                                            </span>
                                         </p>
-                                    )}
-                                    {discountError && (
-                                        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
-                                            {discountError}
-                                        </p>
+                                    ) : (
+                                        <>
+                                            <div role="group" aria-label="Tipo de descuento" className="grid grid-cols-3 gap-2">
+                                                {(
+                                                    [
+                                                        ['none', 'Sin descuento'],
+                                                        ['percentage', 'Porcentaje %'],
+                                                        ['fixed', 'Monto fijo $'],
+                                                    ] as const
+                                                ).map(([value, label]) => (
+                                                    <button
+                                                        key={value}
+                                                        type="button"
+                                                        aria-pressed={form.data.discount_type === value}
+                                                        onClick={() => form.setData('discount_type', value)}
+                                                        className={cn(
+                                                            'flex h-11 items-center justify-center rounded-lg border px-2 text-center text-sm leading-tight font-medium transition-colors sm:h-9',
+                                                            form.data.discount_type === value
+                                                                ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
+                                                                : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',
+                                                        )}
+                                                    >
+                                                        {label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            {form.data.discount_type !== 'none' && (
+                                                <div className="flex items-center gap-3">
+                                                    {form.data.discount_type === 'fixed' ? (
+                                                        <CurrencyInput
+                                                            aria-label="Monto del descuento"
+                                                            value={Number(form.data.discount_value) || 0}
+                                                            onChange={(v) => form.setData('discount_value', v > 0 ? String(v) : '0')}
+                                                            className="h-11 flex-1 bg-white text-base sm:h-9 sm:text-sm dark:bg-neutral-800"
+                                                            placeholder="0"
+                                                        />
+                                                    ) : (
+                                                        <input
+                                                            aria-label="Porcentaje de descuento"
+                                                            type="number"
+                                                            inputMode="decimal"
+                                                            min={0}
+                                                            max={discountCap}
+                                                            step={1}
+                                                            placeholder="0"
+                                                            value={form.data.discount_value === '0' ? '' : form.data.discount_value}
+                                                            onChange={(e) => form.setData('discount_value', e.target.value || '0')}
+                                                            className={cn(INPUT_CLASS, 'flex-1')}
+                                                        />
+                                                    )}
+                                                    {discountApplied && !discountError && (
+                                                        <span className="shrink-0 text-sm font-semibold text-red-600 tabular-nums dark:text-red-400">
+                                                            − {formatCOP(form.data.discount_amount)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
+                                            {form.data.discount_type !== 'none' && (
+                                                <p className="text-xs text-muted-foreground">
+                                                    Máximo {percentLabel(discountCap)}
+                                                    {form.data.discount_type === 'fixed' && ' de la venta'}
+                                                </p>
+                                            )}
+                                            {discountError && (
+                                                <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                                                    {discountError}
+                                                </p>
+                                            )}
+                                        </>
                                     )}
                                 </div>
                             </Section>

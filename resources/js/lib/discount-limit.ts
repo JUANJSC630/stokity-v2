@@ -34,10 +34,10 @@ export function discountProblem({ lines, type, value, cap, exempt = false }: Dis
         return `El descuento (${formatPesos(typed)}) no puede ser mayor al total de la venta (${formatPesos(gross)}).`;
     }
 
-    const percent = type === 'fixed' ? (gross > 0 ? (typed / gross) * 100 : 0) : typed;
+    const allowedPesos = Math.floor(Math.round(gross * cap * 10_000) / 1_000_000);
 
-    if (!exempt && Math.round(percent * 100) / 100 > cap) {
-        const inThisSale = type === 'fixed' ? ` (${formatPesos((gross * cap) / 100)} en esta venta)` : '';
+    if (!exempt && (type === 'fixed' ? Math.round(typed * 100) / 100 > allowedPesos : Math.round(typed * 1_000_000) / 1_000_000 > cap)) {
+        const inThisSale = type === 'fixed' ? ` (${formatPesos(allowedPesos)} en esta venta)` : '';
 
         return `Tu rol permite descuentos de hasta ${percentLabel(cap)}${inThisSale}. Para uno mayor, pide que haga la venta alguien con un tope más alto.`;
     }

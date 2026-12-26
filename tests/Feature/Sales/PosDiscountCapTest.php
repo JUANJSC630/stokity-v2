@@ -348,16 +348,131 @@ describe('the wholesale rate', function () {
         expect(capSalesCount())->toBe(1);
     });
 
-    it('still needs the permission to discount', function () {
+    it('is applied to the client of a role that cannot discount by hand, which is refused any other discount', function () {
         $wholesale = Client::factory()->create(['is_wholesale' => true, 'wholesale_discount_pct' => 15]);
+        $without = capUser(['pos.access']);
 
-        $this->actingAs(capUser(['pos.access']))->post(route('sales.store'), capSale('percentage', 15, ['client_id' => $wholesale->id]))->assertSessionHasErrors('discount_type');
+        $this->actingAs($without)->post(route('sales.store'), capSale('percentage', 15, ['client_id' => $wholesale->id]))->assertSessionHasNoErrors();
+        $this->actingAs($without)->post(route('sales.store'), capSale('percentage', 16, ['client_id' => $wholesale->id]))->assertSessionHasErrors('discount_type');
+        $this->actingAs($without)->post(route('sales.store'), capSale('fixed', 3000, ['client_id' => $wholesale->id]))->assertSessionHasErrors('discount_type');
+        expect(capSalesCount())->toBe(1);
+    });
+
+    it('is accepted up to the rate, not above it', function () {
+        $wholesale = Client::factory()->create(['is_wholesale' => true, 'wholesale_discount_pct' => 25]);
+
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale('percentage', 20, ['client_id' => $wholesale->id]))->assertSessionHasNoErrors();
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale('percentage', 25.01, ['client_id' => $wholesale->id]))->assertSessionHasErrors('discount_value');
+        expect(capSalesCount())->toBe(1);
+    });
+
+    it('never leaves the sale at $0, even if someone raises the rate to 100', function () {
+        $wholesale = Client::factory()->create(['is_wholesale' => true, 'wholesale_discount_pct' => 100]);
+
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale('percentage', 100, ['client_id' => $wholesale->id]))->assertSessionHasErrors('discount_value');
+        expect(session('errors')->first('discount_value'))->toContain('deja la venta en $0')->and(capSalesCount())->toBe(0);
     });
 
     it('does not apply to a client that is not wholesale, whatever rate was saved for it', function () {
         $retail = Client::factory()->create(['is_wholesale' => false, 'wholesale_discount_pct' => 15]);
 
         $this->actingAs($this->vendedor)->post(route('sales.store'), capSale('percentage', 15, ['client_id' => $retail->id]))->assertSessionHasErrors('discount_value');
+    });
+});
+
+describe('the discount of a quote when its lines change', function () {
+    function capBigQuote(string $type, float $value): Sale
+    {
+        test()->actingAs(test()->administrador)->post(route('sales.store'), capSale($type, $value, ['status' => 'pending'], [['id' => test()->product->id, 'quantity' => 10, 'price' => 10000, 'subtotal' => 100000]]))->assertSessionHasNoErrors();
+
+        return Sale::query()->latest('id')->firstOrFail();
+    }
+
+    /** @return array<string, mixed> */
+    function capLines(int $quantity, string $type, float $value): array
+    {
+        return [
+            'payment_method' => 'cash', 'amount_paid' => 100000, 'change_amount' => 0, 'net' => 1, 'total' => 1,
+            'discount_type' => $type, 'discount_value' => $value,
+            'products' => [['id' => test()->product->id, 'quantity' => $quantity, 'price' => 10000, 'subtotal' => 1]],
+        ];
+    }
+
+    it('keeps a fixed discount exempt while the sale is not worth less than when it was saved', function () {
+        $quote = capBigQuote('fixed', 25000);
+
+        $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $quote), capLines(10, 'fixed', 25000))->assertSessionHasNoErrors();
+        $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $quote), capLines(12, 'fixed', 25000))->assertSessionHasNoErrors();
+        expect((float) $quote->fresh()->discount_amount)->toBe(25000.0);
+    });
+
+    it('stops exempting a fixed discount when lines are removed and the share it takes off grows', function () {
+        $quote = capBigQuote('fixed', 25000);
+
+        $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $quote), capLines(4, 'fixed', 25000))->assertSessionHasErrors('discount_value');
+        expect(session('errors')->first('discount_value'))->toContain('hasta 10% ($4.000 en esta venta)')
+            ->and((float) $quote->fresh()->discount_value)->toBe(25000.0);
+
+        $this->actingAs($this->vendedor)->post(route('sales.complete', $quote), capLines(4, 'fixed', 25000))->assertSessionHasErrors('discount_value');
+        expect($quote->fresh()->status)->toBe('pending');
+    });
+
+    it('lets the seller lower the quote to what his cap allows', function () {
+        $quote = capBigQuote('fixed', 25000);
+
+        $this->actingAs($this->vendedor)->post(route('sales.complete', $quote), capLines(2, 'fixed', 2000))->assertSessionHasNoErrors();
+        expect($quote->fresh()->status)->toBe('completed');
+    });
+
+    it('keeps a percentage exempt whatever the lines, since it is the same share', function () {
+        $quote = capBigQuote('percentage', 25);
+
+        $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $quote), capLines(2, 'percentage', 25))->assertSessionHasNoErrors();
+        $this->actingAs($this->vendedor)->post(route('sales.complete', $quote), capLines(2, 'percentage', 25))->assertSessionHasNoErrors();
+        expect($quote->fresh()->status)->toBe('completed');
+    });
+});
+
+describe('the cap to the peso', function () {
+    beforeEach(function () {
+        $this->big = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'sale_price' => 500000, 'stock' => 20, 'tax' => 0, 'status' => true, 'type' => 'producto', 'variable_price' => false,
+        ]);
+        $this->bigLine = [['id' => $this->big->id, 'quantity' => 2, 'price' => 500000, 'subtotal' => 1000000]];
+    });
+
+    it('accepts exactly the cap and refuses one peso, or a few cents, more', function (float $amount, bool $allowed) {
+        $response = $this->actingAs($this->vendedor)->post(route('sales.store'), capSale('fixed', $amount, ['amount_paid' => 2000000], $this->bigLine));
+
+        $allowed ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors('discount_value');
+    })->with([
+        'exact' => [100000, true],
+        'one peso more' => [100001, false],
+        'the rounding case' => [100049, false],
+        'a few cents' => [100000.5, false],
+    ]);
+
+    it('refuses a percentage a hair above the cap', function () {
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale('percentage', 10.0049, ['amount_paid' => 2000000], $this->bigLine))->assertSessionHasErrors('discount_value');
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale('percentage', 10, ['amount_paid' => 2000000], $this->bigLine))->assertSessionHasNoErrors();
+    });
+});
+
+describe('products with a promotion or without a price', function () {
+    it('sells a product whose promotion is the largest the catalog allows, and refuses one with no catalog price', function () {
+        $promo = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'sale_price' => 10000, 'discount_percent' => 99.99, 'stock' => 5, 'tax' => 0, 'status' => true, 'type' => 'producto', 'variable_price' => false,
+        ]);
+        $line = [['id' => $promo->id, 'quantity' => 1, 'price' => 1, 'subtotal' => 1]];
+
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale(lines: $line))->assertSessionHasNoErrors();
+        expect((float) Sale::firstOrFail()->total)->toBe(1.0);
+
+        $tiny = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'sale_price' => 40, 'discount_percent' => 99.99, 'stock' => 5, 'tax' => 0, 'status' => true, 'type' => 'producto', 'variable_price' => false,
+        ]);
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale(lines: [['id' => $tiny->id, 'quantity' => 1, 'price' => 0, 'subtotal' => 0]]))->assertSessionHasNoErrors();
+        expect(capSalesCount())->toBe(2);
     });
 });
 
@@ -409,7 +524,7 @@ describe('the permissions and their migration', function () {
             ->and($names(DefaultRoleProvisioner::VENDEDOR))->not->toContain('pos.discount_extended');
     });
 
-    it('reach existing businesses additively, without touching custom roles or what a business changed', function () {
+    it('reach existing businesses additively: custom roles with discounts get 30%, the default Vendedor stays at 10%', function () {
         $role = fn (string $name) => Role::where('name', $name)->firstOrFail();
         $custom = Role::findOrCreate('Cajero', 'web');
         $custom->forceFill(['is_default' => false])->save();
@@ -417,6 +532,9 @@ describe('the permissions and their migration', function () {
         $role('Encargado')->revokePermissionTo(['pos.discount_extended', 'expenses.view']);
         $role('Administrador')->revokePermissionTo(['pos.discount_extended', 'pos.discount_unlimited']);
         $role('Vendedor')->givePermissionTo('products.view');
+        $noDiscount = Role::findOrCreate('Solo ver', 'web');
+        $noDiscount->forceFill(['is_default' => false])->save();
+        $noDiscount->syncPermissions(['pos.access']);
         $migration = require database_path('migrations/2026_12_26_130000_grant_discount_cap_permissions_to_default_roles.php');
 
         $migration->up();
@@ -429,7 +547,9 @@ describe('the permissions and their migration', function () {
             ->and($role('Encargado')->hasPermissionTo('pos.discount_unlimited'))->toBeFalse()
             ->and($role('Encargado')->hasPermissionTo('expenses.view'))->toBeFalse()
             ->and($role('Vendedor')->hasPermissionTo('pos.discount_extended'))->toBeFalse()
-            ->and($custom->fresh()->hasPermissionTo('pos.discount_extended'))->toBeFalse()
+            ->and($custom->fresh()->hasPermissionTo('pos.discount_extended'))->toBeTrue()
+            ->and($custom->fresh()->hasPermissionTo('pos.discount_unlimited'))->toBeFalse()
+            ->and($noDiscount->fresh()->hasPermissionTo('pos.discount_extended'))->toBeFalse()
             ->and($custom->fresh()->hasPermissionTo('pos.apply_discount'))->toBeTrue()
             ->and(DB::table('permissions')->where('name', 'pos.discount_extended')->count())->toBe(1);
 

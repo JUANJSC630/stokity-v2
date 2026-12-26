@@ -14,7 +14,7 @@ describe('discountProblem', () => {
     it('allows up to the cap and explains above it', () => {
         expect(discountProblem({ lines: sale, type: 'percentage', value: 10, cap: 10 })).toBeNull();
         expect(discountProblem({ lines: sale, type: 'percentage', value: '10.01', cap: 10 })).toContain('hasta 10%');
-        expect(discountProblem({ lines: sale, type: 'percentage', value: 10.004, cap: 10 })).toBeNull();
+        expect(discountProblem({ lines: sale, type: 'percentage', value: 10.004, cap: 10 })).toContain('hasta 10%');
     });
 
     it('measures a fixed discount by the share of the sale with its IVA', () => {
@@ -52,6 +52,17 @@ describe('discountProblem', () => {
     it('survives text that is not a number', () => {
         expect(discountProblem({ lines: sale, type: 'percentage', value: 'abc', cap: 10 })).toBeNull();
         expect(discountProblem({ lines: sale, type: 'fixed', value: '', cap: 10 })).toBeNull();
+    });
+});
+
+describe('the cap to the peso', () => {
+    const million = [{ subtotal: 1_000_000, tax: 0 }];
+
+    it('accepts exactly the cap and refuses a peso, or a few cents, more', () => {
+        expect(discountProblem({ lines: million, type: 'fixed', value: 100000, cap: 10 })).toBeNull();
+        expect(discountProblem({ lines: million, type: 'fixed', value: 100001, cap: 10 })).toContain('$100.000 en esta venta');
+        expect(discountProblem({ lines: million, type: 'fixed', value: 100049, cap: 10 })).toContain('hasta 10%');
+        expect(discountProblem({ lines: million, type: 'fixed', value: 100000.5, cap: 10 })).toContain('hasta 10%');
     });
 });
 

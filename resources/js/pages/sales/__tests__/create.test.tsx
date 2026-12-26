@@ -1,6 +1,7 @@
 import { scanLater } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps, ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,6 +46,7 @@ const props = {
     clients: [
         { id: 1, name: 'Consumidor Final' },
         { id: 3, name: 'María Gómez' },
+        { id: 4, name: 'Ferretería Mayor', is_wholesale: true, wholesale_discount_pct: '15.00' },
     ],
     sellers: [],
     discountCap: 10,
@@ -155,6 +157,35 @@ describe('Sales create', () => {
         fireEvent.submit(screen.getByRole('button', { name: 'Registrar venta' }).closest('form') as HTMLFormElement);
         expect(router.post).not.toHaveBeenCalled();
         expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('hasta 10%'), { id: 'sale-discount' });
+    });
+
+    async function pickClient(name: string) {
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('combobox', { name: /Cliente/ }));
+        await user.click(await screen.findByRole('option', { name }));
+    }
+
+    it('applies the wholesale rate of the client, over the cap, without asking for a manual discount', async () => {
+        render(<Create {...props} />);
+        await addFromSearch('co', 'Collar de perlas Luna');
+
+        await pickClient('Ferretería Mayor');
+
+        expect(screen.getByLabelText('Porcentaje de descuento')).toHaveValue(15);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        await waitFor(() => expect(totalOf()).toContain('$ 38.250'));
+    });
+
+    it('applies the wholesale rate for a role that cannot discount by hand and shows it without controls', async () => {
+        page.permissions = [];
+        render(<Create {...props} />);
+        await addFromSearch('co', 'Collar de perlas Luna');
+
+        await pickClient('Ferretería Mayor');
+
+        expect(screen.getByText(/Descuento mayorista de este cliente/)).toHaveTextContent('15%');
+        expect(screen.queryByLabelText('Porcentaje de descuento')).not.toBeInTheDocument();
+        await waitFor(() => expect(totalOf()).toContain('$ 38.250'));
     });
 
     it('shows no discount section to a role without the permission', () => {

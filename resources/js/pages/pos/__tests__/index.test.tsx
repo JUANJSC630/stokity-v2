@@ -651,7 +651,7 @@ describe('POS: charging', () => {
             lastPost().options.onFinish?.();
         });
 
-        expect(toast.error).toHaveBeenCalledWith('Sin stock suficiente.');
+        expect(toast.error).toHaveBeenCalledWith('Sin stock suficiente.', { id: 'pos-error-0' });
         expect(screen.getByLabelText('Cantidad de Collar de perlas Luna')).toBeInTheDocument();
         expect(submitButton()).toBeEnabled();
     });
@@ -1369,20 +1369,70 @@ describe('POS: discount caps by role', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('hasta 10%');
     });
 
-    it('hides every discount control from a role without the permission and does not apply the wholesale rate for it', async () => {
+    it('hides every manual discount control from a role without the permission, but still gives the wholesale client its rate', async () => {
         page.permissions = ['sales.manage_pending'];
         await withCollar(0);
 
         expect(screen.queryByText('Descuento:')).not.toBeInTheDocument();
         expect(screen.queryByRole('combobox', { name: 'Tipo de descuento' })).not.toBeInTheDocument();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 45.000');
 
         fireEvent.change(clientSelect(), { target: { value: '2' } });
-        expect(screen.queryByText(/Cliente mayorista/)).not.toBeInTheDocument();
-        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 45.000');
+        expect(screen.getByText('Descuento mayorista:')).toBeInTheDocument();
+        expect(screen.getByText('15%')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 38.250');
 
         fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
         fireEvent.click(submitButton());
-        expect(lastPost().data).toMatchObject({ discount_type: 'none', discount_value: '0' });
+        expect(lastPost().data).toMatchObject({ client_id: '2', discount_type: 'percentage', discount_value: '15', total: '38250.00' });
+    });
+
+    it('takes the rate off again when the client changes to one that is not wholesale', async () => {
+        page.permissions = ['sales.manage_pending'];
+        await withCollar(0);
+
+        fireEvent.change(clientSelect(), { target: { value: '2' } });
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+
+        expect(screen.queryByText('Descuento mayorista:')).not.toBeInTheDocument();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 45.000');
+    });
+
+    it('keeps the discount of a loaded quote for a role that cannot discount, and clears it only when the quote is cancelled', async () => {
+        page.permissions = ['sales.manage_pending'];
+        renderPos({ pendingSalesCount: 1, discountCap: 0 });
+        fireEvent.click(screen.getByTitle('Cotizaciones pendientes'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Cargar' }));
+
+        expect(screen.getByText('Descuento de la cotización:')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 40.500');
+
+        fireEvent.click(screen.getByRole('button', { name: /Cancelar/ }));
+        expect(screen.queryByText('Descuento de la cotización:')).not.toBeInTheDocument();
+    });
+
+    it('does not exempt a fixed discount of a quote once lines are removed from it', async () => {
+        page.permissions = ['sales.manage_pending', 'pos.apply_discount'];
+        const fixedQuote = {
+            ...pendingSale,
+            discount_type: 'fixed' as const,
+            discount_value: 20000,
+            total: 25000,
+            products: [{ ...pendingSale.products[0], quantity: 2, subtotal: 90000, price: 45000 }],
+        };
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url: string) => ({ ok: true, json: async () => (String(url).includes('sales.pending') ? [fixedQuote] : products) })),
+        );
+        renderPos({ pendingSalesCount: 1, discountCap: 10 });
+        fireEvent.click(screen.getByTitle('Cotizaciones pendientes'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Cargar' }));
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Disminuir cantidad de Collar/ }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('hasta 10%');
     });
 
     it('lets a seller charge the discount a quote already carried but not raise it', async () => {
@@ -1400,7 +1450,7 @@ describe('POS: discount caps by role', () => {
 });
 
 describe('POS: a warning of an earlier attempt does not stay on screen', () => {
-    it('dismisses every toast before charging again and when the sale is registered', async () => {
+    it('dismisses the warnings of the earlier attempt, and only those, before charging again and when the sale is registered', async () => {
         renderPos();
         await addProduct('co', 'Collar de perlas Luna');
         fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
@@ -1410,16 +1460,18 @@ describe('POS: a warning of an earlier attempt does not stay on screen', () => {
             lastPost().options.onError?.({ discount_value: 'El descuento no puede ser mayor al 100%.' });
             lastPost().options.onFinish?.();
         });
-        expect(toast.error).toHaveBeenCalledWith('El descuento no puede ser mayor al 100%.');
+        expect(toast.error).toHaveBeenCalledWith('El descuento no puede ser mayor al 100%.', { id: 'pos-error-0' });
         vi.mocked(toast.dismiss).mockClear();
         vi.mocked(toast.success).mockClear();
 
         fireEvent.click(submitButton());
-        expect(toast.dismiss).toHaveBeenCalledWith();
+        expect(toast.dismiss).toHaveBeenCalledWith('pos-error-0');
+        expect(toast.dismiss).not.toHaveBeenCalledWith();
 
         await act(async () => lastPost().options.onSuccess?.({ props: { flash: { last_sale_id: 80, last_sale_code: 'V-80' } } }));
         const dismissed = vi.mocked(toast.dismiss).mock.invocationCallOrder;
         const registered = vi.mocked(toast.success).mock.invocationCallOrder[0];
         expect(dismissed[dismissed.length - 1]).toBeLessThan(registered);
+        expect(toast.dismiss).not.toHaveBeenCalledWith();
     });
 });

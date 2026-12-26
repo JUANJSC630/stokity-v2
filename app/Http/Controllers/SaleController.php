@@ -165,7 +165,7 @@ class SaleController extends Controller
         $priced = $this->pricing->priceLines($user, $validated['products']);
         $this->pricing->throwIfAny([
             ...$priced['errors'],
-            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced) : []),
             ...$this->pricing->discountErrors($user, $priced, $validated['discount_type'], (float) $validated['discount_value'], clientId: (int) $validated['client_id']),
         ]);
         $validated['seller_id'] = $this->sellerFor($user, $validated['seller_id'] ?? null);
@@ -382,7 +382,7 @@ class SaleController extends Controller
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
-            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced) : []),
             ...$this->pricing->discountErrors($user, $priced, $validated['discount_type'] ?? 'none', (float) ($validated['discount_value'] ?? 0), $sale, (int) ($validated['client_id'] ?? $sale->client_id)),
         ]);
         $products = $priced['lines'];
@@ -531,7 +531,7 @@ class SaleController extends Controller
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
-            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced) : []),
             ...$this->pricing->discountErrors($user, $priced, $discountType, $discountValue, $sale, (int) $sale->client_id),
         ]);
 

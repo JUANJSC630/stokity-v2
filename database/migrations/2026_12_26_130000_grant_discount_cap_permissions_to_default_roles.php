@@ -9,8 +9,10 @@ use Spatie\Permission\PermissionRegistrar;
  * for every default Encargado and Administrador, and "pos.discount_unlimited" (no cap) for every default Administrador.
  * Until now "pos.apply_discount" allowed any percentage; from now on it allows up to 10%.
  *
- * A custom role holding "pos.apply_discount" is NOT given the new ones: it falls to the base cap, and a business that
- * wants more for it ticks them in the role editor.
+ * Every role that is not a default one ("is_default" false) and already holds "pos.apply_discount" gets
+ * "pos.discount_extended" (30%), so a business does not lose overnight what its custom roles could do. Only the default
+ * Vendedor falls to the base 10%. A role is a default one only when its "is_default" flag is set AND it carries one of the
+ * three default names, so a custom role someone named "Encargado" is a custom role (30%), and never an Administrador.
  *
  * Deliberately NOT `roles:seed-defaults`: that command re-syncs the default roles' whole permission set, which would
  * undo any change a business made to its roles. This only inserts the missing rows and never removes anything.
@@ -55,6 +57,19 @@ return new class extends Migration
                     ]);
                 }
             }
+        }
+
+        $discountId = DB::table($tables['permissions'])->where('guard_name', 'web')->where('name', 'pos.apply_discount')->value('id');
+        $customRoleIds = $discountId === null ? collect() : DB::table($tables['roles'])
+            ->where('is_default', false)
+            ->whereIn('id', DB::table($tables['role_has_permissions'])->where('permission_id', $discountId)->select('role_id'))
+            ->pluck('id');
+
+        foreach ($customRoleIds as $roleId) {
+            DB::table($tables['role_has_permissions'])->insertOrIgnore([
+                'permission_id' => $permissionIds['pos.discount_extended'],
+                'role_id' => $roleId,
+            ]);
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
