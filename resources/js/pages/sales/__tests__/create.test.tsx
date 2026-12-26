@@ -1,18 +1,23 @@
 import { scanLater } from '@/tests/scan-button-mock';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps, ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Create from '../create';
 
 vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
+const page = vi.hoisted(() => ({ permissions: ['pos.apply_discount'] as string[] }));
+
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     router: { post: vi.fn(), reload: vi.fn() },
     Head: () => null,
     Link: 'a',
-    usePage: vi.fn(() => ({ props: { auth: { user: { id: 7, branch_id: 1 } }, business: { brand_color: '#C4686F' } } })),
+    usePage: vi.fn(() => ({
+        props: { auth: { user: { id: 7, branch_id: 1 }, permissions: page.permissions }, business: { brand_color: '#C4686F' } },
+    })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/components/clients', () => ({ CardCreateClient: () => <div>crear-cliente</div> }));
@@ -41,8 +46,10 @@ const props = {
     clients: [
         { id: 1, name: 'Consumidor Final' },
         { id: 3, name: 'María Gómez' },
+        { id: 4, name: 'Ferretería Mayor', is_wholesale: true, wholesale_discount_pct: '15.00' },
     ],
     sellers: [],
+    discountCap: 10,
 } as unknown as ComponentProps<typeof Create>;
 
 beforeAll(() => {
@@ -71,6 +78,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    page.permissions = ['pos.apply_discount'];
     vi.stubGlobal(
         'fetch',
         vi.fn(async () => ({ ok: true, json: async () => products })),
@@ -135,6 +143,56 @@ describe('Sales create', () => {
 
         await waitFor(() => expect(totalOf()).toContain('$ 40.500'));
         expect(screen.getAllByText(/− \$ 4\.500/).length).toBeGreaterThan(0);
+    });
+
+    it('limits the discount to the cap of the role and does not send a sale over it', async () => {
+        render(<Create {...props} />);
+        await addFromSearch('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByRole('button', { name: 'Porcentaje %' }));
+
+        expect(screen.getByLabelText('Porcentaje de descuento')).toHaveAttribute('max', '10');
+        fireEvent.change(screen.getByLabelText('Porcentaje de descuento'), { target: { value: '25' } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Tu rol permite descuentos de hasta 10%');
+        fireEvent.submit(screen.getByRole('button', { name: 'Registrar venta' }).closest('form') as HTMLFormElement);
+        expect(router.post).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('hasta 10%'), { id: 'sale-discount' });
+    });
+
+    async function pickClient(name: string) {
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('combobox', { name: /Cliente/ }));
+        await user.click(await screen.findByRole('option', { name }));
+    }
+
+    it('applies the wholesale rate of the client, over the cap, without asking for a manual discount', async () => {
+        render(<Create {...props} />);
+        await addFromSearch('co', 'Collar de perlas Luna');
+
+        await pickClient('Ferretería Mayor');
+
+        expect(screen.getByLabelText('Porcentaje de descuento')).toHaveValue(15);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        await waitFor(() => expect(totalOf()).toContain('$ 38.250'));
+    });
+
+    it('applies the wholesale rate for a role that cannot discount by hand and shows it without controls', async () => {
+        page.permissions = [];
+        render(<Create {...props} />);
+        await addFromSearch('co', 'Collar de perlas Luna');
+
+        await pickClient('Ferretería Mayor');
+
+        expect(screen.getByText(/Descuento mayorista de este cliente/)).toHaveTextContent('15%');
+        expect(screen.queryByLabelText('Porcentaje de descuento')).not.toBeInTheDocument();
+        await waitFor(() => expect(totalOf()).toContain('$ 38.250'));
+    });
+
+    it('shows no discount section to a role without the permission', () => {
+        page.permissions = [];
+        render(<Create {...props} />);
+
+        expect(screen.queryByRole('button', { name: 'Porcentaje %' })).not.toBeInTheDocument();
     });
 
     it('refuses to register a sale without products', () => {

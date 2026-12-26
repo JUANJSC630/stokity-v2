@@ -34,12 +34,13 @@ import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
+import { discountProblem, percentLabel } from '@/lib/discount-limit';
 import { formatCurrency, toDateInput } from '@/lib/format';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
 import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
-import { saleTotals } from '@/lib/sale-totals';
+import { grossOf, saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type ProductControlFlags, type SharedData } from '@/types';
 import type { Product } from '@/types/product';
@@ -60,6 +61,7 @@ interface Props {
     pendingSalesCount: number;
     currentSession: CashSession | null;
     requireCashSession: boolean;
+    discountCap: number;
 }
 
 interface PendingProduct {
@@ -120,6 +122,15 @@ function readStaleSessionDismissed(sessionId: number | undefined): boolean {
     }
 }
 
+const savedQuoteDiscount = (quote: PendingSale) => ({
+    type: quote.discount_type as string,
+    value: Number(quote.discount_value),
+    gross: grossOf(quote.products.map((line) => ({ subtotal: Number(line.subtotal), tax: Number(line.tax) }))),
+});
+
+const SALE_ERROR_TOASTS = ['pos-discount', 'pos-error', ...Array.from({ length: 10 }, (_, i) => `pos-error-${i}`)];
+const dismissSaleErrors = () => SALE_ERROR_TOASTS.forEach((id) => toast.dismiss(id));
+
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'POS', href: '/pos' }];
 
 export default function PosIndex({
@@ -129,11 +140,13 @@ export default function PosIndex({
     pendingSalesCount: initialPendingCount,
     currentSession: initialSession,
     requireCashSession,
+    discountCap,
 }: Props) {
     const { confirm, dialog } = useConfirm();
     const { auth } = usePage<SharedData>().props;
     const { moduleEnabled } = useModules();
     const { can } = usePermissions();
+    const canDiscount = can('pos.apply_discount');
     const onBrand = useOnBrandColor();
 
     // Polling: refresh clients, session state and pending sales count every 60 seconds
@@ -154,12 +167,11 @@ export default function PosIndex({
     // happens to be pre-selected on mount (e.g. no "Consumidor final" seeded,
     // or it was itself marked wholesale) still gets its discount applied
     // without requiring the cashier to reselect it from the dropdown.
-    const [discountType, setDiscountType] = useState<'none' | 'percentage' | 'fixed'>(
-        () => resolveWholesaleDiscount(sortedClients.find((c) => String(c.id) === defaultClientId))?.type ?? 'none',
-    );
-    const [discountValue, setDiscountValue] = useState(
-        () => resolveWholesaleDiscount(sortedClients.find((c) => String(c.id) === defaultClientId))?.value ?? '0',
-    );
+    // The discount a quote was saved with was decided when it was written, not by whoever charges it.
+    const quoteDiscounts = useRef(new Map<number, { type: string; value: number; gross: number }>());
+    const defaultDiscount = resolveWholesaleDiscount(sortedClients.find((c) => String(c.id) === defaultClientId));
+    const [discountType, setDiscountType] = useState<'none' | 'percentage' | 'fixed'>(() => defaultDiscount?.type ?? 'none');
+    const [discountValue, setDiscountValue] = useState(() => defaultDiscount?.value ?? '0');
     const [notes, setNotes] = useState('');
     const [amountPaidDisplay, setAmountPaidDisplay] = useState('');
     const [amountPaid, setAmountPaid] = useState(0);
@@ -169,16 +181,20 @@ export default function PosIndex({
     // F1: switching clients always recalculates the default discount for
     // the newly selected client — a wholesale client gets their % applied,
     // anyone else resets to no discount. The discount picker below stays
-    // fully editable (no permission gate on it today), so the cashier can
-    // still clear or adjust it for a one-off sale that isn't wholesale.
-    const handleClientChange = (id: string) => {
+    // fully editable for whoever may discount, so the cashier can still clear
+    // or adjust it for a one-off sale that isn't wholesale.
+    const isSavedDiscount = (type: string, value: string | number) => {
+        const saved = activePendingId === null ? undefined : quoteDiscounts.current.get(activePendingId);
+        return !!saved && saved.type === type && saved.value === Number(value);
+    };
+    const handleClientChange = (id: string, force = false) => {
         setClientId(id);
         const client = sortedClients.find((c) => String(c.id) === id);
         const suggestion = resolveWholesaleDiscount(client);
         if (suggestion) {
             setDiscountType(suggestion.type);
             setDiscountValue(suggestion.value);
-        } else {
+        } else if (force || !isSavedDiscount(discountType, discountValue)) {
             setDiscountType('none');
             setDiscountValue('0');
         }
@@ -273,6 +289,20 @@ export default function PosIndex({
     const wholesaleSuggestion = resolveWholesaleDiscount(selectedClient);
     const wholesaleDiscountActive =
         !!wholesaleSuggestion && discountType === wholesaleSuggestion.type && Number(discountValue) === Number(wholesaleSuggestion.value);
+    const savedDiscount = activePendingId === null ? undefined : quoteDiscounts.current.get(activePendingId);
+    const discountError = discountProblem({
+        lines: cart.map((i) => ({ subtotal: i.subtotal, tax: i.product.tax })),
+        type: discountType,
+        value: discountValue,
+        cap: discountCap,
+        exempt:
+            (!!wholesaleSuggestion && discountType === 'percentage' && Number(discountValue) <= Number(wholesaleSuggestion.value)) ||
+            (!!savedDiscount &&
+                discountType === savedDiscount.type &&
+                Number(discountValue) === savedDiscount.value &&
+                (discountType === 'percentage' ||
+                    grossOf(cart.map((i) => ({ subtotal: i.subtotal, tax: i.product.tax }))) >= savedDiscount.gross - 0.005)),
+    });
 
     // Ref to printer so we can access it inside router.post callbacks without stale closures
     const printerRef = useRef(printer);
@@ -467,6 +497,7 @@ export default function PosIndex({
             if (clients.some((c) => String(c.id) === saved.clientId)) setClientId(saved.clientId);
             setDiscountType(saved.discountType);
             setDiscountValue(saved.discountValue);
+            if (quote) quoteDiscounts.current.set(quote.id, savedQuoteDiscount(quote));
             setActivePendingId(quote?.id ?? null);
             setNotes(quote?.notes ?? '');
         }
@@ -526,7 +557,7 @@ export default function PosIndex({
                     setShowOpenSessionModal(false);
                 },
                 onError: (errors) => {
-                    Object.values(errors).forEach((msg) => toast.error(String(msg)));
+                    Object.values(errors).forEach((msg, i) => toast.error(String(msg), { id: `pos-error-${i}` }));
                 },
                 onFinish: () => setSubmittingSession(false),
             },
@@ -568,7 +599,7 @@ export default function PosIndex({
                         if (accepted) submitMovement(true);
                         return;
                     }
-                    Object.values(errors).forEach((msg) => toast.error(String(msg)));
+                    Object.values(errors).forEach((msg, i) => toast.error(String(msg), { id: `pos-error-${i}` }));
                 },
                 onFinish: () => setSubmittingSession(false),
             },
@@ -596,6 +627,11 @@ export default function PosIndex({
             return;
         }
         if (blockOnMissingPrescription()) return;
+        if (discountError) {
+            toast.error(discountError, { id: 'pos-discount' });
+            return;
+        }
+        dismissSaleErrors();
 
         const saleChange = paymentMethod === 'cash' ? change : 0;
 
@@ -604,8 +640,9 @@ export default function PosIndex({
             const saleId = pageFlash?.last_sale_id;
             const saleCode = pageFlash?.last_sale_code;
 
-            // Toast with change amount and link to sale. One at a time: the next sale replaces it.
+            // Toast with change amount and link to sale. One at a time: the next sale replaces it, and no warning of an earlier attempt stays next to it.
             toast.dismiss('pos-cart');
+            dismissSaleErrors();
             toast.success(
                 (t) =>
                     React.createElement(
@@ -635,7 +672,7 @@ export default function PosIndex({
             setAmountPaidDisplay('');
             setPaymentMethod('');
             setNotes('');
-            handleClientChange(defaultClientId);
+            handleClientChange(defaultClientId, true);
             setFormKey((k) => k + 1);
             dispensing.reset();
             setActivePendingId(null);
@@ -656,7 +693,7 @@ export default function PosIndex({
         const onError = (errors: Record<string, string>) => {
             const messages = Object.values(errors).map(String);
             if (messages.length <= 1) {
-                messages.forEach((msg) => toast.error(msg));
+                messages.forEach((msg, i) => toast.error(msg, { id: `pos-error-${i}` }));
             } else {
                 toast.error(
                     (t) =>
@@ -678,7 +715,7 @@ export default function PosIndex({
                                 'Cerrar',
                             ),
                         ),
-                    { duration: 10000 },
+                    { id: 'pos-error', duration: 10000 },
                 );
             }
             playSound('error');
@@ -752,6 +789,7 @@ export default function PosIndex({
         change,
         discountType,
         discountValue,
+        discountError,
         activePendingId,
         defaultBranchId,
         defaultClientId,
@@ -962,6 +1000,7 @@ export default function PosIndex({
         setClientId(String(sale.client_id));
         setDiscountType(sale.discount_type);
         setDiscountValue(String(sale.discount_value));
+        quoteDiscounts.current.set(sale.id, savedQuoteDiscount(sale));
         setActivePendingId(sale.id);
         setNotes(sale.notes ?? '');
         setShowPendingPanel(false);
@@ -1002,7 +1041,7 @@ export default function PosIndex({
         setActivePendingId(null);
         setNotes('');
         setCart([]);
-        handleClientChange(defaultClientId);
+        handleClientChange(defaultClientId, true);
         setPaymentMethod('');
         setAmountPaid(0);
         setAmountPaidDisplay('');
@@ -1026,6 +1065,11 @@ export default function PosIndex({
             return;
         }
         if (blockOnInvalidQuantity()) return;
+        if (discountError) {
+            toast.error(discountError, { id: 'pos-discount' });
+            return;
+        }
+        dismissSaleErrors();
 
         const resetCart = () => {
             setCart([]);
@@ -1033,7 +1077,7 @@ export default function PosIndex({
             setAmountPaid(0);
             setAmountPaidDisplay('');
             setPaymentMethod('');
-            handleClientChange(defaultClientId);
+            handleClientChange(defaultClientId, true);
             setFormKey((k) => k + 1);
             setActivePendingId(null);
             setMobileTab('search');
@@ -1062,7 +1106,7 @@ export default function PosIndex({
                 {
                     onSuccess: resetCart,
                     onError: (errors) => {
-                        Object.values(errors).forEach((msg) => toast.error(String(msg)));
+                        Object.values(errors).forEach((msg, i) => toast.error(String(msg), { id: `pos-error-${i}` }));
                     },
                     onFinish: finishSubmit,
                 },
@@ -1101,7 +1145,7 @@ export default function PosIndex({
                     setPendingCount((c) => c + 1);
                 },
                 onError: (errors) => {
-                    Object.values(errors).forEach((msg) => toast.error(String(msg)));
+                    Object.values(errors).forEach((msg, i) => toast.error(String(msg), { id: `pos-error-${i}` }));
                 },
                 onFinish: finishSubmit,
             },
@@ -1143,7 +1187,7 @@ export default function PosIndex({
                     forgetSavedCarts();
                     setShowCreditModal(false);
                     setCart([]);
-                    handleClientChange(defaultClientId);
+                    handleClientChange(defaultClientId, true);
                     setFormKey((k) => k + 1);
                     setCreditType('layaway');
                     setCreditInitialPayment(0);
@@ -1317,7 +1361,7 @@ export default function PosIndex({
                             <ClientPicker
                                 clients={sortedClients}
                                 value={clientId}
-                                onChange={handleClientChange}
+                                onChange={(id) => handleClientChange(id)}
                                 disabled={!!activePendingId && !dispensing.needed}
                                 inputRef={clientRef}
                             />
@@ -1414,7 +1458,18 @@ export default function PosIndex({
                             {/* Bottom panel: discount + totals + payment + submit */}
                             <div className="border-t border-border/60 bg-muted/30 md:flex-shrink-0">
                                 <ControlledDispensingFields dispensing={dispensing} identifiedClient={identifiedClient} />
-                                {cart.length > 0 && (
+                                {cart.length > 0 && !canDiscount && discountType !== 'none' && (
+                                    <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5 text-sm text-muted-foreground">
+                                        <span>{wholesaleDiscountActive ? 'Descuento mayorista:' : 'Descuento de la cotización:'}</span>
+                                        <span className="font-medium text-foreground tabular-nums">
+                                            {discountType === 'fixed' ? formatCOP(Number(discountValue)) : percentLabel(Number(discountValue))}
+                                        </span>
+                                        {savings > 0 && (
+                                            <span className="ml-auto font-semibold text-red-600 tabular-nums">− {formatCOP(savings)}</span>
+                                        )}
+                                    </div>
+                                )}
+                                {cart.length > 0 && canDiscount && (
                                     <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2.5">
                                         <Label className="text-sm text-muted-foreground">Descuento:</Label>
                                         {wholesaleDiscountActive && (
@@ -1448,17 +1503,34 @@ export default function PosIndex({
                                                     type="number"
                                                     inputMode="decimal"
                                                     min={0}
-                                                    max={100}
+                                                    max={discountCap}
+                                                    aria-label="Porcentaje de descuento"
+                                                    aria-invalid={discountError !== null}
                                                     value={discountValue === '0' ? '' : discountValue}
                                                     onChange={(e) => setDiscountValue(e.target.value || '0')}
                                                     className="h-11 w-24 text-base md:h-9 md:text-xs"
                                                     placeholder="0"
                                                 />
                                             ))}
-                                        {savings > 0 && (
+                                        {discountType !== 'none' && (
+                                            <span className="text-xs text-muted-foreground">
+                                                Máximo {percentLabel(discountCap)}
+                                                {discountType === 'fixed' && ' de la venta'}
+                                            </span>
+                                        )}
+                                        {savings > 0 && !discountError && (
                                             <span className="ml-auto text-sm font-semibold text-red-600 tabular-nums">− {formatCOP(savings)}</span>
                                         )}
                                     </div>
+                                )}
+
+                                {cart.length > 0 && discountError && (
+                                    <p
+                                        role="alert"
+                                        className="border-b border-border/60 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400"
+                                    >
+                                        {discountError}
+                                    </p>
                                 )}
 
                                 <div className="space-y-1.5 px-3 py-3 text-sm">
@@ -1523,7 +1595,7 @@ export default function PosIndex({
                                     <button
                                         type="button"
                                         onClick={handleSubmit}
-                                        disabled={submitting || cart.length === 0}
+                                        disabled={submitting || cart.length === 0 || discountError !== null}
                                         className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] text-lg font-bold shadow-md transition-opacity hover:opacity-90 disabled:opacity-40 md:h-12 md:text-base"
                                         style={{ color: onBrand.hex }}
                                     >
@@ -1544,7 +1616,7 @@ export default function PosIndex({
                                         <button
                                             type="button"
                                             onClick={handleSaveQuote}
-                                            disabled={submitting || cart.length === 0}
+                                            disabled={submitting || cart.length === 0 || discountError !== null}
                                             className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-40 md:h-10 md:text-xs dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
                                         >
                                             <ClipboardList className="size-4 shrink-0" aria-hidden="true" />

@@ -15,6 +15,7 @@ beforeEach(function () {
     $this->category = Category::factory()->create();
     $this->client = Client::factory()->create();
     $this->seller = vendedorUser($this->branch);
+    $this->manager = managerUser($this->branch);
 
     BusinessSetting::factory()->create(['require_cash_session' => false]);
     PaymentMethod::factory()->create(['code' => 'cash', 'is_active' => true]);
@@ -219,7 +220,7 @@ describe('Create Sale — Discounts', function () {
     });
 
     it('fixed discount calculates correctly', function () {
-        $this->actingAs($this->seller)
+        $this->actingAs($this->manager)
             ->post(route('sales.store'), salePayload([
                 'discount_type' => 'fixed',
                 'discount_value' => 5000,
@@ -232,7 +233,7 @@ describe('Create Sale — Discounts', function () {
     });
 
     it('net equals total minus discount', function () {
-        $this->actingAs($this->seller)
+        $this->actingAs($this->manager)
             ->post(route('sales.store'), salePayload([
                 'discount_type' => 'percentage',
                 'discount_value' => 20,

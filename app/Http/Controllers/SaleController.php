@@ -25,6 +25,7 @@ use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
+use App\Support\DiscountCap;
 use App\Support\LockedTransaction;
 use App\Support\PriceLimit;
 use Illuminate\Http\RedirectResponse;
@@ -114,6 +115,7 @@ class SaleController extends Controller
             'branches' => $branches,
             'clients' => $clients,
             'sellers' => $sellers,
+            'discountCap' => DiscountCap::percentFor($user),
         ]);
     }
 
@@ -163,8 +165,8 @@ class SaleController extends Controller
         $priced = $this->pricing->priceLines($user, $validated['products']);
         $this->pricing->throwIfAny([
             ...$priced['errors'],
-            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
-            ...$this->pricing->discountErrors($user, $validated['discount_type'], (float) $validated['discount_value']),
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced) : []),
+            ...$this->pricing->discountErrors($user, $priced, $validated['discount_type'], (float) $validated['discount_value'], clientId: (int) $validated['client_id']),
         ]);
         $validated['seller_id'] = $this->sellerFor($user, $validated['seller_id'] ?? null);
         $validated['date'] = now();
@@ -380,8 +382,8 @@ class SaleController extends Controller
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
-            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
-            ...$this->pricing->discountErrors($user, $validated['discount_type'] ?? 'none', (float) ($validated['discount_value'] ?? 0), $sale),
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced) : []),
+            ...$this->pricing->discountErrors($user, $priced, $validated['discount_type'] ?? 'none', (float) ($validated['discount_value'] ?? 0), $sale, (int) ($validated['client_id'] ?? $sale->client_id)),
         ]);
         $products = $priced['lines'];
         // A quote may be for Consumidor Final; a controlled product goes to whoever receives it, chosen when charging.
@@ -529,8 +531,8 @@ class SaleController extends Controller
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
-            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
-            ...$this->pricing->discountErrors($user, $discountType, $discountValue, $sale),
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced) : []),
+            ...$this->pricing->discountErrors($user, $priced, $discountType, $discountValue, $sale, (int) $sale->client_id),
         ]);
 
         $totals = $this->pricing->totals($priced['lines'], $discountType, $discountValue);
