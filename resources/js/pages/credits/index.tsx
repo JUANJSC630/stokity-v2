@@ -6,6 +6,7 @@ import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { usePolling } from '@/hooks/use-polling';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
@@ -41,17 +42,18 @@ const formatCount = (value: number): string => String(value);
 const cop = (value: number): string => formatCurrency(value);
 
 /** Money still to collect on installment and agreed-date credits (the endpoint the Finanzas widget already uses). */
-function useReceivables(): number | null {
+function useReceivables(enabled: boolean): number | null {
     const [total, setTotal] = useState<number | null>(null);
 
     useEffect(() => {
+        if (!enabled) return;
         const controller = new AbortController();
         fetch('/credits/receivables', { signal: controller.signal, headers: { Accept: 'application/json' } })
             .then((response) => (response.ok ? response.json() : null))
             .then((data: { total?: number } | null) => setTotal(typeof data?.total === 'number' ? data.total : null))
             .catch(() => setTotal(null));
         return () => controller.abort();
-    }, []);
+    }, [enabled]);
 
     return total;
 }
@@ -67,7 +69,8 @@ export default function CreditsIndex({ credits, filters, overdueCount }: Props) 
 
     const onBrand = useOnBrandColor();
     const isDesktop = useMediaQuery('(min-width: 1024px)');
-    const receivables = useReceivables();
+    const { can } = usePermissions();
+    const receivables = useReceivables(can('credits.view_receivables'));
 
     const [search, setSearch] = useState(filters.search ?? '');
     const [selectedId, setSelectedId] = useState<number | null>(readSelected);
@@ -225,14 +228,16 @@ export default function CreditsIndex({ credits, filters, overdueCount }: Props) 
                                 </div>
                             </div>
                         )}
-                        <Link
-                            href="/credits/create"
-                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 lg:h-10"
-                            style={{ color: onBrand.hex }}
-                        >
-                            <Plus className="size-4" aria-hidden="true" />
-                            Nuevo crédito
-                        </Link>
+                        {can('credits.create') && (
+                            <Link
+                                href="/credits/create"
+                                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 lg:h-10"
+                                style={{ color: onBrand.hex }}
+                            >
+                                <Plus className="size-4" aria-hidden="true" />
+                                Nuevo crédito
+                            </Link>
+                        )}
                     </div>
                 </div>
 

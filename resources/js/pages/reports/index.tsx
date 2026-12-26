@@ -1,5 +1,5 @@
-import { DateField, FilterSelect, ReportFilterPanel, ReportHeader, ReportKpi } from '@/components/reports/report-parts';
-import { type DateRange, type ReportFilters, type ReportUser, useReportFilters } from '@/components/reports/use-report-filters';
+import { DateField, FilterSelect, IncomeNote, ReportFilterPanel, ReportHeader, ReportKpi } from '@/components/reports/report-parts';
+import { type ReportFilters, type ReportUser, useReportFilters } from '@/components/reports/use-report-filters';
 import { Section } from '@/components/sales/form-fields';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -7,11 +7,12 @@ import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
+import { formatRange, periodOf, periodRange, rememberedPeriod, rememberPeriod, type ReportPeriod } from '@/lib/report-period';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
 import { Activity, ArrowDownRight, ArrowUpRight, CalendarCheck, DollarSign, Package, ShoppingCart, TrendingUp } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Reportes', href: '/reports' }];
 
@@ -29,6 +30,8 @@ interface DashboardData {
         previous: {
             total_sales: number;
             total_amount: number;
+            date_from?: string;
+            date_to?: string;
         };
         growth: {
             sales_count: number;
@@ -62,6 +65,7 @@ interface DashboardData {
     returns_summary: {
         total_returns: number;
         unique_sales_returned: number;
+        total_amount?: number;
     };
     payment_methods: Array<{
         payment_method: string;
@@ -136,14 +140,6 @@ function RankList({ children }: { children: ReactNode }) {
     return <ul className="divide-y divide-border/60 px-4 sm:px-5">{children}</ul>;
 }
 
-/** yyyy-mm-dd of a local calendar day (toISOString would shift it by the time-zone offset). */
-const localDate = (year: number, month: number, day: number): string => {
-    const date = new Date(year, month, day);
-    const pad = (value: number) => String(value).padStart(2, '0');
-
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-};
-
 const STATUS_OPTIONS = [
     { value: 'completed', label: 'Completadas' },
     { value: 'pending', label: 'Pendientes' },
@@ -161,42 +157,43 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
         filters,
         user,
     });
-    const [reportMonth, setReportMonth] = useState('current');
-    const [customMonth, setCustomMonth] = useState('');
+    const applied = periodOf(filters.date_from, filters.date_to);
+    const [reportMonth, setReportMonth] = useState<ReportPeriod>(applied.period);
+    const [customMonth, setCustomMonth] = useState(applied.customMonth);
 
-    /** The dates of the chosen period, or null when the dates already typed (or no month yet) are the ones to apply. */
-    const periodRange = (): DateRange | null => {
-        const now = new Date();
-        const currentYear = now.getFullYear();
-        const currentMonth = now.getMonth();
+    const applyPeriod = (period: ReportPeriod, visit?: { replace?: boolean }) => {
+        const range = periodRange(period, customMonth);
 
-        switch (reportMonth) {
-            case 'current':
-                return { from: localDate(currentYear, currentMonth, 1), to: localDate(currentYear, currentMonth + 1, 0) };
-            case 'last':
-                return { from: localDate(currentYear, currentMonth - 1, 1), to: localDate(currentYear, currentMonth, 0) };
-            case 'custom': {
-                if (!customMonth) return null;
-                const [year, month] = customMonth.split('-');
-                return { from: localDate(parseInt(year), parseInt(month) - 1, 1), to: localDate(parseInt(year), parseInt(month), 0) };
-            }
-            default:
-                return null;
-        }
-    };
-
-    const applyMonthFilter = () => {
-        const range = periodRange();
-
+        rememberPeriod(period);
         if (range) {
             setDateRange(range);
-            applyFilters(range);
+            applyFilters(range, visit);
         } else {
             applyFilters();
         }
     };
 
-    const { current, growth } = dashboardData.sales_summary;
+    /** A period with known dates applies at once; a month or typed dates wait for the button. */
+    const choosePeriod = (period: ReportPeriod) => {
+        setReportMonth(period);
+        if (periodRange(period)) applyPeriod(period);
+    };
+
+    // Opening the page with no dates in the address brings back the last period this browser used.
+    useEffect(() => {
+        const saved = rememberedPeriod();
+        const query = new URLSearchParams(window.location.search);
+        if (!saved || saved === applied.period || query.has('date_from') || query.has('date_to')) return;
+
+        setReportMonth(saved);
+        applyPeriod(saved, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const { current, previous, growth } = dashboardData.sales_summary;
+    // With a status, category or seller filter the server reports sales only, without abonos.
+    const countsIncome = (filters.status ?? 'completed') === 'completed' && !filters.category_id && !filters.seller_id;
+    const refunded = Number(dashboardData.returns_summary.total_amount ?? 0);
     const GrowthIcon = growth.sales_count >= 0 ? ArrowUpRight : ArrowDownRight;
 
     return (
@@ -216,11 +213,13 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                             <label htmlFor="report-month" className="text-xs font-medium text-muted-foreground">
                                 Período
                             </label>
-                            <Select value={reportMonth} onValueChange={setReportMonth}>
+                            <Select value={reportMonth} onValueChange={(value) => choosePeriod(value as ReportPeriod)}>
                                 <SelectTrigger id="report-month" className="h-11 w-full rounded-xl text-left sm:h-10">
                                     <SelectValue placeholder="Selecciona un período" />
                                 </SelectTrigger>
                                 <SelectContent>
+                                    <SelectItem value="today">Hoy</SelectItem>
+                                    <SelectItem value="yesterday">Ayer</SelectItem>
                                     <SelectItem value="current">Mes Actual</SelectItem>
                                     <SelectItem value="last">Mes Anterior</SelectItem>
                                     <SelectItem value="custom">Mes Personalizado</SelectItem>
@@ -244,7 +243,7 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                         )}
                         <button
                             type="button"
-                            onClick={applyMonthFilter}
+                            onClick={() => applyPeriod(reportMonth)}
                             className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:col-start-3 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
@@ -322,7 +321,11 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                     <ReportKpi
                         label="Crecimiento"
                         icon={<Activity className="size-4" />}
-                        hint="vs mes anterior"
+                        hint={
+                            previous.date_from && previous.date_to
+                                ? `En número de ventas, frente a ${formatRange(previous.date_from, previous.date_to)}`
+                                : 'En número de ventas, frente al período anterior'
+                        }
                         tone={getGrowthColor(growth.sales_count)}
                     >
                         <span className="inline-flex items-center gap-1">
@@ -334,6 +337,18 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                         </span>
                     </ReportKpi>
                 </div>
+
+                {countsIncome ? (
+                    <IncomeNote>
+                        Ingresos Totales suma las ventas completadas y los abonos de crédito; una venta a crédito no suma por sí sola. No resta las
+                        devoluciones{refunded > 0 ? ` del período (${formatCurrency(refunded)})` : ''}: los ingresos después de devoluciones están en
+                        Finanzas.
+                    </IncomeNote>
+                ) : (
+                    <IncomeNote>
+                        Con estos filtros se cuentan solo las ventas, también las que fueron a crédito, sin sumar abonos ni restar devoluciones.
+                    </IncomeNote>
+                )}
 
                 <Tabs defaultValue="overview" className="w-full gap-4">
                     <div className="overflow-x-auto">
@@ -425,7 +440,7 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                     </TabsContent>
 
                     <TabsContent value="sellers">
-                        <Section title="Vendedores" description="Rendimiento de vendedores">
+                        <Section title="Vendedores" description="Lo que vendió cada persona, incluidas las ventas a crédito y sin contar abonos">
                             <RankList>
                                 {dashboardData.sales_by_seller.map((seller) => (
                                     <RankRow

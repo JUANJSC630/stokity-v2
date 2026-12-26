@@ -1,6 +1,13 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
 import { SessionStatusPill, formatCOP } from '@/components/cash/cash-meta';
-import { ManualMovements, SalesByMethod } from '@/components/cash/cash-sections';
+import {
+    CreditPaymentsByMethod,
+    ManualMovements,
+    NonCashRefunds,
+    SalesByMethod,
+    type RefundsByGroup,
+    type SalesRow,
+} from '@/components/cash/cash-sections';
 import { INPUT_CLASS } from '@/components/sales/form-fields';
 import { DragStepper } from '@/components/ui/bencho/drag-stepper';
 import { CurrencyInput } from '@/components/ui/currency-input';
@@ -33,8 +40,9 @@ interface Props {
     expectedCash: number | null;
     /** Cash given back on returns registered while this drawer was open (null on a blind close). */
     cashRefunds?: number | null;
-    creditPaymentsTotal: number | null;
-    creditPaymentsCount: number;
+    /** Refunds of the shift by payment family (null on a blind close). */
+    refundsByGroup: RefundsByGroup | null;
+    creditPaymentRows: SalesRow[];
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -55,8 +63,8 @@ export default function CashSessionClose({
     totalSales,
     expectedCash,
     cashRefunds,
-    creditPaymentsTotal,
-    creditPaymentsCount,
+    refundsByGroup,
+    creditPaymentRows,
 }: Props) {
     const onBrand = useOnBrandColor();
     const form = useForm({
@@ -102,7 +110,6 @@ export default function CashSessionClose({
         { label: 'Egresos manuales', amount: cashMovementsOut, sign: '−' },
         { label: 'Devoluciones en efectivo', amount: cashRefunds ?? 0, sign: '−' },
     ].filter((part) => part.sign === '' || part.amount > 0);
-    const showCredit = isBlind ? creditPaymentsCount > 0 : (creditPaymentsTotal ?? 0) > 0;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -325,22 +332,8 @@ export default function CashSessionClose({
                             />
                         )}
 
-                        {showCredit && (
-                            <section className="rounded-2xl border border-blue-200 bg-card dark:border-blue-900">
-                                <div className="flex items-center justify-between gap-3 px-5 py-4">
-                                    <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Abonos de crédito</h2>
-                                    <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">
-                                        {isBlind
-                                            ? `${creditPaymentsCount} ${creditPaymentsCount === 1 ? 'abono' : 'abonos'}`
-                                            : formatCOP(creditPaymentsTotal ?? 0)}
-                                    </span>
-                                </div>
-                                <p className="border-t border-border/60 px-5 py-3 text-sm text-muted-foreground">
-                                    Los abonos en efectivo ya están incluidos en los ingresos manuales de arriba; los pagados por otro método no
-                                    entran al efectivo de la caja.
-                                </p>
-                            </section>
-                        )}
+                        <NonCashRefunds refunds={refundsByGroup} />
+                        <CreditPaymentsByMethod rows={creditPaymentRows} isBlind={isBlind} />
                     </div>
                 </div>
             </div>

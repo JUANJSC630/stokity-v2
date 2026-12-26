@@ -1,4 +1,4 @@
-import { DateField, FilterSelect, ReportEmpty, ReportFilterPanel, ReportHeader } from '@/components/reports/report-parts';
+import { DateField, FilterSelect, ReportEmpty, ReportFilterPanel, ReportHeader, SoldAmountNote } from '@/components/reports/report-parts';
 import { type ReportFilters, useReportFilters } from '@/components/reports/use-report-filters';
 import { Section } from '@/components/sales/form-fields';
 import { Badge } from '@/components/ui/badge';
@@ -128,6 +128,8 @@ export default function SalesDetail({ salesData = [], filters, branches = [], ca
                         );
                     })}
                 </div>
+
+                <SoldAmountNote />
 
                 <Section title="Detalle por Período" description={`Ventas desglosadas por ${groupLabel(groupBy)}`}>
                     {salesData.length === 0 ? (

@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import BranchesReport from '../branches-report';
 import CashBalance from '../cash-balance';
+import CashOutside from '../cash-outside';
 import ReportsIndex from '../index';
 import ProductsReport from '../products-report';
 import ReturnsReport from '../returns-report';
@@ -73,6 +74,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     env.wide = true;
     vi.mocked(downloadFile).mockResolvedValue(undefined);
 });
@@ -209,13 +211,13 @@ describe.each(shared)('Report filters and export: $name', (page) => {
         expect((vi.mocked(router.get).mock.calls[1][1] as { branch_id?: string }).branch_id).toBeUndefined();
     });
 
-    it('exports to Excel and to PDF with the same filters in the address', async () => {
+    it('exports to CSV and to PDF with the same filters in the address', async () => {
         renderShared(page);
         page.prepare?.();
         fireEvent.change(field('date_from'), { target: { value: '2026-10-01' } });
         fireEvent.change(selectWith('Todas las categorías'), { target: { value: '5' } });
 
-        fireEvent.click(screen.getByRole('button', { name: /Exportar Excel/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Exportar CSV/ }));
         fireEvent.click(screen.getByRole('button', { name: /Exportar PDF/ }));
 
         await waitFor(() => expect(downloadFile).toHaveBeenCalledTimes(2));
@@ -230,7 +232,7 @@ describe.each(shared)('Report filters and export: $name', (page) => {
         vi.mocked(downloadFile).mockRejectedValueOnce(new Error('No hay datos para exportar'));
         renderShared(page);
 
-        fireEvent.click(screen.getByRole('button', { name: /Exportar Excel/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Exportar CSV/ }));
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No hay datos para exportar'));
     });
@@ -253,7 +255,7 @@ describe.each(shared.filter((page) => page.hasUser))('Report branch rules: $name
         fireEvent.click(screen.getByRole('button', { name: /Aplicar Filtros/ }));
         expect(vi.mocked(router.get).mock.calls[0][1]).toMatchObject({ branch_id: '3' });
 
-        fireEvent.click(screen.getByRole('button', { name: /Exportar Excel/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Exportar CSV/ }));
         await waitFor(() => expect(downloadFile).toHaveBeenCalled());
         expect(vi.mocked(downloadFile).mock.calls[0][0]).toContain('branch_id=3');
     });
@@ -295,7 +297,21 @@ describe('Reports dashboard', () => {
         expect(page).toContain('12.345');
         expect(page).toContain('$ 5.400.000');
         expect(page).toContain('+25%');
-        expect(page).toContain('vs mes anterior');
+        expect(page).toContain('frente al período anterior');
+    });
+
+    it('says which period the growth is compared with and what the income leaves out', () => {
+        renderDashboard({
+            ...dashboard,
+            sales_summary: {
+                ...dashboard.sales_summary,
+                previous: { ...dashboard.sales_summary.previous, date_from: '2026-11-01', date_to: '2026-11-30' },
+            },
+            returns_summary: { ...dashboard.returns_summary, total_amount: 9722 },
+        } as never);
+
+        expect(text(document.body)).toContain('frente a 1 de nov de 2026 – 30 de nov de 2026');
+        expect(text(screen.getByRole('note'))).toContain('No resta las devoluciones del período ($ 9.722)');
     });
 
     it('colors the growth: green when it grows, red when it falls, neutral when it does not change', () => {
@@ -389,6 +405,65 @@ describe('Reports dashboard', () => {
 
             expect(sent()).toMatchObject({ date_from: '2026-09-01', date_to: '2026-09-30' });
             expect(router.get).toHaveBeenCalledWith('/reports', expect.any(Object), { preserveState: true, preserveScroll: true });
+        });
+
+        it.each([
+            ['today', '2026-10-15'],
+            ['yesterday', '2026-10-14'],
+        ])('applies %s as soon as it is chosen, without the button', (choice, day) => {
+            renderDashboard();
+
+            fireEvent.change(selectWith('Mes Actual'), { target: { value: choice } });
+
+            expect(router.get).toHaveBeenCalledTimes(1);
+            expect(sent()).toMatchObject({ date_from: day, date_to: day });
+        });
+
+        it.each([
+            ['2026-10-15', '2026-10-15', 'today'],
+            ['2026-10-14', '2026-10-14', 'yesterday'],
+            ['2026-09-01', '2026-09-30', 'last'],
+            ['2026-02-01', '2026-02-28', 'custom'],
+            ['2026-10-02', '2026-10-09', 'manual'],
+        ])('shows the period that the dates %s to %s really are', (date_from, date_to, period) => {
+            render(
+                <ReportsIndex
+                    dashboardData={dashboard as never}
+                    filters={{ date_from, date_to }}
+                    branches={branches}
+                    categories={categories}
+                    user={admin as never}
+                />,
+            );
+
+            expect(selectWith('Mes Actual')).toHaveValue(period);
+            expect(router.get).not.toHaveBeenCalled();
+        });
+
+        it('comes back to the last period used when the page opens without dates', () => {
+            const { unmount } = renderDashboard();
+            fireEvent.change(selectWith('Mes Actual'), { target: { value: 'yesterday' } });
+            unmount();
+            vi.mocked(router.get).mockClear();
+
+            renderDashboard();
+
+            expect(selectWith('Mes Actual')).toHaveValue('yesterday');
+            expect(router.get).toHaveBeenCalledWith('/reports', expect.objectContaining({ date_from: '2026-10-14', date_to: '2026-10-14' }), {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            });
+        });
+
+        it('leaves the dates of the address alone over the remembered period', () => {
+            localStorage.setItem('stokity_report_period', 'today');
+            window.history.replaceState({}, '', '/reports?date_from=2026-10-01&date_to=2026-10-31');
+
+            renderDashboard();
+
+            expect(router.get).not.toHaveBeenCalled();
+            window.history.replaceState({}, '', '/');
         });
 
         it('sends the current month', () => {
@@ -739,7 +814,12 @@ describe('Cash balance report', () => {
             branch_name: 'Centro',
             return_count: 2,
             total_revenue: 900000,
-            net_cash: 540000,
+            total_refunds: 30000,
+            net_revenue: 870000,
+            cash_received: 650000,
+            cash_change: 50000,
+            cash_refunds: 20000,
+            net_cash: 580000,
             payment_rows: [
                 { payment_method: 'cash', sale_count: 6, revenue: 600000, total_received: 650000, total_change: 50000 },
                 { payment_method: 'nequi', sale_count: 3, revenue: 300000, total_received: 300000, total_change: 0 },
@@ -750,6 +830,11 @@ describe('Cash balance report', () => {
             branch_name: 'Norte',
             return_count: 1,
             total_revenue: 100000,
+            total_refunds: 0,
+            net_revenue: 100000,
+            cash_received: 0,
+            cash_change: 0,
+            cash_refunds: 0,
             net_cash: 0,
             payment_rows: [{ payment_method: 'credit_card', sale_count: 1, revenue: 100000, total_received: 100000, total_change: 0 }],
         },
@@ -762,7 +847,7 @@ describe('Cash balance report', () => {
 
         const page = text(document.body);
         expect(page).toContain('Total ingresos$ 1.000.000');
-        expect(page).toContain('Efectivo neto en caja$ 540.000');
+        expect(page).toContain('Efectivo neto en caja$ 580.000');
         expect(page).toContain('Sucursales activas2');
     });
 
@@ -772,10 +857,11 @@ describe('Cash balance report', () => {
         const [centro, norte] = screen.getAllByRole('table').map((table) => table.closest('section') as HTMLElement);
         expect(text(centro)).toContain('Efectivo');
         expect(text(centro)).toContain('Nequi');
-        expect(text(centro)).toContain('Cobrado − cambio entregado');
-        expect(text(centro)).toContain('$ 540.000');
+        expect(text(centro)).toContain('$ 650.000 recibido − $ 50.000 cambio − $ 20.000 devuelto');
+        expect(text(centro)).toContain('$ 580.000');
+        expect(text(centro)).toContain('2 devoluciones registradas por $ 30.000');
         expect(text(norte)).toContain('Tarjeta de crédito');
-        expect(text(norte)).not.toContain('Cobrado − cambio entregado');
+        expect(text(norte)).not.toContain('Efectivo neto en caja');
     });
 
     it('says how many returns each branch registered, in the plural and the singular', () => {
@@ -814,5 +900,48 @@ describe('Cash balance report', () => {
 
         renderBalance({ availableBranches: [] });
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    });
+});
+
+describe('Cash outside the drawers report', () => {
+    const rows = [
+        { type: 'sale', id: 395, code: 'V-395', date: '2026-12-24T15:00:00Z', branch: 'Centro', user: 'Carlos', amount: 43145 },
+        { type: 'credit_payment', id: 12, code: 'CR-7', date: '2026-12-24T16:00:00Z', branch: 'Centro', user: 'Ana', amount: 250 },
+    ];
+    const renderOutside = (data: unknown[] = rows) =>
+        render(
+            <CashOutside
+                rows={data as never}
+                totals={{ sales: 43145, credit_payments: 250, total: 43395 }}
+                truncated={false}
+                filters={{ date_from: '2026-12-24', date_to: '2026-12-24' }}
+                availableBranches={branches}
+            />,
+        );
+
+    it('adds up and lists the sales and abonos, each linked to its record', () => {
+        renderOutside();
+
+        expect(text(document.body)).toContain('Total fuera de caja$ 43.395');
+        expect(screen.getByText('Venta V-395').closest('a')).toHaveAttribute('href', '/sales.show/395');
+        expect(screen.getByText('Abono CR-7').closest('a')).toHaveAttribute('href', '/credits.show/12');
+    });
+
+    it('says so when every peso was in a drawer', () => {
+        renderOutside([]);
+
+        expect(screen.getByText(/Todo el efectivo de estas fechas/)).toBeInTheDocument();
+    });
+
+    it('applies a date as soon as it changes, with the branch', () => {
+        renderOutside();
+        fireEvent.change(selectWith('Todas las sucursales'), { target: { value: '2' } });
+        fireEvent.change(field('outside-from'), { target: { value: '2026-12-01' } });
+
+        expect(router.get).toHaveBeenLastCalledWith(
+            '/reports.cash-outside',
+            { date_from: '2026-12-01', date_to: '2026-12-24', branch_id: '2' },
+            { preserveState: true, replace: true },
+        );
     });
 });

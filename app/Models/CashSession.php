@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -94,6 +95,43 @@ class CashSession extends Model
     public function movements(): HasMany
     {
         return $this->hasMany(CashMovement::class, 'session_id');
+    }
+
+    /**
+     * Whose sessions a user may open: their own, everyone's with view_all, and with close_any the open
+     * ones they can close plus those they closed. Never outside the branch they are held to.
+     *
+     * @param  Builder<CashSession>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if (! $user->can('cash_sessions.view_all')) {
+            $query->where(fn (Builder $q) => $q
+                ->where('opened_by_user_id', $user->id)
+                ->when($user->can('cash_sessions.close_any'), fn (Builder $q) => $q
+                    ->orWhere('status', 'open')
+                    ->orWhere('closed_by_user_id', $user->id)));
+        }
+
+        if ($user->isRestrictedToOwnBranch()) {
+            $query->where('branch_id', $user->branch_id);
+        }
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        return static::query()->whereKey($this->getKey())->visibleTo($user)->exists();
+    }
+
+    /** One's own session, or anyone's in reach with close_any. */
+    public function canBeClosedBy(User $user): bool
+    {
+        if ($this->status !== 'open') {
+            return false;
+        }
+
+        return $this->opened_by_user_id === $user->id
+            || ($user->can('cash_sessions.close_any') && (! $user->isRestrictedToOwnBranch() || $this->branch_id === $user->branch_id));
     }
 
     public static function getOpenForUser(int $userId, int $branchId): ?self

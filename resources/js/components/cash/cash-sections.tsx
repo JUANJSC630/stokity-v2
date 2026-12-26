@@ -67,6 +67,61 @@ export function SalesByMethod({
     );
 }
 
+export interface RefundsByGroup {
+    cash: number;
+    card: number;
+    transfer: number;
+    other: number;
+}
+
+const REFUND_LABELS = { card: 'Devuelto por tarjeta', transfer: 'Devuelto por transferencia', other: 'Devuelto por otros métodos' } as const;
+
+/** Refunds of sales that were not paid in cash: they do not touch the drawer, but they do change what the card terminal must add up to. */
+export function NonCashRefunds({ refunds }: { refunds: RefundsByGroup | null }) {
+    const rows = (Object.keys(REFUND_LABELS) as Array<keyof typeof REFUND_LABELS>).filter((group) => Number(refunds?.[group] ?? 0) > 0);
+
+    if (rows.length === 0) return null;
+
+    return (
+        <Section title="Devoluciones por otros métodos" description="No salen del efectivo de la caja, pero se restan de lo cobrado por cada método">
+            <dl className="divide-y divide-border/40 border-t border-border/60">
+                {rows.map((group) => (
+                    <div key={group} className="flex justify-between gap-3 px-5 py-3 text-sm">
+                        <dt>{REFUND_LABELS[group]}</dt>
+                        <dd className="font-semibold text-red-600 tabular-nums dark:text-red-400">-{formatCOP(refunds?.[group] ?? 0)}</dd>
+                    </div>
+                ))}
+            </dl>
+        </Section>
+    );
+}
+
+/** Abonos taken during the shift by payment method; a blind cashier sees only how many. */
+export function CreditPaymentsByMethod({ rows, isBlind }: { rows: SalesRow[]; isBlind: boolean }) {
+    if (rows.length === 0) return null;
+
+    return (
+        <Section
+            title="Abonos de crédito"
+            description="Los pagados en efectivo ya están en los movimientos de la caja; los demás no entran al efectivo"
+        >
+            <dl className="divide-y divide-border/40 border-t border-border/60">
+                {rows.map((row) => (
+                    <div key={row.method} className="flex justify-between gap-3 px-5 py-3 text-sm">
+                        <dt>
+                            {row.name}{' '}
+                            <span className="text-muted-foreground">
+                                · {row.count} {row.count === 1 ? 'abono' : 'abonos'}
+                            </span>
+                        </dt>
+                        {!isBlind && <dd className="font-semibold tabular-nums">{formatCOP(row.total ?? 0)}</dd>}
+                    </div>
+                ))}
+            </dl>
+        </Section>
+    );
+}
+
 export interface ManualMovement {
     id: number;
     type: string;

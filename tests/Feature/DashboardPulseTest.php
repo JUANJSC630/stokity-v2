@@ -148,10 +148,11 @@ describe('paymentBreakdown', function () {
         dashboardSale(['total' => 10000]);
         dashboardSale(['total' => 7000, 'branch_id' => $this->otherBranch->id]);
 
-        $sellerRows = collect(dashboardProps($this->seller)['paymentBreakdown']);
+        $manager = dashboardUser($this->tenant, $this->branch, 'encargado', DefaultRoleProvisioner::ENCARGADO);
+        $managerRows = collect(dashboardProps($manager)['paymentBreakdown']);
         $adminProps = dashboardProps($this->admin);
 
-        expect($sellerRows->sum('total'))->toBe(10000.0)
+        expect($managerRows->sum('total'))->toBe(10000.0)
             ->and(collect($adminProps['paymentBreakdown'])->sum('total'))->toBe(17000.0)
             ->and(collect($adminProps['paymentBreakdown'])->sum('total'))->toBe((float) $adminProps['metrics']['total_revenue_today']);
     });

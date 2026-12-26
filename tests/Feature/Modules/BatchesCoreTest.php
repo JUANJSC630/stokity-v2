@@ -207,7 +207,7 @@ describe('receiving', function () {
 
         receive($world, 10, 'A1', $date)->assertSessionHasNoErrors();
         receive($world, 5, 'A1', $date)->assertSessionHasNoErrors();
-        receive($world, 4, 'A1', now()->addMonths(9)->toDateString())->assertSessionHasNoErrors();
+        receive($world, 4, 'A1', now()->addMonths(9)->toDateString(), ['confirm_lot' => true])->assertSessionHasNoErrors();
         receive($world, 3, 'B7')->assertSessionHasNoErrors();
         receive($world, 2)->assertSessionHasNoErrors();
 
