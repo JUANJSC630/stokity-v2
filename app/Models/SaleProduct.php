@@ -52,16 +52,17 @@ class SaleProduct extends Model
     }
 
     /**
-     * The IVA rate of the line at the moment of the sale, kept for the electronic invoice: products.tax can change
-     * later and the invoice must say what was charged. Only a business with the "einvoicing" module pays for it.
+     * The IVA rate of the line at the moment of the sale: products.tax can change later, and a return or an
+     * electronic invoice must go by what was charged. What an item at 0 % was only matters to the invoice.
      */
     private function stampTaxRate(): void
     {
+        $this->tax_rate ??= $this->product?->tax ?? 0;
+
         if (! (app(TenantManager::class)->get()?->hasFeature('einvoicing') ?? false)) {
             return;
         }
 
-        $this->tax_rate ??= $this->product?->tax ?? 0;
         // What an item at 0 % was when it was sold: the product's own choice, or what the business decided for them.
         $this->vat_treatment ??= (float) $this->tax_rate > 0
             ? VatTreatment::Taxed->value

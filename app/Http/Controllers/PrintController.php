@@ -15,8 +15,11 @@ use App\Models\SaleReturnProduct;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\Printing\PrintProfile;
 use App\Services\RemoteImageFetcher;
+use App\Services\SaleRefunds;
+use App\Support\PaymentMethodGroup;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Mike42\Escpos\EscposImage;
 use Mike42\Escpos\PrintConnectors\DummyPrintConnector;
@@ -165,8 +168,7 @@ class PrintController extends Controller
     {
         $this->profile = PrintProfile::fromRequest($request);
         $user = Auth::user();
-        abort_if($user->isRestrictedToOwnBranch() && $session->branch_id !== $user->branch_id, 403, 'No tienes acceso a este reporte de caja.');
-        abort_if(! $user->can('cash_sessions.view_all') && $session->opened_by_user_id !== $user->id, 403, 'No tienes acceso a este reporte de caja.');
+        abort_unless($session->isVisibleTo($user), 403, 'No tienes acceso a este reporte de caja.');
         abort_if($session->status === 'open' && ! $user->can('cash_sessions.view_expected'), 403, 'El arqueo de una caja abierta no está disponible en cierre ciego.');
 
         $session->load(['branch:id,name', 'openedBy:id,name', 'closedBy:id,name', 'movements']);
@@ -237,7 +239,7 @@ class PrintController extends Controller
 
             // ── Sales summary ────────────────────────────────────────────────
             $salesByMethod = Sale::where('session_id', $session->id)
-                ->where('status', 'completed')
+                ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
                 ->whereNull('credit_sale_id')
                 ->selectRaw('payment_method, SUM(total) as total, COUNT(*) as count')
                 ->groupBy('payment_method')
@@ -262,6 +264,25 @@ class PrintController extends Controller
                 $p->setEmphasis(true);
                 $this->printTotalRow($p, 'Total ventas:', $this->formatMoney($totalSales), $charsPerLine);
                 $p->setEmphasis(false);
+            }
+
+            // Cash given back has its own row in the count below; these never touched the drawer
+            foreach (Arr::except(app(SaleRefunds::class)->forSessionByGroup($session->id), 'cash') as $group => $refunded) {
+                if ($refunded > 0) {
+                    $this->printTotalRow($p, '- Dev. '.PaymentMethodGroup::LABELS[$group].':', $this->formatMoney($refunded), $charsPerLine);
+                }
+            }
+
+            $abonos = app(\App\Services\Credit\CreditPaymentIncome::class)->forSessionByMethod($session);
+            if ($abonos->isNotEmpty()) {
+                $p->text($sep."\n");
+                $p->setEmphasis(true);
+                $p->text("ABONOS DE CREDITO\n");
+                $p->setEmphasis(false);
+                foreach ($abonos as $abono) {
+                    $name = $pmNames->get($abono->payment_method, ucfirst($abono->payment_method));
+                    $this->printTotalRow($p, $name.' ('.$abono->count.'):', $this->formatMoney($abono->total), $charsPerLine);
+                }
             }
 
             // ── Cash movements ───────────────────────────────────────────────

@@ -5,7 +5,8 @@ namespace App\Services;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
-use Illuminate\Support\Carbon;
+use App\Support\DiscountSpread;
+use App\Support\PaymentMethodGroup;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -19,8 +20,6 @@ use Illuminate\Validation\ValidationException;
 class SalePricingService
 {
     private const PRICE_TOLERANCE = 0.01;
-
-    private const FUTURE_DATE_TOLERANCE_MINUTES = 5;
 
     /**
      * `list_price` is the catalog's list price when the line was sold with the product's promotion, null otherwise.
@@ -97,33 +96,69 @@ class SalePricingService
     }
 
     /**
-     * Sales cannot be dated in the future, and only users who can edit sales
-     * may register them on another day.
+     * What the customer handed over and the change, checked against the total worked out here. Only cash can be more
+     * than the total; any other method is charged for exactly what the sale is worth.
+     *
+     * @return array{amount_paid: float, change_amount: float}
+     *
+     * @throws ValidationException
      */
-    public function dateError(User $user, string $date): ?string
+    public function settlePayment(string $paymentMethod, float $amountPaid, float $total): array
     {
-        $saleDate = Carbon::parse($date, 'America/Bogota');
-        $now = now('America/Bogota');
-
-        if ($saleDate->greaterThan($now->copy()->addMinutes(self::FUTURE_DATE_TOLERANCE_MINUTES))) {
-            return 'La fecha de la venta no puede ser futura.';
+        if (! in_array($paymentMethod, PaymentMethodGroup::CASH_CODES, true)) {
+            return ['amount_paid' => $total, 'change_amount' => 0.0];
         }
 
-        if (! $saleDate->isSameDay($now) && ! $user->can('sales.update')) {
-            return 'Solo puedes registrar ventas con la fecha de hoy.';
+        $amountPaid = round($amountPaid, 2);
+        $total = round($total, 2);
+
+        if ($amountPaid < $total) {
+            $this->throwIfAny(['amount_paid' => 'El monto recibido ($'.number_format($amountPaid, 0, ',', '.').') es menor que el total de la venta ($'.number_format($total, 0, ',', '.').').']);
         }
 
-        return null;
+        return ['amount_paid' => $amountPaid, 'change_amount' => round($amountPaid - $total, 2)];
     }
 
     /**
+     * What the sale adds up to: net − discount_amount + tax = total, always. A discount comes off before the IVA, so
+     * it lowers the IVA too, and leaves the total in whole pesos; a sale without one is not rounded.
+     *
      * @param  list<array{id: int, quantity: int, price: float, subtotal: float}>  $pricedLines
+     * @return array{net: float, tax: float, discount_amount: float, total: float}
      */
-    public function totalTax(array $pricedLines): float
+    public function totals(array $pricedLines, string $discountType, float $discountValue): array
     {
         $taxRates = Product::query()->whereIn('id', collect($pricedLines)->pluck('id'))->pluck('tax', 'id');
+        $net = round((float) collect($pricedLines)->sum('subtotal'), 2);
+        $tax = (float) collect($pricedLines)->sum(fn ($line) => $line['subtotal'] * (($taxRates[$line['id']] ?? 0) / 100));
+        $gross = $net + $tax;
+        $discount = match ($discountType) {
+            'percentage' => round($gross * ($discountValue / 100), 2),
+            'fixed' => min($discountValue, $gross),
+            default => 0,
+        };
 
-        return (float) collect($pricedLines)->sum(fn ($line) => $line['subtotal'] * (($taxRates[$line['id']] ?? 0) / 100));
+        if ($discount <= 0) {
+            return ['net' => $net, 'tax' => $tax, 'discount_amount' => 0.0, 'total' => $gross];
+        }
+
+        $exact = max(0, round($gross - $discount, 2));
+        $total = round($exact) > $gross ? floor($exact) : round($exact);
+
+        $lines = array_map(function (array $line) use ($taxRates): array {
+            $rate = (float) ($taxRates[$line['id']] ?? 0);
+            $baseCents = (int) round($line['subtotal'] * 100);
+
+            return ['base_cents' => $baseCents, 'rate' => $rate, 'gross_cents' => $baseCents + DiscountSpread::taxCents($baseCents, $rate)];
+        }, $pricedLines);
+        $taxCents = array_sum(array_column(DiscountSpread::over($lines, (int) round($total * 100)), 'tax_cents'));
+
+        return [
+            'net' => $net,
+            'tax' => $taxCents / 100,
+            'discount_amount' => round($net + $taxCents / 100 - $total, 2),
+            'total' => $total,
+        ];
     }
 
     /**

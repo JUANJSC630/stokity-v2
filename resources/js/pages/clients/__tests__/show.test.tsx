@@ -72,6 +72,22 @@ beforeEach(() => {
 });
 
 describe('Clients show', () => {
+    it('shows what the client owes on active credits, and nothing without them', () => {
+        const props = {
+            client: baseClient as never,
+            sales: { data: [], current_page: 1, last_page: 1, per_page: 10, total: 0, from: null, to: null, links: [] } as never,
+            stats: { total_sales: 0, total_spent: 0, last_purchase: null },
+        };
+        const { rerender } = render(<Show {...props} credit={{ balance: 15000, active: 2 }} />);
+        const card = screen.getByText('Saldo de créditos').closest('a') as HTMLElement;
+        expect(card.textContent?.replace(/\s/g, ' ')).toContain('$ 15.0002 créditos activos');
+
+        rerender(<Show {...props} credit={{ balance: 0, active: 0 }} />);
+        expect(screen.queryByText('Saldo de créditos')).not.toBeInTheDocument();
+        rerender(<Show {...props} credit={null} />);
+        expect(screen.queryByText('Saldo de créditos')).not.toBeInTheDocument();
+    });
+
     it('shows the name, contact details and the figures of the client', () => {
         renderShow();
 

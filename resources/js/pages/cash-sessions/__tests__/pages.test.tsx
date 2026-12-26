@@ -1,4 +1,5 @@
 /** Characterization tests for the cash history, the session detail and the close form: pin today's behavior before the redesign. */
+import type { RefundsByGroup } from '@/components/cash/cash-sections';
 import { router } from '@inertiajs/react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -260,13 +261,19 @@ describe('Cash session detail', () => {
         { id: 2, type: 'cash_out', concept: 'Domicilio', amount: 7000, user: { id: 2, name: 'Carlos' } },
     ];
 
-    const renderShow = (overrides: Record<string, unknown> = {}, extra: { isBlind?: boolean; movements?: unknown[]; salesDetail?: unknown[] } = {}) =>
+    const renderShow = (
+        overrides: Record<string, unknown> = {},
+        extra: { isBlind?: boolean; canClose?: boolean; refundsByGroup?: RefundsByGroup; movements?: unknown[]; salesDetail?: unknown[] } = {},
+    ) =>
         render(
             <Show
                 session={session(overrides) as never}
                 movements={(extra.movements ?? movements) as never}
                 salesDetail={(extra.salesDetail ?? salesDetail) as never}
+                refundsByGroup={extra.refundsByGroup ?? null}
+                creditPaymentRows={[]}
                 isBlind={extra.isBlind ?? false}
+                canClose={extra.canClose ?? false}
             />,
         );
 
@@ -345,6 +352,25 @@ describe('Cash session detail', () => {
 
         renderShow({ total_sales_card: 0, total_sales_transfer: 0, total_sales_other: 0 });
         expect(text(document.body)).not.toContain('Otros métodos');
+    });
+
+    it('says how much was given back by card, which the terminal must be short of', () => {
+        const { unmount } = renderShow({}, { refundsByGroup: { cash: 5000, card: 1800, transfer: 0, other: 0 } });
+        expect(text(document.body)).toContain('Devuelto por tarjeta-$ 1.800');
+        expect(text(document.body)).not.toContain('Devuelto por transferencia');
+        unmount();
+
+        renderShow({}, { refundsByGroup: { cash: 5000, card: 0, transfer: 0, other: 0 } });
+        expect(text(document.body)).not.toContain('Devoluciones por otros métodos');
+    });
+
+    it('offers to close an open shift only to who can', () => {
+        const { unmount } = renderShow({ status: 'open', closed_at: null }, { canClose: true });
+        expect(screen.getByText('Cerrar caja').closest('a')).toHaveAttribute('href', '/cash-sessions.close.form/7');
+        unmount();
+
+        renderShow({ status: 'open', closed_at: null });
+        expect(screen.queryByText('Cerrar caja')).not.toBeInTheDocument();
     });
 
     it('highlights the result of a closed shift: short, balanced or over', () => {
@@ -457,8 +483,8 @@ describe('Close cash session', () => {
                 isBlind={false}
                 totalSales={250000}
                 expectedCash={363000}
-                creditPaymentsTotal={0}
-                creditPaymentsCount={0}
+                refundsByGroup={{ cash: 0, card: 0, transfer: 0, other: 0 }}
+                creditPaymentRows={[]}
                 {...(overrides as object)}
             />,
         );
@@ -496,12 +522,18 @@ describe('Close cash session', () => {
     });
 
     it('shows credit payments as an amount, or as a count for a blind user', () => {
-        const { unmount } = renderClose({ creditPaymentsTotal: 20000 });
+        const { unmount } = renderClose({ creditPaymentRows: [{ method: 'nequi', name: 'Nequi', count: 1, total: 23000 }] });
         expect(text(document.body)).toContain('Abonos de crédito');
-        expect(text(document.body)).toContain('$ 20.000');
+        expect(text(document.body)).toContain('Nequi · 1 abono$ 23.000');
         unmount();
 
-        renderClose({ isBlind: true, creditPaymentsTotal: null, creditPaymentsCount: 1, expectedCash: null, totalSales: null });
+        renderClose({
+            isBlind: true,
+            refundsByGroup: null,
+            creditPaymentRows: [{ method: 'nequi', name: 'Nequi', count: 1 }],
+            expectedCash: null,
+            totalSales: null,
+        });
         expect(text(document.body)).toContain('1 abono');
         expect(text(document.body)).not.toContain('Efectivo esperado en caja');
     });

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $code
  * @property int|null $client_id
  * @property int|null $seller_id
+ * @property int|null $quoted_by_user_id
  * @property string $status
  * @property string|null $payment_method
  * @property string|null $notes
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property \App\Models\Branch|null $branch
  * @property \App\Models\Client|null $client
  * @property \App\Models\User|null $seller
+ * @property \App\Models\User|null $quotedBy
  * @property \App\Models\CashSession|null $cashSession
  * @property \Illuminate\Database\Eloquent\Collection<int, \App\Models\SaleProduct> $saleProducts
  * @property \Illuminate\Database\Eloquent\Collection<int, \App\Models\SaleReturn> $saleReturns
@@ -41,6 +43,7 @@ class Sale extends Model
         'code',
         'client_id',
         'seller_id',
+        'quoted_by_user_id',
         'tax',
         'discount_type',
         'discount_value',
@@ -79,6 +82,23 @@ class Sale extends Model
     public function seller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'seller_id');
+    }
+
+    /** Who wrote the quote this sale came from; null for a sale that never was one. */
+    public function quotedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'quoted_by_user_id');
+    }
+
+    /** Quotes saved before their author was recorded belong to their seller. */
+    public function quoteAuthor(): ?User
+    {
+        return $this->quotedBy ?? $this->seller;
+    }
+
+    public function isQuoteOf(User $user): bool
+    {
+        return ($this->quoted_by_user_id ?? $this->seller_id) === $user->id;
     }
 
     public function cashSession(): BelongsTo

@@ -90,6 +90,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
     status: 'Estado',
     total: 'Total',
     payment_method: 'Método de pago',
+    date: 'Fecha y hora',
 };
 
 const ACTION =
@@ -340,15 +341,17 @@ export default function Show({
                             <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                             Ver factura
                         </button>
-                        <button
-                            onClick={() => setShowReturnForm(true)}
-                            disabled={remainingSaleProducts.length === 0 || creditLinked}
-                            title={creditLinked ? 'Esta venta es de un crédito: las devoluciones se manejan desde Créditos.' : undefined}
-                            className={ACTION}
-                        >
-                            <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                            Devolución
-                        </button>
+                        {can('sales.refund') && (
+                            <button
+                                onClick={() => setShowReturnForm(true)}
+                                disabled={remainingSaleProducts.length === 0 || creditLinked}
+                                title={creditLinked ? 'Esta venta es de un crédito: las devoluciones se manejan desde Créditos.' : undefined}
+                                className={ACTION}
+                            >
+                                <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                                Devolución
+                            </button>
+                        )}
                         {sale.id &&
                             (can('sales.update') && !creditLinked ? (
                                 <Link href={route('sales.edit', sale.id)} className={ACTION}>
@@ -725,6 +728,7 @@ export default function Show({
                                     )}
                                 </Detail>
                                 <Detail label="Vendedor">{sale.seller?.name ?? '—'}</Detail>
+                                {sale.quoted_by && <Detail label="Cotizada por">{sale.quoted_by}</Detail>}
                                 <Detail label="Sucursal">{sale.branch?.name ?? '—'}</Detail>
                                 <Detail label="Método de pago">{paymentMethodLabel(sale.payment_method)}</Detail>
                                 <Detail label="Fecha">{formatDateTime(sale.date)}</Detail>

@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import Edit from '../edit';
 
 const form = vi.hoisted(() => ({
     data: {} as Record<string, string>,
+    initial: {} as Record<string, string>,
     errors: {} as Record<string, string>,
     put: vi.fn(),
     setData: vi.fn(),
@@ -16,8 +17,11 @@ vi.mock('@inertiajs/react', () => ({
     router: { delete: vi.fn() },
     Head: () => null,
     Link: 'a',
-    useForm: () => form,
-    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' } } })),
+    useForm: (initial: Record<string, string>) => {
+        form.initial = initial;
+        return form;
+    },
+    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' }, auth: { permissions: [] } } })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/components/PaymentMethodSelect', () => ({ default: () => <div data-testid="payment-method" /> }));
@@ -79,6 +83,24 @@ beforeEach(() => {
 });
 
 describe('Sales edit', () => {
+    it('starts with the time of the sale in Bogotá, not in UTC', () => {
+        render(<Edit {...props} sale={{ ...sale, date: '2026-12-24T17:59:27.000000Z' }} />);
+
+        expect(form.initial.date).toBe('2026-12-24T12:59');
+    });
+
+    it('lets only a user who can assign sellers change whose sale it is', () => {
+        const { unmount } = render(<Edit {...props} />);
+        expect(screen.getByRole('combobox', { name: /Vendedor/ })).toBeDisabled();
+        unmount();
+
+        vi.mocked(usePage).mockReturnValue({
+            props: { business: { brand_color: '#C4686F' }, auth: { permissions: ['sales.assign_seller'] } },
+        } as never);
+        render(<Edit {...props} />);
+        expect(screen.getByRole('combobox', { name: /Vendedor/ })).toBeEnabled();
+    });
+
     it('shows the sale code, the live total and the amounts as pesos', () => {
         render(<Edit {...props} />);
 
@@ -88,14 +110,44 @@ describe('Sales edit', () => {
         expect((screen.getByLabelText(/Valor neto/) as HTMLInputElement).value.replace(/\s/g, ' ')).toBe('$ 164.500');
     });
 
-    it('recomputes tax and total when the net value changes', () => {
+    it('recomputes tax and total at the rate of the sale, not always at 19 %', () => {
         render(<Edit {...props} />);
 
         fireEvent.change(screen.getByLabelText(/Valor neto/), { target: { value: '$ 100.000' } });
 
         expect(form.setData).toHaveBeenCalledWith('net', '100000');
-        expect(form.setData).toHaveBeenCalledWith('tax', '19000.00');
-        expect(form.setData).toHaveBeenCalledWith('total', '119000.00');
+        expect(form.setData).toHaveBeenCalledWith('tax', '4446.81');
+        expect(form.setData).toHaveBeenCalledWith('total', '104446.81');
+    });
+
+    it('adds no tax to a sale of excluded products', () => {
+        render(<Edit {...props} sale={{ ...sale, net: 10000, tax: 0, total: 10000 }} />);
+
+        fireEvent.change(screen.getByLabelText(/Valor neto/), { target: { value: '$ 8.000' } });
+
+        expect(form.setData).toHaveBeenCalledWith('tax', '0.00');
+        expect(form.setData).toHaveBeenCalledWith('total', '8000.00');
+    });
+
+    it('keeps the discount of the sale in the tax and the total', () => {
+        // 6.500 + 19 % with a 10 % discount: 6.500 − 649,58 + 1.111,58 = 6.962.
+        form.data = { ...form.data, net: '6500', tax: '1111.58', total: '6962' };
+        render(<Edit {...props} sale={{ ...sale, net: 6500, tax: 1111.58, total: 6962, discount_amount: 649.58 }} />);
+        expect(screen.getByText(/Descuento de la venta/)).toHaveTextContent(/650/);
+
+        fireEvent.change(screen.getByLabelText(/Valor neto/), { target: { value: '$ 6.501' } });
+        fireEvent.change(screen.getByLabelText(/Valor neto/), { target: { value: '$ 13.000' } });
+
+        expect(form.setData).toHaveBeenCalledWith('tax', '2346.58');
+        expect(form.setData).toHaveBeenCalledWith('total', '14697.00');
+    });
+
+    it('adds up the tax just typed, not the one before it', () => {
+        render(<Edit {...props} />);
+
+        fireEvent.change(screen.getByLabelText(/Impuesto/), { target: { value: '$ 500' } });
+
+        expect(form.setData).toHaveBeenCalledWith('total', '165000.00');
     });
 
     it('keeps the total read-only', () => {

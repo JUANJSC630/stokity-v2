@@ -119,6 +119,25 @@ class CreditPaymentIncome
     }
 
     /**
+     * @return Collection<int, \stdClass> rows of payment_method (string), count (int) and total (float)
+     */
+    public function forSessionByMethod(CashSession $session): Collection
+    {
+        /** @var Collection<int, \stdClass> $rows */
+        $rows = $this->forSession($session)
+            ->selectRaw('cp.payment_method as payment_method, COUNT(*) as count, SUM(cp.amount) as total')
+            ->groupBy('cp.payment_method')
+            ->get()
+            ->map(fn ($row) => (object) [
+                'payment_method' => (string) $row->payment_method,
+                'count' => (int) $row->count,
+                'total' => (float) $row->total,
+            ]);
+
+        return $rows;
+    }
+
+    /**
      * Ids of the cash-in movements that older abonos left in a session although
      * their money never went into the drawer (anything but cash). Expected cash
      * and the movement lists leave them out.

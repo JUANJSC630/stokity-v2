@@ -140,7 +140,7 @@ export default function Index({ sales, filters }: PageProps) {
                 >
                     Limpiar filtros
                 </button>
-            ) : (
+            ) : can('sales.create') ? (
                 <Link
                     href={route('sales.create')}
                     className="flex h-11 items-center rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
@@ -148,7 +148,7 @@ export default function Index({ sales, filters }: PageProps) {
                 >
                     Nueva venta
                 </Link>
-            )}
+            ) : null}
         </div>
     );
 
@@ -191,14 +191,16 @@ export default function Index({ sales, filters }: PageProps) {
                                 <span className="hidden sm:inline">Eliminadas</span>
                             </Link>
                         )}
-                        <Link
-                            href={route('sales.create')}
-                            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium transition-opacity hover:opacity-90 sm:h-9 sm:flex-none"
-                            style={{ color: onBrand.hex }}
-                        >
-                            <Plus className="size-4" aria-hidden="true" />
-                            Nueva venta
-                        </Link>
+                        {can('sales.create') && (
+                            <Link
+                                href={route('sales.create')}
+                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium transition-opacity hover:opacity-90 sm:h-9 sm:flex-none"
+                                style={{ color: onBrand.hex }}
+                            >
+                                <Plus className="size-4" aria-hidden="true" />
+                                Nueva venta
+                            </Link>
+                        )}
                     </div>
                 </div>
 

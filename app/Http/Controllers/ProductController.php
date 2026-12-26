@@ -10,12 +10,15 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductTag;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Rules\TenantExists;
+use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
 use App\Services\Batches\ExpiryReport;
 use App\Services\Batches\ExpiryTrafficLight;
+use App\Services\Batches\LotIntake;
 use App\Services\BlobStorageService;
 use App\Services\Commissions\CommissionService;
 use App\Services\ControlledDrugService;
@@ -39,6 +42,7 @@ class ProductController extends Controller
 {
     public function __construct(
         private StockMovementService $stockMovements,
+        private LotIntake $lotIntake,
         private BlobStorageService $blob,
         private DrugInfoService $drugInfo,
         private ControlledDrugService $controls,
@@ -165,6 +169,9 @@ class ProductController extends Controller
             'categories' => $categories,
             'branches' => $branches,
             'tags' => ProductTag::query()->orderBy('name')->get(['id', 'name']),
+            'suppliers' => $user->can('products.sync_suppliers')
+                ? Supplier::whereIn('branch_id', $branches->pluck('id'))->where('status', true)->orderBy('name')->get(['id', 'name', 'nit', 'branch_id'])
+                : [],
             'userBranchId' => $user->branch_id,
             ...$this->presentationProps(),
         ]);
@@ -201,6 +208,11 @@ class ProductController extends Controller
             $validated['min_stock'] = 0;
         }
 
+        $validated['purchase_price'] ??= 0;
+        $suppliers = $this->pullSuppliers($validated);
+        $lot = $validated['stock'] > 0 ? $this->lotIntake->receipt($request) : null;
+        unset($validated['batch_number'], $validated['expires_at'], $validated['confirm_lot']);
+
         if ($request->hasFile('image')) {
             $validated['image'] = $this->blob->upload($request->file('image'), 'products');
             $validated += ['image_ok' => true, 'image_checked_at' => now()];
@@ -212,7 +224,19 @@ class ProductController extends Controller
         $controls = $this->controls->pull($validated);
         $presentations = $this->presentations->pull($validated);
 
-        $product = Product::create($validated);
+        $product = DB::transaction(function () use ($validated, $suppliers, $lot) {
+            $product = Product::create($validated);
+
+            if (! $product->isService()) {
+                $product->suppliers()->sync($suppliers);
+            }
+
+            if ($lot !== null) {
+                $this->recordOpeningLot($product, $lot, $suppliers);
+            }
+
+            return $product;
+        });
         $product->tags()->sync($tagIds);
 
         if ($presentations !== null && ! $product->isService()) {
@@ -246,6 +270,10 @@ class ProductController extends Controller
 
         // Cargar relaciones
         $product->load(['category', 'branch']);
+
+        if (! $user->can('products.view_purchase_price')) {
+            $product->makeHidden(['purchase_price']);
+        }
 
         $props = ['product' => $product];
 
@@ -353,6 +381,12 @@ class ProductController extends Controller
             unset($validated['image']);
         }
 
+        if (array_key_exists('purchase_price', $validated)) {
+            $validated['purchase_price'] ??= 0;
+        }
+
+        $syncSuppliers = ($validated['sync_suppliers'] ?? false) && $request->user()->can('products.sync_suppliers');
+        $suppliers = $this->pullSuppliers($validated);
         $syncTags = array_key_exists('tag_ids', $validated) || ($validated['sync_tags'] ?? false);
         $tagIds = $validated['tag_ids'] ?? [];
         unset($validated['tag_ids'], $validated['sync_tags']);
@@ -362,6 +396,10 @@ class ProductController extends Controller
 
         // Actualizar el producto
         $product->update($validated);
+
+        if ($syncSuppliers && ! $product->isService()) {
+            $product->suppliers()->sync($suppliers);
+        }
 
         if ($presentations !== null && ! $product->isService()) {
             $this->presentations->sync($product, $presentations);
@@ -415,6 +453,52 @@ class ProductController extends Controller
     }
 
     /**
+     * Removes the supplier links from the validated data and returns them as
+     * sync() expects: supplier id => pivot columns.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<int, array{purchase_price: mixed, supplier_code: string|null, is_default: bool}>
+     */
+    private function pullSuppliers(array &$validated): array
+    {
+        $links = [];
+        foreach ($validated['suppliers'] ?? [] as $row) {
+            $links[(int) $row['supplier_id']] = [
+                'purchase_price' => $row['purchase_price'] ?? null,
+                'supplier_code' => $row['supplier_code'] ?? null,
+                'is_default' => (bool) ($row['is_default'] ?? false),
+            ];
+        }
+        unset($validated['suppliers'], $validated['sync_suppliers']);
+
+        return $links;
+    }
+
+    /**
+     * Puts the opening stock of a new product under its lot. The stock movement
+     * is what links the lot to who entered it, from which supplier and when.
+     *
+     * @param  array<int, array{is_default: bool}>  $suppliers
+     */
+    private function recordOpeningLot(Product $product, BatchIntent $lot, array $suppliers): void
+    {
+        $default = array_key_first(array_filter($suppliers, fn (array $link) => $link['is_default']));
+
+        $this->stockMovements->record(
+            product: $product,
+            type: 'ingreso',
+            quantity: $product->stock,
+            previousStock: 0,
+            newStock: $product->stock,
+            branchId: $product->branch_id,
+            userId: (int) Auth::id(),
+            reference: 'Stock inicial',
+            supplierId: $default ?? (count($suppliers) === 1 ? array_key_first($suppliers) : null),
+            batch: $lot,
+        );
+    }
+
+    /**
      * Sync the suppliers associated with a product.
      */
     public function syncSuppliers(Request $request, Product $product): RedirectResponse
@@ -422,27 +506,9 @@ class ProductController extends Controller
         abort_unless($request->user()->can('products.sync_suppliers'), 403, 'No tienes permisos para vincular proveedores.');
         abort_if($request->user()->isRestrictedToOwnBranch() && $product->branch_id !== $request->user()->branch_id, 403);
 
-        $request->validate([
-            'suppliers' => 'array',
-            'suppliers.*.supplier_id' => [
-                'required',
-                TenantExists::in('suppliers')->where('branch_id', $product->branch_id),
-            ],
-            'suppliers.*.purchase_price' => 'nullable|numeric|min:0',
-            'suppliers.*.supplier_code' => 'nullable|string|max:100',
-            'suppliers.*.is_default' => 'boolean',
-        ]);
+        $validated = $request->validate(ProductRequest::supplierRules($product->branch_id));
 
-        $syncData = [];
-        foreach ($request->input('suppliers', []) as $item) {
-            $syncData[(int) $item['supplier_id']] = [
-                'purchase_price' => $item['purchase_price'] ?? null,
-                'supplier_code' => $item['supplier_code'] ?? null,
-                'is_default' => (bool) ($item['is_default'] ?? false),
-            ];
-        }
-
-        $product->suppliers()->sync($syncData);
+        $product->suppliers()->sync($this->pullSuppliers($validated));
 
         return back()->with('success', 'Proveedores del producto actualizados.');
     }
@@ -585,10 +651,14 @@ class ProductController extends Controller
             $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
             $previousStock = $locked->stock;
 
+            if ($request->operation === 'subtract' && $request->stock > $previousStock) {
+                throw ValidationException::withMessages(['stock' => StockMovement::notEnoughStockMessage((int) $request->stock, $previousStock)]);
+            }
+
             $newStock = match ($request->operation) {
                 'set' => $request->stock,
                 'add' => $previousStock + $request->stock,
-                'subtract' => max(0, $previousStock - $request->stock),
+                'subtract' => $previousStock - $request->stock,
                 default => $previousStock,
             };
 

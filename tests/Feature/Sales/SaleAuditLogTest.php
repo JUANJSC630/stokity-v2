@@ -66,7 +66,7 @@ function updateSalePayload(Sale $sale, array $overrides = []): array
         'net' => (float) $sale->net,
         'total' => (float) $sale->total,
         'payment_method' => $sale->payment_method,
-        'date' => $sale->date->format('Y-m-d'),
+        'date' => $sale->date->format('Y-m-d\TH:i'),
         'status' => $sale->status,
     ], $overrides);
 }
@@ -101,6 +101,31 @@ it('does not log a field that was submitted unchanged', function () {
         ->assertRedirect();
 
     expect(SaleAuditLog::where('sale_id', $this->sale->id)->count())->toBe(0);
+});
+
+it('logs a change of date and time', function () {
+    $this->sale->update(['date' => '2026-12-24 12:59:27']);
+
+    $this->actingAs($this->admin)
+        ->put(route('sales.update', $this->sale), updateSalePayload($this->sale, ['date' => '2026-12-24T17:59']))
+        ->assertRedirect();
+
+    $log = SaleAuditLog::where('sale_id', $this->sale->id)->sole();
+    expect($log->field_changed)->toBe('date')
+        ->and($log->old_value)->toBe('2026-12-24 12:59')
+        ->and($log->new_value)->toBe('2026-12-24 17:59')
+        ->and($this->sale->fresh()->date->format('H:i'))->toBe('17:59');
+});
+
+it('keeps the time of the sale to the second when it is saved without changes', function () {
+    $this->sale->update(['date' => '2026-12-24 12:59:27']);
+
+    $this->actingAs($this->admin)
+        ->put(route('sales.update', $this->sale), updateSalePayload($this->sale))
+        ->assertRedirect();
+
+    expect($this->sale->fresh()->date->format('Y-m-d H:i:s'))->toBe('2026-12-24 12:59:27')
+        ->and(SaleAuditLog::where('sale_id', $this->sale->id)->count())->toBe(0);
 });
 
 it('logs a cancellation when a sale is deleted', function () {

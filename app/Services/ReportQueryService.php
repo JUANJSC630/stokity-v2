@@ -119,6 +119,8 @@ class ReportQueryService
                 'previous' => [
                     'total_sales' => (int) ($previousSummary->total_sales ?? 0),
                     'total_amount' => $previousAmount,
+                    'date_from' => $previousPeriod['date_from'],
+                    'date_to' => $previousPeriod['date_to'],
                 ],
                 'growth' => [
                     'sales_count' => $this->calculateGrowth($summary->total_sales ?? 0, $previousSummary->total_sales ?? 0),
@@ -404,6 +406,25 @@ class ReportQueryService
     }
 
     /**
+     * Totals of the completed sales across the periods of getSalesByPeriod(), whose
+     * figures are nested by status.
+     *
+     * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $salesData
+     * @return array{total_sales: int, total_amount: float, average_sale: float}
+     */
+    public function completedTotals(\Illuminate\Support\Collection $salesData): array
+    {
+        $totalSales = (int) $salesData->sum('completed.total_sales');
+        $totalAmount = (float) $salesData->sum('completed.total_amount');
+
+        return [
+            'total_sales' => $totalSales,
+            'total_amount' => $totalAmount,
+            'average_sale' => $totalSales > 0 ? $totalAmount / $totalSales : 0.0,
+        ];
+    }
+
+    /**
      * Products grouped by category with sales aggregates.
      */
     public function getProductsByCategory(array $filters): \Illuminate\Support\Collection
@@ -573,16 +594,12 @@ class ReportQueryService
                 $previousSales = $previous ? $previous['total_sales'] : 0;
                 $currentSales = $current['total_sales'];
 
-                $growthPercentage = $previousSales > 0
-                    ? (($currentSales - $previousSales) / $previousSales) * 100
-                    : 0;
-
                 $result[] = [
                     'id' => $current['id'],
                     'name' => $current['name'],
                     'current_period_sales' => $currentSales,
                     'previous_period_sales' => $previousSales,
-                    'growth_percentage' => round($growthPercentage, 2),
+                    'growth_percentage' => $this->calculateGrowth($currentSales, $previousSales),
                 ];
             }
 
@@ -961,18 +978,23 @@ class ReportQueryService
     }
 
     /**
-     * Get the previous period filters for comparison.
+     * Filters of the period right before the chosen one: whole calendar months are compared
+     * with the same number of months before, anything else with as many days before.
      */
     public function getPreviousPeriod(array $filters): array
     {
         $dateFrom = $filters['date_from'] ? Carbon::parse($filters['date_from']) : Carbon::now()->subMonth();
         $dateTo = $filters['date_to'] ? Carbon::parse($filters['date_to']) : Carbon::now();
 
-        $duration = $dateFrom->diffInDays($dateTo);
+        $previousTo = $dateFrom->copy()->subDay();
+        $wholeMonths = $dateFrom->day === 1 && $dateTo->isSameDay($dateTo->copy()->endOfMonth());
+        $previousFrom = $wholeMonths
+            ? $dateFrom->copy()->subMonthsNoOverflow(($dateTo->year - $dateFrom->year) * 12 + $dateTo->month - $dateFrom->month + 1)
+            : $dateFrom->copy()->subDays((int) $dateFrom->copy()->startOfDay()->diffInDays($dateTo->copy()->startOfDay()) + 1);
 
         return [
-            'date_from' => $dateFrom->subDays($duration)->format('Y-m-d'),
-            'date_to' => $dateFrom->format('Y-m-d'),
+            'date_from' => $previousFrom->format('Y-m-d'),
+            'date_to' => $previousTo->format('Y-m-d'),
             'branch_id' => $filters['branch_id'],
             'seller_id' => $filters['seller_id'],
             'category_id' => $filters['category_id'],

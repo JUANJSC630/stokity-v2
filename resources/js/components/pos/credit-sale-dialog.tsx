@@ -3,7 +3,7 @@ import { INPUT_CLASS } from '@/components/sales/form-fields';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, toDateInput } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 export type CreditType = 'layaway' | 'installments' | 'due_date' | 'hold';
@@ -58,7 +58,7 @@ export function CreditSaleDialog({
     onConfirm,
 }: CreditSaleDialogProps) {
     const onBrand = useOnBrandColor();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toDateInput();
 
     return (
         <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
