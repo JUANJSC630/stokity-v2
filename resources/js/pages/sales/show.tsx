@@ -64,7 +64,7 @@ interface Props {
     businessLogoUrl?: string | null;
     ticketConfig?: TicketConfig;
     auditLogs?: AuditLog[];
-    /** Whether this user may return this sale: the permission, and either their own sale or "sales.refund_any". */
+    /** Whether this user may return this sale (permission, branch, and own sale or "sales.refund_any"); falls back to the permission when absent. */
     canRefund?: boolean;
     /** Lots each product left from, by product id — only with the "batches" option "traceability". */
     lots?: Record<number, SoldLot[]>;
@@ -144,7 +144,7 @@ export default function Show({
     businessLogoUrl,
     ticketConfig,
     auditLogs = [],
-    canRefund = false,
+    canRefund: canRefundProp,
     lots,
     electronicInvoice,
 }: Props) {
@@ -346,7 +346,7 @@ export default function Show({
                             <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                             Ver factura
                         </button>
-                        {canRefund && (
+                        {(canRefundProp ?? can('sales.refund')) && (
                             <button
                                 onClick={() => setShowReturnForm(true)}
                                 disabled={remainingSaleProducts.length === 0 || creditLinked}

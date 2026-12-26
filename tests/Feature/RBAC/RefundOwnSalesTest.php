@@ -95,11 +95,12 @@ describe('returning a sale', function () {
         'custom role without either' => [['sales.view'], true, false],
     ]);
 
-    it('answers by who wrote the sale (seller or quote author), not by the seller alone', function (string $case, bool $allowed) {
+    it('answers by who sold the sale, never by who wrote its quote', function (string $case, bool $allowed) {
         $user = refundUser(DefaultRoleProvisioner::VENDEDOR);
         $another = refundUser(DefaultRoleProvisioner::VENDEDOR);
         $this->sale->forceFill(match ($case) {
-            'assigned to another seller, quote written by the user' => ['seller_id' => $another->id, 'quoted_by_user_id' => $user->id],
+            'quote written by the user, charged by another seller' => ['seller_id' => $another->id, 'quoted_by_user_id' => $user->id],
+            'quote written by another seller, charged by the user' => ['seller_id' => $user->id, 'quoted_by_user_id' => $another->id],
             'assigned to another seller' => ['seller_id' => $another->id, 'quoted_by_user_id' => null],
             'own sale' => ['seller_id' => $user->id, 'quoted_by_user_id' => null],
         })->save();
@@ -109,10 +110,20 @@ describe('returning a sale', function () {
         $allowed ? $response->assertSessionHasNoErrors() : $response->assertForbidden();
         expect($this->sale->saleReturns()->count())->toBe($allowed ? 1 : 0);
     })->with([
-        ['assigned to another seller, quote written by the user', true],
+        ['quote written by the user, charged by another seller', false],
+        ['quote written by another seller, charged by the user', true],
         ['assigned to another seller', false],
         ['own sale', true],
     ]);
+
+    it('refuses a manager of another branch, with a clean 403', function () {
+        $otherBranch = Branch::factory()->create();
+        $manager = refundUser(DefaultRoleProvisioner::ENCARGADO);
+        $manager->forceFill(['branch_id' => $otherBranch->id])->save();
+
+        $this->actingAs($manager)->post(route('sales.returns.store', $this->sale), $this->payload)->assertForbidden();
+        $this->actingAs($manager)->get(route('sales.show', $this->sale))->assertForbidden();
+    });
 
     it('keeps the sale view open to every seller of the branch', function () {
         $this->actingAs(refundUser(DefaultRoleProvisioner::VENDEDOR))->get(route('sales.show', $this->sale))->assertOk();

@@ -162,6 +162,11 @@ describe('Sales show', () => {
         expect(screen.queryByRole('button', { name: 'Devolución' })).not.toBeInTheDocument();
     });
 
+    it('falls back to the permission when the page sends no canRefund', () => {
+        renderShow({}, { canRefund: undefined });
+        expect(screen.getByRole('button', { name: 'Devolución' })).toBeInTheDocument();
+    });
+
     it('prints through the browser, with the paper width of this computer, when QZ Tray is not connected', async () => {
         env.printer.paperWidth = 80;
         renderShow();

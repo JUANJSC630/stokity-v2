@@ -67,7 +67,7 @@ return new class extends Migration
     public function down(): void
     {
         $tables = config('permission.table_names');
-        $ids = DB::table($tables['permissions'])->where('name', self::PERMISSION)->pluck('id');
+        $ids = DB::table($tables['permissions'])->where('guard_name', 'web')->where('name', self::PERMISSION)->pluck('id');
 
         DB::table($tables['role_has_permissions'])->whereIn('permission_id', $ids)->delete();
         DB::table($tables['model_has_permissions'])->whereIn('permission_id', $ids)->delete();
