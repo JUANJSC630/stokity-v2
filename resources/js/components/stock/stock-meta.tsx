@@ -90,7 +90,18 @@ export const signedQuantity = (type: string, quantity: number): string => {
     return sign > 0 ? `+${amount}` : sign < 0 ? `−${amount}` : amount;
 };
 
-/** The stock a product will have after a movement, with the same rules the server applies (it never goes under zero). */
+/** The same for a recorded movement: an adjustment has no fixed direction, so its sign comes from the stock before and after. */
+export const signedMovement = (movement: { type: string; quantity: number; previous_stock: number; new_stock: number }): string => {
+    if (typeStyle(movement.type).sign !== 0) return signedQuantity(movement.type, movement.quantity);
+    const change = movement.new_stock - movement.previous_stock;
+    const amount = Math.abs(change).toLocaleString();
+    return change > 0 ? `+${amount}` : change < 0 ? `−${amount}` : amount;
+};
+
+/** Whether a movement takes out more units than there are, which the server rejects. */
+export const exceedsStock = (type: string, current: number, quantity: number): boolean => typeStyle(type).sign < 0 && quantity > current;
+
+/** The stock a product will have after a movement (never under zero: exceedsStock() says when the server will reject it). */
 export const stockAfter = (type: string, current: number, quantity: number): number => {
     const { sign } = typeStyle(type);
     if (sign > 0) return current + quantity;

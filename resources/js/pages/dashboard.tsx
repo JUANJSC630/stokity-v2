@@ -49,45 +49,51 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
+/**
+ * The server only sends the blocks the role may see: a missing one (null after a polled reload that asked for it by
+ * name) hides its card.
+ */
 interface DashboardProps {
     metrics: {
         total_sales_today: number;
         total_sales_month: number;
-        total_revenue_today: number;
-        total_revenue_month: number;
+        /** The money figures travel only with "dashboard.revenue.view". */
+        total_revenue_today?: number;
+        total_revenue_month?: number;
         credit_payments_today?: number;
         credit_payments_month?: number;
-        average_sale_today: number;
-        average_sale_month: number;
+        average_sale_today?: number;
+        average_sale_month?: number;
         total_products: number;
-        low_stock_products: number;
+        /** Travels only with "dashboard.low_stock.view", like lowStockProducts. */
+        low_stock_products?: number;
         total_clients: number;
         total_users: number;
     };
 
-    growth: {
+    growth?: {
         sales_growth: number;
         revenue_growth: number;
-    };
+    } | null;
 
-    topProducts: Array<{
+    topProducts?: Array<{
         id: number;
         name: string;
         code: string;
         image?: string;
         total_quantity: number;
-        total_amount: number;
+        total_amount?: number;
         sales_count: number;
-    }>;
-    salesByBranch: Array<{
+    }> | null;
+    salesByBranch?: Array<{
         id: number;
         name: string;
         business_name: string;
         total_sales: number;
         total_amount: number;
         average_sale: number;
-    }>;
-    recentSales: Array<{
+    }> | null;
+    recentSales?: Array<{
         id: number;
         code: string;
         total: number;
@@ -102,8 +108,8 @@ interface DashboardProps {
         branch?: {
             name: string;
         };
-    }>;
-    lowStockProducts: Array<{
+    }> | null;
+    lowStockProducts?: Array<{
         id: number;
         name: string;
         code: string;
@@ -111,7 +117,7 @@ interface DashboardProps {
         min_stock: number;
         category?: { name: string };
         branch?: { name: string };
-    }>;
+    }> | null;
     pendingSales?: {
         total: number;
         items: Array<{
@@ -122,13 +128,13 @@ interface DashboardProps {
             branch?: { name: string };
             products: Array<{ product_id: number; name: string; quantity: number }>;
         }>;
-    };
-    dailySales: Array<{
+    } | null;
+    dailySales?: Array<{
         date: string;
         total_sales: number;
         total_amount: number;
-    }>;
-    paymentBreakdown?: PaymentRow[];
+    }> | null;
+    paymentBreakdown?: PaymentRow[] | null;
     cashSession?: CashSessionState | null;
     overdueCredits?: OverdueCredits | null;
     previousMonth?: PreviousMonth | null;
@@ -144,9 +150,9 @@ export default function Dashboard({
     salesByBranch,
     recentSales,
     lowStockProducts,
-    pendingSales = { total: 0, items: [] },
+    pendingSales,
     dailySales,
-    paymentBreakdown = [],
+    paymentBreakdown,
     cashSession = null,
     overdueCredits = null,
     previousMonth = null,
@@ -168,7 +174,13 @@ export default function Dashboard({
         [polledProps],
     );
     const { can } = usePermissions();
-    const canViewBranchSales = can('dashboard.branch_sales.view');
+    const revenueToday = metrics.total_revenue_today;
+    const revenueMonth = metrics.total_revenue_month;
+    const watched = [
+        ...(lowStockProducts ? ['stock bajo'] : []),
+        ...(pendingSales ? ['ventas pendientes'] : []),
+        ...(overdueCredits ? ['créditos vencidos'] : []),
+    ];
 
     const [currentGreeting, setCurrentGreeting] = useState('');
 
@@ -186,8 +198,8 @@ export default function Dashboard({
     }, []);
 
     const attentionCount =
-        (lowStockProducts.length > 0 ? 1 : 0) +
-        (pendingSales.total > 0 || pendingSales.items.length > 0 ? 1 : 0) +
+        (lowStockProducts && lowStockProducts.length > 0 ? 1 : 0) +
+        (pendingSales && (pendingSales.total > 0 || pendingSales.items.length > 0) ? 1 : 0) +
         (overdueCredits && overdueCredits.count > 0 ? 1 : 0) +
         (expiryNeedsAttention(expiry) ? 1 : 0);
 
@@ -214,42 +226,50 @@ export default function Dashboard({
                 */}
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start">
                     <div className="contents lg:col-start-1 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
-                        <StaggerItem index={1} className="order-1">
-                            <RevenueHero
-                                revenueToday={metrics.total_revenue_today}
-                                revenueGrowth={growth.revenue_growth}
-                                creditPaymentsToday={metrics.credit_payments_today ?? 0}
-                                salesToday={metrics.total_sales_today}
-                                averageSale={metrics.average_sale_today}
-                                dailySales={dailySales ?? []}
-                                paymentBreakdown={paymentBreakdown}
-                                onRefresh={refresh}
-                            />
-                        </StaggerItem>
+                        {revenueToday !== undefined && (
+                            <StaggerItem index={1} className="order-1">
+                                <RevenueHero
+                                    revenueToday={revenueToday}
+                                    revenueGrowth={growth?.revenue_growth ?? 0}
+                                    creditPaymentsToday={metrics.credit_payments_today ?? 0}
+                                    salesToday={metrics.total_sales_today}
+                                    averageSale={metrics.average_sale_today ?? 0}
+                                    dailySales={dailySales ?? []}
+                                    paymentBreakdown={paymentBreakdown ?? []}
+                                    onRefresh={refresh}
+                                />
+                            </StaggerItem>
+                        )}
 
-                        <StaggerItem index={3} className="order-3">
-                            <MonthPace
-                                revenue={metrics.total_revenue_month}
-                                sales={metrics.total_sales_month}
-                                averageSale={metrics.average_sale_month}
-                                previous={previousMonth}
-                                financesHref={can('finances.view') ? route('finances.summary') : undefined}
-                            />
-                        </StaggerItem>
+                        {revenueMonth !== undefined && (
+                            <StaggerItem index={3} className="order-3">
+                                <MonthPace
+                                    revenue={revenueMonth}
+                                    sales={metrics.total_sales_month}
+                                    averageSale={metrics.average_sale_month ?? 0}
+                                    previous={previousMonth}
+                                    financesHref={can('finances.view') ? route('finances.summary') : undefined}
+                                />
+                            </StaggerItem>
+                        )}
 
-                        <StaggerItem index={5} className="order-5">
-                            <TopProducts products={topProducts} />
-                        </StaggerItem>
-                        <StaggerItem index={4} className="order-4">
-                            <RecentSales sales={recentSales} />
-                        </StaggerItem>
+                        {topProducts && (
+                            <StaggerItem index={5} className="order-5">
+                                <TopProducts products={topProducts} />
+                            </StaggerItem>
+                        )}
+                        {recentSales && (
+                            <StaggerItem index={4} className="order-4">
+                                <RecentSales sales={recentSales} />
+                            </StaggerItem>
+                        )}
                     </div>
 
                     <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
                         <StaggerItem index={2} className="order-2">
-                            <AttentionPanel count={attentionCount}>
-                                <LowStockProducts products={lowStockProducts} />
-                                <PendingSalesAlert sales={pendingSales.items} total={pendingSales.total} />
+                            <AttentionPanel count={attentionCount} watched={watched}>
+                                {lowStockProducts && <LowStockProducts products={lowStockProducts} />}
+                                {pendingSales && <PendingSalesAlert sales={pendingSales.items} total={pendingSales.total} />}
                                 <OverdueCreditsAlert overdue={overdueCredits} href={route('credits.index', { tab: 'overdue' })} />
                                 <ExpiryAlert expiry={expiry} />
                             </AttentionPanel>
@@ -257,7 +277,7 @@ export default function Dashboard({
                     </div>
                 </div>
 
-                {canViewBranchSales && salesByBranch.length > 0 && (
+                {salesByBranch && salesByBranch.length > 0 && (
                     <StaggerItem index={6}>
                         <SalesByBranch branches={salesByBranch} />
                     </StaggerItem>

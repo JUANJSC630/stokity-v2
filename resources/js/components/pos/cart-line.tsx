@@ -1,6 +1,7 @@
 import { BAND, daysLabel, sellableStock } from '@/components/batches/expiry-meta';
 import { ControlPills } from '@/components/products/control-flags';
 import { formatCurrency } from '@/lib/format';
+import { exceedsStock } from '@/lib/pos-products';
 import type { Product } from '@/types/product';
 import { Minus, Package, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -44,11 +45,13 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
     const isService = product.type === 'servicio';
     const presentations = !isService && onSellBox ? (product.presentations ?? []) : [];
     const maxQuantity = isService ? null : sellableStock(product);
+    const tooBig = presentations.filter(({ units }) => units > sellableStock(product));
 
     // What is typed in the box, even an empty or invalid number, while the cart keeps the last valid one. An invalid number
     // stays on screen in red after leaving the box, so a click on "Cobrar" never charges something other than what is shown.
     const [draft, setDraft] = useState<string | null>(null);
-    const error = draft === null ? null : quantityError(draft, maxQuantity);
+    // The stock may also have dropped under the cart, sold by somebody else meanwhile.
+    const error = draft !== null ? quantityError(draft, maxQuantity) : exceedsStock(item) ? quantityError(String(item.quantity), maxQuantity) : null;
     const errorId = `cart-qty-error-${product.id}`;
 
     const reportValidity = useRef(onValidityChange);
@@ -155,7 +158,10 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
             </div>
             {error !== null && (
                 <p id={errorId} role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
-                    {error}. Corrígela para poder cobrar, o pulsa Esc para dejar {item.quantity}.
+                    {error}.{' '}
+                    {draft === null
+                        ? 'Corrígela o quita el producto para poder cobrar.'
+                        : `Corrígela para poder cobrar, o pulsa Esc para dejar ${item.quantity}.`}
                 </p>
             )}
             {presentations.length > 0 && (
@@ -166,6 +172,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                             type="button"
                             onClick={fromButton(() => onSellBox?.(presentation.units))}
                             disabled={item.quantity === presentation.units || presentation.units > sellableStock(product)}
+                            aria-describedby={presentation.units > sellableStock(product) ? `cart-box-hint-${product.id}` : undefined}
                             aria-label={`Vender ${presentation.name} (${presentation.units} unidades) de ${product.name} por ${formatCurrency(presentation.units * product.sale_price)}`}
                             className="flex h-11 items-center gap-1 rounded-lg border border-border/60 bg-card px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40 md:h-8"
                         >
@@ -175,6 +182,12 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                         </button>
                     ))}
                 </div>
+            )}
+            {tooBig.length > 0 && (
+                <p id={`cart-box-hint-${product.id}`} className="text-xs text-muted-foreground">
+                    {maxQuantity === 1 ? 'Solo hay 1 unidad' : `Solo hay ${maxQuantity} unidades`}: no alcanza para{' '}
+                    {tooBig.map(({ name }) => name).join(' ni ')}.
+                </p>
             )}
         </li>
     );

@@ -1,4 +1,5 @@
 /** Characterization tests for the expenses list, the expense categories and the recurring (fixed) expenses: pin today's behavior before the redesign. */
+import { toDateInput } from '@/lib/format';
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -263,7 +264,7 @@ describe('Expenses list', () => {
             expense_category_id: '2',
             description: 'Internet',
             amount: 90000,
-            expense_date: new Date().toISOString().slice(0, 10),
+            expense_date: toDateInput(),
             branch_id: '1',
             notes: 'Mes de octubre',
         });
@@ -315,7 +316,7 @@ describe('Expenses list', () => {
                         branch_id: 1,
                         expense_category_id: 2,
                         amount: 120000,
-                        expense_date: new Date().toISOString().slice(0, 10),
+                        expense_date: toDateInput(),
                     },
                 ],
             },
@@ -533,7 +534,7 @@ describe('Recurring expenses', () => {
             expense_category_id: '2',
             description: 'Gasto fijo 1',
             amount: 120000,
-            expense_date: new Date().toISOString().slice(0, 10),
+            expense_date: toDateInput(),
             branch_id: '1',
             notes: '',
             expense_template_id: '1',

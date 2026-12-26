@@ -106,7 +106,8 @@ describe('SaleReturnForm payload', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Registrar devolución' }));
 
         expect(screen.getByText('Devolución registrada correctamente.')).toBeInTheDocument();
-        expect(toast.success).toHaveBeenCalledWith('Devolución registrada correctamente.');
+        // The message of the server already becomes a toast: a second one here would repeat it.
+        expect(toast.success).not.toHaveBeenCalled();
         expect(props.onSuccess).toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument();
         expect(props.onClose).not.toHaveBeenCalled();

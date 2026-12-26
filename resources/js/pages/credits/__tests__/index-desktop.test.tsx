@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreditsIndex from '../index';
 
+const env = vi.hoisted(() => ({ permissions: ['credits.create', 'credits.register_payment', 'credits.view_receivables'] }));
+
 vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn(), visit: vi.fn(), on: vi.fn(() => () => undefined), post: vi.fn(), patch: vi.fn() },
     Head: () => null,
@@ -12,7 +14,7 @@ vi.mock('@inertiajs/react', () => ({
             {children}
         </a>
     ),
-    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' } }, version: 'v1' })),
+    usePage: vi.fn(() => ({ props: { auth: { permissions: env.permissions }, business: { brand_color: '#C4686F' } }, version: 'v1' })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/use-polling', () => ({ usePolling: vi.fn() }));

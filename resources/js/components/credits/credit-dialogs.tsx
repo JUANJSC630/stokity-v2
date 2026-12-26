@@ -1,3 +1,4 @@
+import { ClosedDrawerNotice, isCashMethod } from '@/components/cash/closed-drawer-notice';
 import PaymentMethodSelect from '@/components/PaymentMethodSelect';
 import { INPUT_CLASS } from '@/components/sales/form-fields';
 import { CurrencyInput } from '@/components/ui/currency-input';
@@ -22,7 +23,7 @@ interface DialogProps {
 }
 
 /** Registers a payment (abono) against the balance of the credit. */
-export function AbonoDialog({ open, onClose, credit }: DialogProps) {
+export function AbonoDialog({ open, onClose, credit, hasOpenCashSession }: DialogProps & { hasOpenCashSession: boolean }) {
     const onBrand = useOnBrandColor();
     const [amount, setAmount] = useState(0);
     const [method, setMethod] = useState('efectivo');
@@ -101,6 +102,13 @@ export function AbonoDialog({ open, onClose, credit }: DialogProps) {
                     </div>
 
                     <PaymentMethodSelect value={method} onValueChange={setMethod} triggerClassName="h-11 text-base sm:h-9 sm:text-sm" />
+
+                    {!hasOpenCashSession && isCashMethod(method) && (
+                        <ClosedDrawerNotice className="rounded-lg">
+                            No tienes una caja abierta en esta sucursal: este efectivo no entrará en ningún cierre. Ábrela desde el punto de venta
+                            antes de registrar el abono.
+                        </ClosedDrawerNotice>
+                    )}
 
                     <div>
                         <label className={LABEL}>Notas (opcional)</label>

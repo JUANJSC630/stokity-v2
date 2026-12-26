@@ -3,10 +3,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { cn } from '@/lib/utils';
-import { Download, FileSpreadsheet, ListFilter, Search } from 'lucide-react';
+import { Download, FileSpreadsheet, Info, ListFilter, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-/** Title of a report with its two exports (Excel and PDF) one tap away. */
+/** Title of a report with its two exports (CSV and PDF) one tap away. */
 export function ReportHeader({ title, subtitle, onExport }: { title: string; subtitle?: string; onExport: (type: 'excel' | 'pdf') => void }) {
     const onBrand = useOnBrandColor();
 
@@ -23,7 +23,7 @@ export function ReportHeader({ title, subtitle, onExport }: { title: string; sub
                     className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
                 >
                     <FileSpreadsheet className="size-4" aria-hidden="true" />
-                    Exportar Excel
+                    Exportar CSV
                 </button>
                 <button
                     type="button"
@@ -186,6 +186,26 @@ export function ReportKpi({
             <p className={cn('mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl', tone)}>{children}</p>
             {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
         </div>
+    );
+}
+
+/** What the money on this screen counts, since each report counts it for a different purpose. */
+export function IncomeNote({ children }: { children: ReactNode }) {
+    return (
+        <p role="note" className="flex items-start gap-2 rounded-xl bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
+            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span>{children}</span>
+        </p>
+    );
+}
+
+/** Sales detail, sellers and branches count what was sold, not the money that came in. */
+export function SoldAmountNote() {
+    return (
+        <IncomeNote>
+            Cuenta lo vendido: ventas completadas, incluidas las que fueron a crédito. No suma los abonos ni resta las devoluciones. El dinero que
+            realmente entró está en Finanzas y en Balance de Caja.
+        </IncomeNote>
     );
 }
 

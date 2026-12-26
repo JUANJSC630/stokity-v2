@@ -163,36 +163,12 @@ describe('discounts (pos.apply_discount)', function () {
 });
 
 describe('sale date', function () {
-    it('rejects a backdated date from a user who cannot edit sales', function () {
-        $this->actingAs($this->seller)
-            ->post(route('sales.store'), posSale(['date' => '2020-01-01T10:00']))
-            ->assertSessionHasErrors('date');
-
-        expect(salesCount())->toBe(0);
-    });
-
-    it('accepts any time of today from a user who cannot edit sales', function () {
-        $this->actingAs($this->seller)
-            ->post(route('sales.store'), posSale(['date' => now('America/Bogota')->subMinutes(20)->format('Y-m-d\TH:i')]))
-            ->assertSessionHasNoErrors();
-
-        expect(salesCount())->toBe(1);
-    });
-
-    it('keeps the date chosen by a user who can edit sales', function () {
-        $this->actingAs($this->admin)
-            ->post(route('sales.store'), posSale(['date' => '2020-01-01T10:00', 'seller_id' => $this->admin->id]))
-            ->assertSessionHasNoErrors();
+    it('dates every sale now, whatever date the request brings', function (string $date) {
+        $this->actingAs($this->admin)->post(route('sales.store'), posSale(['date' => $date]))->assertSessionHasNoErrors();
 
         $sale = app(TenantManager::class)->runAs($this->tenant, fn () => Sale::firstOrFail());
-        expect($sale->date->format('Y-m-d'))->toBe('2020-01-01');
-    });
-
-    it('rejects a future date even for admins', function () {
-        $this->actingAs($this->admin)
-            ->post(route('sales.store'), posSale(['date' => now()->addDays(3)->format('Y-m-d\TH:i'), 'seller_id' => $this->admin->id]))
-            ->assertSessionHasErrors('date');
-    });
+        expect($sale->date->isToday())->toBeTrue();
+    })->with(['past' => '2020-01-01T10:00', 'future' => '2099-01-01T10:00']);
 });
 
 describe('pending sales (quotes)', function () {
@@ -220,6 +196,18 @@ describe('pending sales (quotes)', function () {
 
         expect($quote->fresh()->status)->toBe('pending');
         expect($this->product->fresh()->stock)->toBe(10);
+    });
+
+    it('rejects a discount added while charging or editing a quote by a user without the permission', function () {
+        $line = ['id' => $this->product->id, 'quantity' => 2, 'price' => 50000, 'subtotal' => 100000];
+        $quote = makeQuote([$line]);
+        $discounted = [...completionPayload([$line]), 'discount_type' => 'fixed', 'discount_value' => 90000];
+
+        $this->actingAs($this->limited)->post(route('sales.complete', $quote), $discounted)->assertSessionHasErrors('discount_type');
+        $this->actingAs($this->limited)->patch(route('sales.pending.update', $quote), $discounted)->assertSessionHasErrors('discount_type');
+
+        expect($quote->fresh()->status)->toBe('pending')
+            ->and((float) $quote->fresh()->total)->toBe(100000.0);
     });
 
     it('still completes a quote at the price it was saved with after the catalog changed', function () {

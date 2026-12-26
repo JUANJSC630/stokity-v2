@@ -3,6 +3,7 @@ import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePermissions } from '@/hooks/use-permissions';
 import AppLayout from '@/layouts/app-layout';
@@ -191,49 +192,51 @@ export default function TrashedBranches({ branches, filters = { search: '' } }: 
                     {isEmpty ? (
                         <div className="px-6 py-16 text-center text-muted-foreground">No hay sucursales eliminadas</div>
                     ) : isWide ? (
-                        <table className="w-full text-sm" aria-label="Sucursales eliminadas">
-                            <thead>
-                                <tr className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
-                                    <th scope="col" className="px-6 py-3 font-medium">
-                                        Nombre
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Dirección
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Teléfono
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Gerente
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Eliminada
-                                    </th>
-                                    <th scope="col" className="px-6 py-3 text-right font-medium">
-                                        Acciones
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border/40">
-                                {branches.data.map((branch: Branch) => (
-                                    <tr key={branch.id}>
-                                        <td className="px-6 py-3">
-                                            <div className="flex items-center gap-3">
-                                                <BranchAvatar />
-                                                <span className="font-medium">{branch.name}</span>
-                                            </div>
-                                        </td>
-                                        <td className="px-3 py-3 text-muted-foreground">{branch.address}</td>
-                                        <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{branch.phone}</td>
-                                        <td className="px-3 py-3 text-muted-foreground">{branch.manager ? branch.manager.name : '-'}</td>
-                                        <td className="px-3 py-3 text-muted-foreground">{formattedDate(branch.deleted_at || '')}</td>
-                                        <td className="px-6 py-3">
-                                            <Actions branch={branch} />
-                                        </td>
+                        <TableScroll>
+                            <table className="w-full text-sm" aria-label="Sucursales eliminadas">
+                                <thead>
+                                    <tr className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                                        <th scope="col" className="px-6 py-3 font-medium">
+                                            Nombre
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Dirección
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Teléfono
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Gerente
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Eliminada
+                                        </th>
+                                        <th scope="col" className="px-6 py-3 text-right font-medium">
+                                            Acciones
+                                        </th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-border/40">
+                                    {branches.data.map((branch: Branch) => (
+                                        <tr key={branch.id}>
+                                            <td className="px-6 py-3">
+                                                <div className="flex items-center gap-3">
+                                                    <BranchAvatar />
+                                                    <span className="font-medium">{branch.name}</span>
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-3 text-muted-foreground">{branch.address}</td>
+                                            <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{branch.phone}</td>
+                                            <td className="px-3 py-3 text-muted-foreground">{branch.manager ? branch.manager.name : '-'}</td>
+                                            <td className="px-3 py-3 text-muted-foreground">{formattedDate(branch.deleted_at || '')}</td>
+                                            <td className="px-6 py-3">
+                                                <Actions branch={branch} />
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </TableScroll>
                     ) : (
                         <ul className="divide-y divide-border/60">
                             {branches.data.map((branch: Branch) => (

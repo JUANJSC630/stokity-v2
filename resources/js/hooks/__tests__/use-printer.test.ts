@@ -66,6 +66,34 @@ describe('usePrinter', () => {
         expect(localStorage.setItem).toHaveBeenCalledWith('stokity_printer_name', 'PDF');
     });
 
+    it('never picks nor saves a printer by itself: a new browser cannot print until someone chooses one', async () => {
+        (qzTray.isConnected as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+        (qzTray.connectQZ as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+        (qzTray.listPrinters as ReturnType<typeof vi.fn>).mockResolvedValue(['POS-58', 'PDF']);
+
+        const { result } = renderHook(() => usePrinter());
+        await waitFor(() => expect(result.current.printers).toEqual(['POS-58', 'PDF']));
+
+        expect(result.current.selectedPrinter).toBe('');
+        expect(localStorage.setItem).not.toHaveBeenCalledWith('stokity_printer_name', expect.anything());
+        await expect(result.current.printReceipt(1)).rejects.toThrow('No hay impresora seleccionada');
+        expect(qzTray.printReceipt).not.toHaveBeenCalled();
+    });
+
+    it('keeps the printer this browser had already saved', async () => {
+        localStorage.setItem('stokity_printer_name', 'PDF');
+        (qzTray.isConnected as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+        (qzTray.connectQZ as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+        (qzTray.listPrinters as ReturnType<typeof vi.fn>).mockResolvedValue(['POS-58', 'PDF']);
+
+        const { result } = renderHook(() => usePrinter());
+        await waitFor(() => expect(result.current.printers).toHaveLength(2));
+
+        expect(result.current.selectedPrinter).toBe('PDF');
+        await act(() => result.current.printReceipt(5));
+        expect(qzTray.printReceipt).toHaveBeenCalledWith(5, 'PDF', DEFAULT_PRINT_PROFILE);
+    });
+
     it('persists paper width to localStorage', async () => {
         (qzTray.isConnected as ReturnType<typeof vi.fn>).mockResolvedValue(false);
         (qzTray.connectQZ as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
@@ -107,6 +135,7 @@ describe('usePrinter', () => {
 
     describe('margins and cut of the printer', () => {
         const connectWith = async () => {
+            localStorage.setItem('stokity_printer_name', 'POS-58');
             (qzTray.isConnected as ReturnType<typeof vi.fn>).mockResolvedValue(false);
             (qzTray.connectQZ as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
             (qzTray.listPrinters as ReturnType<typeof vi.fn>).mockResolvedValue(['POS-58', 'PDF']);

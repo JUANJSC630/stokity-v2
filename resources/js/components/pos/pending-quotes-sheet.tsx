@@ -7,6 +7,10 @@ export interface PendingQuote {
     id: number;
     code: string;
     client_name: string;
+    /** Who wrote it: quotes are shared by the whole branch. */
+    created_by?: string | null;
+    is_own?: boolean;
+    can_delete?: boolean;
     product_count: number;
     total: number;
     created_at: string;
@@ -54,6 +58,7 @@ export function PendingQuotesSheet({ open, loading, quotes, onClose, onLoad, onD
                                         <span className="shrink-0 text-lg font-bold tabular-nums">{formatCurrency(quote.total)}</span>
                                     </div>
                                     <p className="text-xs text-muted-foreground">
+                                        {quote.created_by && <>{quote.is_own ? 'Tuya' : `De ${quote.created_by}`} · </>}
                                         {quote.product_count} producto{quote.product_count !== 1 ? 's' : ''}
                                         {' · '}
                                         {formatTime(quote.created_at)}
@@ -67,14 +72,16 @@ export function PendingQuotesSheet({ open, loading, quotes, onClose, onLoad, onD
                                         >
                                             Cargar
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => onDelete(quote)}
-                                            aria-label={`Eliminar cotización ${quote.code.slice(-8)}`}
-                                            className="flex size-11 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/30"
-                                        >
-                                            <Trash2 className="size-4" aria-hidden="true" />
-                                        </button>
+                                        {quote.can_delete !== false && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onDelete(quote)}
+                                                aria-label={`Eliminar cotización ${quote.code.slice(-8)}`}
+                                                className="flex size-11 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/30"
+                                            >
+                                                <Trash2 className="size-4" aria-hidden="true" />
+                                            </button>
+                                        )}
                                     </div>
                                 </li>
                             ))}

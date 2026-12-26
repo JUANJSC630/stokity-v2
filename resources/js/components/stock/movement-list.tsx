@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { FileText, MoveRight } from 'lucide-react';
 import { useState } from 'react';
-import { MovementMarker, MovementTypePill, formatMovementDate, signedQuantity, typeStyle } from './stock-meta';
+import { MovementMarker, MovementTypePill, formatMovementDate, signedMovement, typeStyle } from './stock-meta';
 
 export interface MovementRow {
     id: number;
@@ -116,7 +116,7 @@ export function MovementCards({ movements, showProduct }: MovementListProps) {
                                     <MovementTypePill type={movement.type} />
                                 )}
                                 <span className={cn('shrink-0 text-[17px] font-bold tabular-nums', quantityTone(movement.type))}>
-                                    {signedQuantity(movement.type, movement.quantity)}
+                                    {signedMovement(movement)}
                                 </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -208,7 +208,7 @@ export function MovementTable({ movements, showProduct, caption }: MovementListP
                             <MovementTypePill type={movement.type} />
                         </td>
                         <td className={cn('px-3 py-3 text-right font-semibold tabular-nums', quantityTone(movement.type))}>
-                            {signedQuantity(movement.type, movement.quantity)}
+                            {signedMovement(movement)}
                         </td>
                         <td className="px-3 py-3">
                             <StockChange previous={movement.previous_stock} next={movement.new_stock} />

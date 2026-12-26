@@ -8,6 +8,7 @@ use App\Models\CreditSale;
 use App\Models\EinvoicingAccount;
 use App\Models\Sale;
 use App\Models\SaleProduct;
+use App\Support\DiscountSpread;
 
 /**
  * Turns a completed sale into the body of POST /v2/bills/validate.
@@ -208,7 +209,7 @@ class BillPayloadBuilder
         // Excluded: outside the tax, no IVA element at all. Exempt and taxed carry IVA, the exempt one at 0 %.
         $excluded = ! $account->is_vat_responsible || ($rate === 0.0 && $this->treatmentOf($line, $account) === VatTreatment::Excluded);
         $rateOrNull = $excluded ? null : (int) $rate;
-        $grossCents = $baseCents + self::taxCents($baseCents, $rateOrNull);
+        $grossCents = $baseCents + DiscountSpread::taxCents($baseCents, $rateOrNull);
 
         return [
             'item' => [
@@ -242,22 +243,12 @@ class BillPayloadBuilder
             return $lines;
         }
 
-        $remaining = $discountCents;
-        $last = array_key_last($lines);
-        foreach ($lines as $index => $line) {
-            $share = $index === $last ? $remaining : intdiv($discountCents * $line['gross_cents'], $grossCents);
-            $share = min($share, $line['gross_cents']);
-            $remaining -= $share;
-
-            $multiplier = 100 + ($line['rate'] ?? 0);
-            $beforeTaxCents = min($line['base_cents'], intdiv($share * 100 + intdiv($multiplier, 2), $multiplier));
-            $taxableCents = $line['base_cents'] - $beforeTaxCents;
-
-            if ($beforeTaxCents > 0) {
-                $lines[$index]['item']['discount_amount'] = self::money($beforeTaxCents);
+        foreach (DiscountSpread::over($lines, $totalCents) as $index => $share) {
+            if ($share['discount_cents'] > 0) {
+                $lines[$index]['item']['discount_amount'] = self::money($share['discount_cents']);
                 unset($lines[$index]['item']['discount_rate']);
             }
-            $lines[$index]['total_cents'] = $taxableCents + self::taxCents($taxableCents, $line['rate']);
+            $lines[$index]['total_cents'] = $lines[$index]['base_cents'] - $share['discount_cents'] + $share['tax_cents'];
         }
 
         return $lines;
@@ -410,12 +401,6 @@ class BillPayloadBuilder
             'credito' => '1',
             default => 'ZZZ',
         };
-    }
-
-    /** Factus rounds each line's tax to the cent, half up. */
-    private static function taxCents(int $baseCents, ?int $rate): int
-    {
-        return $rate ? intdiv($baseCents * $rate + 50, 100) : 0;
     }
 
     private static function cents(string|int|float|null $amount): int

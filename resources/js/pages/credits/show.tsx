@@ -9,9 +9,10 @@ interface Props {
     paymentMethods: PaymentMethod[];
     canCancel: boolean;
     canUpdateInstallments: boolean;
+    hasOpenCashSession: boolean;
 }
 
-export default function CreditShow({ credit, canCancel, canUpdateInstallments }: Props) {
+export default function CreditShow({ credit, canCancel, canUpdateInstallments, hasOpenCashSession }: Props) {
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Inicio', href: '/dashboard' },
         { title: 'Créditos', href: '/credits' },
@@ -30,7 +31,13 @@ export default function CreditShow({ credit, canCancel, canUpdateInstallments }:
                     <ChevronLeft className="size-4" aria-hidden="true" />
                     Volver a créditos
                 </Link>
-                <CreditDetailPanel credit={credit} canCancel={canCancel} canUpdateInstallments={canUpdateInstallments} headingLevel={1} />
+                <CreditDetailPanel
+                    credit={credit}
+                    canCancel={canCancel}
+                    canUpdateInstallments={canUpdateInstallments}
+                    hasOpenCashSession={hasOpenCashSession}
+                    headingLevel={1}
+                />
             </div>
         </AppLayout>
     );

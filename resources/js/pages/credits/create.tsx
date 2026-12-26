@@ -545,6 +545,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                     key={key}
                                                     onClick={() => {
                                                         setCreditType(key);
+                                                        if (key === 'hold') setInitialPayment(0);
                                                         if (key === 'installments') {
                                                             const d = new Date();
                                                             d.setMonth(d.getMonth() + installmentsCount);

@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
@@ -104,36 +105,38 @@ export default function RolesIndex({ roles }: { roles: RoleRow[] }) {
 
                 <div className="overflow-hidden rounded-2xl border border-border/60 bg-card">
                     {isWide ? (
-                        <table className="w-full text-sm">
-                            <caption className="sr-only">Roles</caption>
-                            <thead className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
-                                <tr>
-                                    <th className="px-5 py-3 font-medium">Rol</th>
-                                    <th className="px-3 py-3 font-medium">Alcance</th>
-                                    <th className="px-3 py-3 font-medium">Permisos</th>
-                                    <th className="px-3 py-3 font-medium">Usuarios</th>
-                                    <th className="px-5 py-3 font-medium">
-                                        <span className="sr-only">Acciones</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border/40">
-                                {roles.map((role) => (
-                                    <tr key={role.id}>
-                                        <td className="px-5 py-3">{nameCell(role)}</td>
-                                        <td className="px-3 py-3 text-muted-foreground">{DATA_SCOPE_LABELS[role.data_scope]}</td>
-                                        <td className="px-3 py-3 text-muted-foreground">{role.permissions_count}</td>
-                                        <td className="px-3 py-3 text-muted-foreground">
-                                            <span className="inline-flex items-center gap-1">
-                                                <Users className="size-3.5" aria-hidden="true" />
-                                                {role.users_count}
-                                            </span>
-                                        </td>
-                                        <td className="px-5 py-3">{actions(role)}</td>
+                        <TableScroll>
+                            <table className="w-full text-sm">
+                                <caption className="sr-only">Roles</caption>
+                                <thead className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                                    <tr>
+                                        <th className="px-5 py-3 font-medium">Rol</th>
+                                        <th className="px-3 py-3 font-medium">Alcance</th>
+                                        <th className="px-3 py-3 font-medium">Permisos</th>
+                                        <th className="px-3 py-3 font-medium">Usuarios</th>
+                                        <th className="px-5 py-3 font-medium">
+                                            <span className="sr-only">Acciones</span>
+                                        </th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-border/40">
+                                    {roles.map((role) => (
+                                        <tr key={role.id}>
+                                            <td className="px-5 py-3">{nameCell(role)}</td>
+                                            <td className="px-3 py-3 text-muted-foreground">{DATA_SCOPE_LABELS[role.data_scope]}</td>
+                                            <td className="px-3 py-3 text-muted-foreground">{role.permissions_count}</td>
+                                            <td className="px-3 py-3 text-muted-foreground">
+                                                <span className="inline-flex items-center gap-1">
+                                                    <Users className="size-3.5" aria-hidden="true" />
+                                                    {role.users_count}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-3">{actions(role)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </TableScroll>
                     ) : (
                         <ul className="divide-y divide-border/60">
                             {roles.map((role) => (

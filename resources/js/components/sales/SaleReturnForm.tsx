@@ -85,7 +85,6 @@ export default function SaleReturnForm({ saleId, products, open, onClose, onSucc
                 {
                     onSuccess: () => {
                         setSuccess('Devolución registrada correctamente.');
-                        toast.success('Devolución registrada correctamente.');
                         setLoading(false);
                         if (onSuccess) onSuccess();
                         // Auto-cerrar tras 2 segundos para que el usuario vea la confirmación

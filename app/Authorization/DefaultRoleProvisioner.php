@@ -169,18 +169,12 @@ class DefaultRoleProvisioner
      * today) — sales.create/manage_pending (POS, pending-sale flow) stay
      * granted, this only removes editing an already-completed one.
      *
-     * cash_sessions.view_all is excluded too: CashSessionController::index()/
-     * show()/addMovement() gate their "see someone else's session" check on
-     * it — Encargado is restricted to their own sessions there, same as
-     * Vendedor. closeForm()/close() are a genuinely different, broader rule
-     * (Encargado CAN close someone else's session) — backed by its own
-     * cash_sessions.close_any permission (PR-6), which is NOT excluded here
-     * on purpose, so Encargado keeps that reach.
+     * cash_sessions.view_all is excluded too: Encargado does not see the closed
+     * sessions of others. It keeps cash_sessions.close_any on purpose, which lets
+     * it see and close the open ones of its branch — CashSession::scopeVisibleTo().
      *
-     * dashboard.low_stock.view and dashboard.branch_sales.view are excluded
-     * too: dashboard.tsx gates the "Productos en inventario" and "Ventas por
-     * sucursal" cards on `userRole === 'administrador'` — admin-only today,
-     * even though DashboardController computes both regardless of role.
+     * dashboard.branch_sales.view is excluded too: comparing branches is
+     * admin-only, and Encargado is restricted to their own.
      *
      * clients.wholesale.manage is excluded too: the client-level wholesale
      * discount is explicitly admin-only per product decision, not tied to
@@ -189,6 +183,9 @@ class DefaultRoleProvisioner
      * wholesale.* (the whole custom wholesale-orders module) is excluded for
      * the same reason as clients.wholesale.manage: admin-only per product
      * decision, not tied to a pre-existing gate.
+     *
+     * sales.assign_seller is excluded: whose sale it is decides commissions
+     * and the cash count, so only the administrator reassigns it.
      *
      * sales.view_audit is excluded too, same reasoning as sales.update/
      * sales.delete right above it: only whoever can edit/cancel a sale
@@ -203,11 +200,11 @@ class DefaultRoleProvisioner
             'settings.business.view', 'settings.business.update', 'settings.ticket.update',
             'settings.appearance.update', 'settings.printer.manage',
             'settings.roles.manage', 'settings.modules.manage',
-            'sales.view_deleted', 'sales.update', 'sales.delete', 'sales.view_audit', 'reports.branches.view',
+            'sales.view_deleted', 'sales.update', 'sales.delete', 'sales.view_audit', 'sales.assign_seller', 'reports.branches.view',
             // What each seller earns is the administrator's to see (and to share from the role editor).
             'commissions.view', 'commissions.view_own',
             'cash_sessions.view_all',
-            'dashboard.low_stock.view', 'dashboard.branch_sales.view',
+            'dashboard.branch_sales.view',
             'clients.wholesale.manage',
             'wholesale.view', 'wholesale.create', 'wholesale.update', 'wholesale.delete', 'wholesale.view_deleted',
         ];

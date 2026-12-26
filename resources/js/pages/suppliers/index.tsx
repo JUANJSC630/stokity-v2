@@ -5,6 +5,7 @@ import { SupplierCards, SupplierTable } from '@/components/suppliers/supplier-li
 import { PullToRefresh } from '@/components/ui/bencho/pull-to-refresh';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
@@ -200,7 +201,9 @@ export default function Index({ suppliers, branches, filters }: PageProps) {
                             <p className="text-sm text-muted-foreground">Prueba con otra búsqueda o registra un proveedor nuevo.</p>
                         </div>
                     ) : isWide ? (
-                        <SupplierTable {...listProps} />
+                        <TableScroll>
+                            <SupplierTable {...listProps} />
+                        </TableScroll>
                     ) : (
                         <PullToRefresh onRefresh={refresh}>{() => <SupplierCards {...listProps} />}</PullToRefresh>
                     )}

@@ -88,18 +88,16 @@ export function usePrinter(): PrinterState {
             const found = await listPrinters();
             setPrinters(found);
 
-            // Auto-select saved printer if still available
+            // Only a printer someone chose on this browser is used: picking one here would start printing every sale on it.
             const saved = localStorage.getItem(STORAGE_PRINTER_KEY) ?? '';
             if (saved && found.includes(saved)) {
                 setSelectedPrinterState(saved);
-            } else if (found.length > 0 && !saved) {
-                setSelectedPrinter(found[0]);
             }
         } catch {
             setStatus('unavailable');
             setErrorMessage('QZ Tray no está instalado o no está ejecutándose.');
         }
-    }, [setSelectedPrinter]);
+    }, []);
 
     // Auto-connect once on mount — skipped if user explicitly disconnected
     useEffect(() => {

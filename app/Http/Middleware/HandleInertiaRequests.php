@@ -57,6 +57,7 @@ class HandleInertiaRequests extends Middleware
                 // no tenant context/roles — see IdentifyTenant) — the
                 // frontend's isSuperAdmin branch never consults this array.
                 'permissions' => fn () => $request->user()?->allPermissionNames() ?? [],
+                'roleName' => fn () => $request->user()?->roleName(),
             ],
             'ziggy' => fn (): array => [
                 ...(new Ziggy)->toArray(),

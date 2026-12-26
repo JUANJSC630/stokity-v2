@@ -24,9 +24,12 @@ use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
 use App\Support\LockedTransaction;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class SaleController extends Controller
@@ -44,18 +47,12 @@ class SaleController extends Controller
     {
         $query = Sale::query()->whereNull('wholesale_sale_id');
 
-        // Solo cargar relaciones si no hay búsqueda, para la tabla
-        $with = ['branch'];
-        if (! $request->search) {
-            $with[] = 'client';
-            $with[] = 'seller';
-        }
-        $query->with($with);
+        $query->with(['branch', 'client', 'seller']);
 
         // Filtrar por sucursal del usuario si no es administrador
         $user = Auth::user();
         if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
-            $query->where('branch_id', $user->branch_id);
+            $query->where('sales.branch_id', $user->branch_id);
         }
 
         // Búsqueda eficiente usando join
@@ -69,24 +66,22 @@ class SaleController extends Controller
                         ->orWhere('sellers.name', 'like', "%{$search}%");
                 })
                 ->select('sales.*');
-            // Asegura que la relación client esté disponible en los resultados filtrados
-            $query->with(['client']);
         }
 
         if ($request->status) {
-            $query->where('status', $request->status);
+            $query->where('sales.status', $request->status);
         }
         if ($request->date_from) {
-            $query->whereDate('date', '>=', $request->date_from);
+            $query->whereDate('sales.date', '>=', $request->date_from);
         }
         if ($request->date_to) {
-            $query->whereDate('date', '<=', $request->date_to);
+            $query->whereDate('sales.date', '<=', $request->date_to);
         }
 
         // Money given back on its returns, to show what the sale is worth now.
         $query->addSelect(['returned_total' => SaleRefunds::returnedTotalSubquery()]);
 
-        $sales = $query->orderBy('created_at', 'desc')
+        $sales = $query->orderBy('sales.created_at', 'desc')
             ->paginate(10)
             ->withQueryString();
 
@@ -140,13 +135,12 @@ class SaleController extends Controller
         $validated = $request->validate([
             'branch_id' => ['required', TenantExists::in('branches')],
             'client_id' => ['required', TenantExists::in('clients')],
-            'seller_id' => ['required', TenantExists::in('users')],
+            'seller_id' => ['nullable', TenantExists::in('users')],
             'net' => 'required|numeric|min:0',
             'total' => 'required|numeric|min:0',
             'amount_paid' => $isPending ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
             'change_amount' => $isPending ? 'nullable|numeric' : 'required|numeric',
             'payment_method' => $isPending ? 'nullable|string' : 'required|string|in:'.implode(',', $activePaymentMethods),
-            'date' => 'required|date',
             'status' => 'required|string|in:completed,pending,cancelled',
             'discount_type' => 'required|string|in:none,percentage,fixed',
             'discount_value' => 'required|numeric|min:0',
@@ -165,36 +159,33 @@ class SaleController extends Controller
         $this->pricing->throwIfAny([
             ...$priced['errors'],
             ...$this->pricing->discountErrors($user, $validated['discount_type'], (float) $validated['discount_value']),
-            ...array_filter(['date' => $this->pricing->dateError($user, $validated['date'])]),
         ]);
+        $validated['seller_id'] = $this->sellerFor($user, $validated['seller_id'] ?? null);
+        $validated['date'] = now();
         $validated['products'] = $priced['lines'];
-        $validated['net'] = $priced['net'];
 
-        // Verificar stock disponible y calcular impuesto por producto
-        $stockCheck = $this->validateStockAndTax($validated['products']);
-        if (! empty($stockCheck['errors'])) {
-            return back()->withErrors($stockCheck['errors'])->withInput();
+        // Verificar stock disponible
+        $stockErrors = $this->stockErrors($validated['products']);
+        if ($stockErrors !== []) {
+            return back()->withErrors($stockErrors)->withInput();
         }
-        $totalTax = $stockCheck['totalTax'];
 
-        // Calcular descuento server-side
-        $gross = $validated['net'] + $totalTax;
-        $discountAmount = $this->calculateDiscount($validated['discount_type'], $validated['discount_value'], $gross);
+        $validated = [...$validated, ...$this->pricing->totals($validated['products'], $validated['discount_type'], (float) $validated['discount_value'])];
 
         // Generate unique sale code: timestamp + random (with retry on collision)
         do {
             $code = now()->format('YmdHis').rand(1000, 9999);
         } while (Sale::withTrashed()->where('code', $code)->exists());
         $validated['code'] = $code;
-        $validated['tax'] = $totalTax;
-        $validated['discount_amount'] = $discountAmount;
-        $validated['total'] = max(0, $gross - $discountAmount);
 
         // For pending sales, replace null payment fields with safe defaults
         if ($isPending) {
             $validated['payment_method'] = $validated['payment_method'] ?? '';
             $validated['amount_paid'] = $validated['amount_paid'] ?? 0;
             $validated['change_amount'] = $validated['change_amount'] ?? 0;
+            $validated['quoted_by_user_id'] = $user->id;
+        } else {
+            $validated = [...$validated, ...$this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $validated['total'])];
         }
 
         // Attach open cash session if available
@@ -281,7 +272,7 @@ class SaleController extends Controller
                 ->with('success', 'Venta registrada exitosamente.');
         }
 
-        return redirect()->route('sales.index')->with('success', 'Venta creada exitosamente.');
+        return redirect()->route(Auth::user()->can('sales.view') ? 'sales.index' : 'sales.create')->with('success', 'Venta creada exitosamente.');
     }
 
     /**
@@ -291,7 +282,7 @@ class SaleController extends Controller
     {
         $user = Auth::user();
 
-        $query = Sale::with(['client:id,name', 'saleProducts.product:id,name,tax,stock,image'])
+        $query = Sale::with(['client:id,name', 'seller:id,name', 'quotedBy:id,name', 'saleProducts.product:id,name,tax,stock,image'])
             ->where('status', 'pending');
 
         if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
@@ -304,6 +295,9 @@ class SaleController extends Controller
                 'code' => $sale->code,
                 'client_id' => $sale->client_id,
                 'client_name' => $sale->client?->name ?? 'Consumidor Final',
+                'created_by' => $sale->quoteAuthor()?->name,
+                'is_own' => $sale->isQuoteOf($user),
+                'can_delete' => $this->canDeleteQuote($user, $sale),
                 'discount_type' => $sale->discount_type,
                 'discount_value' => $sale->discount_value,
                 'product_count' => $sale->saleProducts->count(),
@@ -331,13 +325,13 @@ class SaleController extends Controller
      */
     public function completePending(Request $request, Sale $sale)
     {
-        if ($sale->status !== 'pending') {
-            abort(422, 'Esta venta ya fue procesada.');
-        }
-
         $user = Auth::user();
         if ($user->isRestrictedToOwnBranch() && $sale->branch_id !== $user->branch_id) {
             abort(403, 'No tienes acceso a esta cotización.');
+        }
+
+        if ($sale->status !== 'pending') {
+            return $this->quoteAlreadyProcessed($sale);
         }
 
         $activePaymentMethods = PaymentMethod::where('is_active', true)->pluck('code')->toArray();
@@ -348,6 +342,7 @@ class SaleController extends Controller
             'change_amount' => 'required|numeric',
             'net' => 'required|numeric|min:0',
             'total' => 'required|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
             'discount_type' => 'nullable|string|in:none,percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
             'products' => 'required|array|min:1',
@@ -369,7 +364,6 @@ class SaleController extends Controller
             ...$this->pricing->discountErrors($user, $validated['discount_type'] ?? 'none', (float) ($validated['discount_value'] ?? 0), $sale),
         ]);
         $products = $priced['lines'];
-        $validated['net'] = $priced['net'];
 
         $purchasePrices = Product::whereIn('id', collect($products)->pluck('id'))
             ->pluck('purchase_price', 'id');
@@ -381,22 +375,19 @@ class SaleController extends Controller
             return back()->withErrors(['session' => 'Debes abrir la caja antes de registrar una venta.']);
         }
 
-        // Verificar stock y recalcular tax/total server-side (prevent frontend manipulation)
-        $stockCheck = $this->validateStockAndTax($products);
-        if (! empty($stockCheck['errors'])) {
-            return back()->withErrors($stockCheck['errors']);
+        $stockErrors = $this->stockErrors($products);
+        if ($stockErrors !== []) {
+            return back()->withErrors($stockErrors);
         }
-        $totalTax = $stockCheck['totalTax'];
 
-        // Recalculate discount and total server-side
+        // Recalculate discount, tax and total server-side (prevent frontend manipulation)
         $discountType = $validated['discount_type'] ?? 'none';
-        $discountValue = $validated['discount_value'] ?? 0;
-        $gross = $validated['net'] + $totalTax;
-        $discountAmount = $this->calculateDiscount($discountType, $discountValue, $gross);
-        $serverTotal = max(0, $gross - $discountAmount);
+        $discountValue = (float) ($validated['discount_value'] ?? 0);
+        $totals = $this->pricing->totals($products, $discountType, $discountValue);
+        $payment = $this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $totals['total']);
 
         try {
-            $wasCompleted = LockedTransaction::run(function () use ($sale, $validated, $products, $purchasePrices, $openSession, $totalTax, $discountType, $discountValue, $discountAmount, $serverTotal): bool {
+            $wasCompleted = LockedTransaction::run(function () use ($sale, $user, $validated, $payment, $products, $purchasePrices, $openSession, $totals, $discountType, $discountValue): bool {
                 $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
 
                 if ($sale->status !== 'pending') {
@@ -404,15 +395,15 @@ class SaleController extends Controller
                 }
 
                 $sale->update([
+                    // Whoever charges makes the sale; the quote keeps who wrote it.
+                    'quoted_by_user_id' => $sale->quoted_by_user_id ?? $sale->seller_id,
+                    'seller_id' => $user->id,
                     'payment_method' => $validated['payment_method'],
-                    'amount_paid' => $validated['amount_paid'],
-                    'change_amount' => $validated['change_amount'],
-                    'net' => $validated['net'],
-                    'tax' => $totalTax,
+                    ...$payment,
+                    ...$totals,
                     'discount_type' => $discountType,
                     'discount_value' => $discountValue,
-                    'discount_amount' => $discountAmount,
-                    'total' => $serverTotal,
+                    'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $sale->notes,
                     'status' => 'completed',
                     'date' => now()->setTimezone('America/Bogota')->format('Y-m-d H:i'),
                     'session_id' => $openSession?->id,
@@ -464,7 +455,7 @@ class SaleController extends Controller
         }
 
         if (! $wasCompleted) {
-            return back()->withErrors(['sale' => 'Esta venta ya fue procesada.']);
+            return $this->quoteAlreadyProcessed($sale->refresh());
         }
 
         return redirect()->route('pos.index')
@@ -478,13 +469,13 @@ class SaleController extends Controller
      */
     public function updatePending(Request $request, Sale $sale)
     {
-        if ($sale->status !== 'pending') {
-            abort(422, 'Solo se pueden editar cotizaciones pendientes.');
-        }
-
         $user = Auth::user();
         if ($user->isRestrictedToOwnBranch() && $sale->branch_id !== $user->branch_id) {
             abort(403, 'No tienes acceso a esta cotización.');
+        }
+
+        if ($sale->status !== 'pending') {
+            return $this->quoteAlreadyProcessed($sale);
         }
 
         $validated = $request->validate([
@@ -492,6 +483,7 @@ class SaleController extends Controller
             'total' => 'required|numeric|min:0',
             'discount_type' => 'nullable|string|in:none,percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
@@ -512,21 +504,23 @@ class SaleController extends Controller
             ...$this->pricing->discountErrors($user, $discountType, $discountValue, $sale),
         ]);
 
-        $totalTax = $this->pricing->totalTax($priced['lines']);
-        $gross = $priced['net'] + $totalTax;
-        $discountAmount = $this->calculateDiscount($discountType, $discountValue, $gross);
+        $totals = $this->pricing->totals($priced['lines'], $discountType, $discountValue);
 
         $purchasePrices = Product::whereIn('id', collect($priced['lines'])->pluck('id'))
             ->pluck('purchase_price', 'id');
 
-        DB::transaction(function () use ($sale, $priced, $purchasePrices, $discountType, $discountValue, $totalTax, $discountAmount, $gross) {
+        $wasUpdated = DB::transaction(function () use ($sale, $validated, $priced, $purchasePrices, $discountType, $discountValue, $totals): bool {
+            // Someone may have charged it meanwhile: its lines are then those of a sale and must not change.
+            $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
+            if ($sale->status !== 'pending') {
+                return false;
+            }
+
             $sale->update([
-                'net' => $priced['net'],
-                'tax' => $totalTax,
-                'total' => max(0, $gross - $discountAmount),
+                ...$totals,
                 'discount_type' => $discountType,
                 'discount_value' => $discountValue,
-                'discount_amount' => $discountAmount,
+                'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $sale->notes,
             ]);
 
             // Replace products
@@ -541,7 +535,13 @@ class SaleController extends Controller
                     'subtotal' => $prod['subtotal'],
                 ]);
             }
+
+            return true;
         });
+
+        if (! $wasUpdated) {
+            return $this->quoteAlreadyProcessed($sale->refresh());
+        }
 
         return redirect()->route('pos.index')->with('success', 'Cotización actualizada.');
     }
@@ -551,14 +551,15 @@ class SaleController extends Controller
      */
     public function destroyPending(Sale $sale)
     {
-        if ($sale->status !== 'pending') {
-            abort(422, 'Solo se pueden eliminar cotizaciones pendientes.');
-        }
-
         $user = Auth::user();
         if ($user->isRestrictedToOwnBranch() && $sale->branch_id !== $user->branch_id) {
             abort(403, 'No tienes acceso a esta cotización.');
         }
+
+        if ($sale->status !== 'pending') {
+            return $this->quoteAlreadyProcessed($sale);
+        }
+        abort_unless($this->canDeleteQuote($user, $sale), 403, 'Solo puedes eliminar tus propias cotizaciones.');
 
         // A pending sale only ever accumulates audit history if it was once
         // completed, edited (logged), and manually reverted to pending — real
@@ -568,10 +569,49 @@ class SaleController extends Controller
             abort(422, 'Esta venta tiene historial de auditoría y no puede eliminarse como cotización.');
         }
 
-        $sale->saleProducts()->delete();
-        $sale->forceDelete();
+        $wasDeleted = DB::transaction(function () use ($sale): bool {
+            // Charged a moment ago: deleting it now would erase a sale whose stock already left.
+            $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
+            if ($sale->status !== 'pending') {
+                return false;
+            }
+
+            $sale->saleProducts()->delete();
+            $sale->forceDelete();
+
+            return true;
+        });
+
+        if (! $wasDeleted) {
+            return $this->quoteAlreadyProcessed($sale->refresh());
+        }
 
         return redirect()->route('pos.index')->with('success', 'Cotización eliminada.');
+    }
+
+    /**
+     * Who a sale is credited to: the user in session. Another seller only counts from a user allowed to choose one;
+     * from anybody else it is ignored, so a forged or stale request still leaves the sale to whoever charged it.
+     */
+    private function sellerFor(User $user, int|string|null $requested): int
+    {
+        return $requested !== null && $user->can('sales.assign_seller') ? (int) $requested : $user->id;
+    }
+
+    /** A user's own quotes, or any of them for whoever can delete those of others or sales. */
+    private function canDeleteQuote(User $user, Sale $quote): bool
+    {
+        return $quote->isQuoteOf($user) || $user->can('sales.delete_quotes') || $user->can('sales.delete');
+    }
+
+    /** Tells who already charged the quote, so nobody rings it up again as a new sale. */
+    private function quoteAlreadyProcessed(Sale $sale): RedirectResponse
+    {
+        $message = $sale->status === 'completed'
+            ? 'Esta cotización ya la cobró '.($sale->seller->name ?? 'otro usuario').' el '.$sale->date->format('d/m/Y').' a las '.$sale->date->format('H:i')." (venta #{$sale->code}). No la cobres de nuevo."
+            : 'Esta cotización ya fue procesada.';
+
+        return back()->withErrors(['sale' => $message]);
     }
 
     /**
@@ -810,6 +850,7 @@ class SaleController extends Controller
             'code' => $sale->code,
             'client_id' => $sale->client_id,
             'seller_id' => $sale->seller_id,
+            'quoted_by' => $sale->quoted_by_user_id !== null && $sale->quoted_by_user_id !== $sale->seller_id ? $sale->quotedBy?->name : null,
             'tax' => $sale->tax,
             'discount_type' => $sale->discount_type,
             'discount_value' => $sale->discount_value,
@@ -849,7 +890,8 @@ class SaleController extends Controller
                     'id' => $sp->product->id,
                     'name' => $sp->product->name,
                     'code' => $sp->product->code,
-                    'tax' => $sp->product->tax,
+                    // The rate it was sold with; the product may have another one by now.
+                    'tax' => $sp->tax_rate ?? $sp->product->tax,
                     'type' => $sp->product->type,
                 ] : null,
             ])->toArray(),
@@ -928,6 +970,15 @@ class SaleController extends Controller
             'payment_method.in' => 'El método de pago seleccionado no es válido. Por favor, selecciona un método de pago válido.',
         ]);
 
+        if (! $user->can('sales.assign_seller')) {
+            unset($validated['seller_id']);
+        }
+
+        // The form works to the minute: the same minute is the same date, and the seconds of the sale stay.
+        if (Carbon::parse($validated['date'])->isSameMinute($sale->date)) {
+            unset($validated['date']);
+        }
+
         // A branch-restricted user can never reassign a sale to another branch.
         if ($user->isRestrictedToOwnBranch()) {
             unset($validated['branch_id']);
@@ -940,6 +991,9 @@ class SaleController extends Controller
 
             if ($changesTheInvoice) {
                 return back()->with('error', $reason);
+            }
+            if (isset($validated['date'])) {
+                throw ValidationException::withMessages(['date' => 'Esta venta tiene factura electrónica: su fecha ya no se puede cambiar.']);
             }
         }
 
@@ -961,15 +1015,16 @@ class SaleController extends Controller
 
     /**
      * F5: one SaleAuditLog row per tracked field that's actually changing.
-     * Only status/total/payment_method are tracked — the other editable
-     * fields (branch/client/seller/date) are reassignments, not the kind of
+     * Only status/total/payment_method/date are tracked — the other editable
+     * fields (branch/client/seller) are reassignments, not the kind of
      * "changed the numbers after the fact" this audit trail exists to catch.
+     * The date counts: it moves the sale to another day of the reports.
      *
      * @param  array<string, mixed>  $validated
      */
     private function logSaleFieldChanges(Sale $sale, array $validated, int $userId, ?string $ipAddress): void
     {
-        $tracked = ['status', 'total', 'payment_method'];
+        $tracked = ['status', 'total', 'payment_method', 'date'];
 
         foreach ($tracked as $field) {
             if (! array_key_exists($field, $validated)) {
@@ -979,8 +1034,12 @@ class SaleController extends Controller
             // $sale->{$field} is read pre-update, so 'total' already comes
             // through as a fixed 2-decimal string via the model's decimal:2
             // cast — only the raw incoming value needs normalizing.
-            $oldValue = (string) $sale->{$field};
-            $newValue = $field === 'total' ? number_format((float) $validated[$field], 2, '.', '') : (string) $validated[$field];
+            $oldValue = $field === 'date' ? $sale->date->format('Y-m-d H:i') : (string) $sale->{$field};
+            $newValue = match ($field) {
+                'total' => number_format((float) $validated[$field], 2, '.', ''),
+                'date' => Carbon::parse($validated[$field])->format('Y-m-d H:i'),
+                default => (string) $validated[$field],
+            };
 
             if ($oldValue === $newValue) {
                 continue;
@@ -1032,7 +1091,7 @@ class SaleController extends Controller
      * The checks and the deletion of a sale, run holding the NIT (see ElectronicInvoiceService::exclusively()).
      * Null when the sale was deleted; otherwise the redirect that says why not.
      */
-    private function removeSale(Request $request, Sale $sale, User $user, ElectronicInvoiceService $invoices): ?\Illuminate\Http\RedirectResponse
+    private function removeSale(Request $request, Sale $sale, User $user, ElectronicInvoiceService $invoices): ?RedirectResponse
     {
         // A sale with a validated electronic invoice is annulled with its credit note first: deleting it without one
         // would leave the invoice standing at the DIAN.
@@ -1103,15 +1162,14 @@ class SaleController extends Controller
     }
 
     /**
-     * Validate stock availability and calculate total tax for a set of products.
+     * What is missing in stock to sell a set of products.
      *
      * @param  array  $products  Array of ['id' => int, 'quantity' => int, 'subtotal' => float]
-     * @return array{errors: array, totalTax: float}
+     * @return array<string, string>
      */
-    private function validateStockAndTax(array $products): array
+    private function stockErrors(array $products): array
     {
         $errors = [];
-        $totalTax = 0;
 
         foreach ($products as $index => $prod) {
             $product = Product::find($prod['id']);
@@ -1129,23 +1187,8 @@ class SaleController extends Controller
                     .($available > 0 ? "solo hay {$available} disponible" : 'sin stock')
                     .($available < $product->stock ? ' (sin contar unidades vencidas)' : '');
             }
-
-            $productTax = $product->tax ?? 0;
-            $totalTax += $prod['subtotal'] * ($productTax / 100);
         }
 
-        return ['errors' => $errors, 'totalTax' => $totalTax];
-    }
-
-    /**
-     * Calculate the discount amount server-side to prevent frontend manipulation.
-     */
-    private function calculateDiscount(string $type, float $value, float $gross): float
-    {
-        return match ($type) {
-            'percentage' => round($gross * ($value / 100), 2),
-            'fixed' => min($value, $gross),
-            default => 0,
-        };
+        return $errors;
     }
 }

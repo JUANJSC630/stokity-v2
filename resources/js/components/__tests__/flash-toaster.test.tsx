@@ -32,6 +32,14 @@ describe('FlashToaster', () => {
         expect(toast.success).toHaveBeenCalledWith('Guardado', { id: 'flash-success-Guardado' });
     });
 
+    it('leaves a sale of the POS to the page, which also tells the change', () => {
+        renderWith({ success: 'Venta registrada exitosamente.', last_sale_id: '77' }, 'pos/index');
+        expect(toast.success).not.toHaveBeenCalled();
+
+        renderWith({ success: 'Cotización guardada exitosamente.' }, 'pos/index');
+        expect(toast.success).toHaveBeenCalledTimes(1);
+    });
+
     it('shows an error toast so a failure is never silent', () => {
         renderWith({ error: 'No puedes eliminar tu propio usuario' });
 

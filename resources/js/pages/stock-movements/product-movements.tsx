@@ -1,6 +1,7 @@
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { MovementCards, MovementTable, type MovementRow } from '@/components/stock/movement-list';
 import { Button } from '@/components/ui/button';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
@@ -132,7 +133,9 @@ export default function ProductMovements({ product, movements }: Props) {
                             <p className="font-semibold">No se encontraron movimientos para este producto</p>
                         </div>
                     ) : isWide ? (
-                        <MovementTable movements={movements.data} showProduct={false} caption="Movimientos de stock del producto" />
+                        <TableScroll>
+                            <MovementTable movements={movements.data} showProduct={false} caption="Movimientos de stock del producto" />
+                        </TableScroll>
                     ) : (
                         <MovementCards movements={movements.data} showProduct={false} />
                     )}

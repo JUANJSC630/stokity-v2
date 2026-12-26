@@ -79,3 +79,13 @@ export function formatDateOnly(date: string | null | undefined): string {
 
     return local.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+/** "2026-12-24", the calendar day in Bogotá for an <input type="date">. toISOString() would say tomorrow from 7 p. m. on. */
+export function toDateInput(date: string | Date = new Date()): string {
+    return toDateTimeInput(date).slice(0, 10);
+}
+
+/** "2026-12-24T12:59", the time in Bogotá for an <input type="datetime-local">. */
+export function toDateTimeInput(date: string | Date = new Date()): string {
+    return new Date(date).toLocaleString('sv-SE', { timeZone: TZ }).replace(' ', 'T').slice(0, 16);
+}

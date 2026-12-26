@@ -4,13 +4,14 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { toDateInput } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Expense, type ExpenseCategory, type ExpenseTemplate } from '@/types';
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { ColorDot } from './finance-parts';
 
-export const todayStr = (): string => new Date().toISOString().slice(0, 10);
+export const todayStr = (): string => toDateInput();
 
 interface MonthlyExpenseEntry {
     template_id: number;
@@ -41,7 +42,7 @@ export function RegisterMonthlyExpensesDialog({
     };
 
     const handleSubmit = () => {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = todayStr();
         const toRegister = entries
             .filter((e) => !e.skip)
             .map((e) => {
