@@ -336,20 +336,29 @@ class CashSessionController extends Controller
     }
 
     /**
-     * The sales by family of the shifts still open, worked out from their sales: they have no saved totals yet.
-     * A closed shift keeps the figures it was closed with. Whoever closes blind gets none for the open ones, as on
-     * the shift page. The models are not modified: the figures come apart.
+     * What is shown beside a shift's saved columns: the sales by family of the open ones, worked out from their
+     * sales (they have no saved totals yet, and net of returns like a closed one), and for all of them the single
+     * net-of-returns sales figure. A closed shift keeps the columns it was closed with. Whoever closes blind gets
+     * nothing for the open ones, as on the shift page. The models are not modified: the figures come apart.
      *
      * @param  Collection<int, CashSession>  $sessions
-     * @return array<int, array{total_sales_cash: float, total_sales_card: float, total_sales_transfer: float, total_sales_other: float}>
+     * @return array<int, array<string, float|bool>>
      */
     private function totalsFor(Collection $sessions, bool $canSeeOpen): array
     {
-        $ids = $canSeeOpen
-            ? $sessions->where('status', 'open')->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
-            : [];
+        $visible = $sessions->filter(fn (CashSession $session) => $session->status !== 'open' || $canSeeOpen);
+        $service = app(CashSessionTotals::class);
+        $live = $service->forSessions($visible->where('status', 'open')->pluck('id')->map(fn ($id) => (int) $id)->all());
 
-        return array_map(CashSessionTotals::asColumns(...), app(CashSessionTotals::class)->forSessions($ids));
+        $extra = [];
+        foreach ($service->netSales($visible) as $id => $netSales) {
+            $extra[$id] = ['net_sales' => $netSales];
+            if (isset($live[$id])) {
+                $extra[$id] += CashSessionTotals::asColumns($live[$id]) + ['totals_are_net' => true];
+            }
+        }
+
+        return $extra;
     }
 
     /** Cash that should be in the drawer right now: base + cash sales + cash in − cash out − cash refunds. */

@@ -274,6 +274,9 @@ class PrintController extends Controller
                 $p->setEmphasis(false);
             }
 
+            $netSales = app(CashSessionTotals::class)->netSales([$session])[$session->id];
+            $this->printTotalRow($p, 'Ventas netas de dev.:', $this->formatMoney($netSales), $charsPerLine);
+
             // Cash given back has its own row in the count below; the other methods read once: collected, given back, net
             $refundsByGroup = app(SaleRefunds::class)->forSessionByGroup($session->id);
             $refundedGroups = array_filter(Arr::except($refundsByGroup, 'cash'), fn (float $refunded) => $refunded > 0);

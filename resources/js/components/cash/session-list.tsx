@@ -10,8 +10,9 @@ export type SessionRow = CashSession & {
     closed_by?: { id: number; name: string } | null;
 };
 
+/** Sales net of returns: the figure the server works out for the history, the shift page and the ticket. */
 const salesOf = (s: SessionRow): number =>
-    Number(s.total_sales_cash) + Number(s.total_sales_card) + Number(s.total_sales_transfer) + Number(s.total_sales_other);
+    s.net_sales ?? Number(s.total_sales_cash) + Number(s.total_sales_card) + Number(s.total_sales_transfer) + Number(s.total_sales_other);
 
 const open = (id: number) => router.visit(route('cash-sessions.show', id));
 
@@ -89,7 +90,7 @@ export function SessionTable({ sessions }: { sessions: SessionRow[] }) {
                         Fondo
                     </th>
                     <th scope="col" className={cn(HEAD, 'text-right')}>
-                        Total ventas
+                        Ventas netas
                     </th>
                     <th scope="col" className={cn(HEAD, 'text-right')}>
                         Diferencia

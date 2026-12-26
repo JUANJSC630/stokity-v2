@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CashSession;
 use App\Models\Sale;
 use App\Support\PaymentMethodGroup;
 
@@ -54,6 +55,36 @@ class CashSessionTotals
         }
 
         return $totals;
+    }
+
+    /**
+     * The one figure for what a shift sold: every family net of the money given back on its returns, cash included.
+     * An open shift is worked out from its sales, a closed one from what it was closed with (shifts closed before
+     * card, transfer and other were saved net have those given back taken off here).
+     *
+     * @param  iterable<CashSession>  $sessions
+     * @return array<int, float>
+     */
+    public function netSales(iterable $sessions): array
+    {
+        $sessions = collect($sessions);
+        $ids = $sessions->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $refunds = $this->refunds->forSessionsByGroup($ids);
+        $open = $this->forSessions($sessions->where('status', 'open')->pluck('id')->map(fn ($id) => (int) $id)->all());
+
+        $net = [];
+        foreach ($sessions as $session) {
+            $id = (int) $session->id;
+            $given = $refunds[$id];
+
+            $net[$id] = round(match (true) {
+                $session->status === 'open' => array_sum($open[$id]) - $given[PaymentMethodGroup::CASH],
+                (bool) $session->totals_are_net => (float) $session->total_sales_cash + (float) $session->total_sales_card + (float) $session->total_sales_transfer + (float) $session->total_sales_other - (float) $session->total_refunds_cash,
+                default => (float) $session->total_sales_cash + (float) $session->total_sales_card + (float) $session->total_sales_transfer + (float) $session->total_sales_other - array_sum($given),
+            }, 2);
+        }
+
+        return $net;
     }
 
     /**

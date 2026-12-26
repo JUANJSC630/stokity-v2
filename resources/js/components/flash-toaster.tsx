@@ -10,6 +10,12 @@ import toast from 'react-hot-toast';
 export const PAGES_HANDLING_FLASH_ERROR = ['products/index', 'products/edit'];
 
 /**
+ * Pages whose forms already toast every validation error, `session` included. They are not in the list above:
+ * the POS does not render `flash.error` itself, so it still needs that toast.
+ */
+export const PAGES_TOASTING_VALIDATION_ERRORS = ['pos/index'];
+
+/**
  * Single place where the messages the backend flashes (`->with('success' | 'error' |
  * 'warning' | 'info', ...)`) become toasts, as does the `session` validation error
  * (opening a second shift, closing one already closed) that no page shows, so no controller needs a page-level
@@ -33,7 +39,7 @@ export default function FlashToaster() {
     }, [flash.error, handlesErrorItself]);
 
     useEffect(() => {
-        if (component === 'pos/index') return;
+        if (PAGES_TOASTING_VALIDATION_ERRORS.includes(component)) return;
         if (sessionError) toast.error(sessionError, { id: `session-error-${sessionError}` });
     }, [errors, sessionError, component]);
 

@@ -92,4 +92,24 @@ describe('other methods in the cash count', () => {
         expect(screen.queryByText('Otros métodos (neto)')).not.toBeInTheDocument();
         expect(screen.queryByText('Devuelto por estos métodos')).not.toBeInTheDocument();
     });
+
+    it('shows the single net sales figure the server worked out', () => {
+        render(<Show {...props(closed({ net_sales: 50900 }))} />);
+
+        expect(screen.getByText('Ventas netas de devoluciones')).toBeInTheDocument();
+        expect(screen.getByText('$ 50.900')).toBeInTheDocument();
+    });
+
+    it('shows an open shift with live net totals without calling them gross', () => {
+        render(
+            <Show
+                {...props(
+                    closed({ status: 'open', closed_at: null, closed_by: null, total_sales_card: 18200, totals_are_net: true, net_sales: 18200 }),
+                    { cash: 0, card: 1800, transfer: 0, other: 0 },
+                )}
+            />,
+        );
+
+        expect(screen.getByText('$ 18.200', { selector: 'dd' })).toBeInTheDocument();
+    });
 });

@@ -12,6 +12,7 @@ use App\Models\SaleProduct;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     Carbon::setTestNow(Carbon::parse('2026-12-24 15:00:00'));
@@ -266,5 +267,41 @@ describe('one source for the totals by family', function () {
         expect($bytes)->toContain('OTROS METODOS (NETO)')
             ->and($block)->toMatch('/Tarjeta cobrado:\s+\$?\s?21\.800.*- Dev\. tarjeta:\s+\$?\s?1\.800.*= Tarjeta neto:\s+\$?\s?20\.000/s')
             ->and(substr_count($bytes, 'OTROS METODOS'))->toBe(1);
+    });
+
+    it('gives the history, the shift page and the ticket the same net sales with a cash and a card return', function () {
+        returnedInFull(shiftSale(4000, 'cash'));
+        $expected = 30000 + 4000 + 20000 + 900 - 4000;
+
+        $row = $this->actingAs($this->admin)->get(route('cash-sessions.index'))->viewData('page')['props']['sessions']['data'][0];
+        $page = $this->actingAs($this->admin)->get(route('cash-sessions.show', $this->session))->viewData('page')['props']['session'];
+        $ticket = fn () => base64_decode($this->actingAs($this->admin)->getJson("/print/cash-session/{$this->session->id}?width=80")->json('data'));
+
+        expect([(float) $row['net_sales'], (float) $page['net_sales']])->toBe([(float) $expected, (float) $expected])
+            ->and($ticket())->toContain('Ventas netas de dev.')->toContain('50.900');
+
+        $this->actingAs($this->admin)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 100000]);
+        $closed = $this->actingAs($this->admin)->get(route('cash-sessions.index'))->viewData('page')['props']['sessions']['data'][0];
+
+        expect((float) $closed['net_sales'])->toBe((float) $expected)->and($ticket())->toContain('50.900');
+    });
+
+    it('marks the live totals of an open shift as net, so the page does not read them as gross', function () {
+        $row = $this->actingAs($this->admin)->get(route('cash-sessions.index'))->viewData('page')['props']['sessions']['data'][0];
+        $page = $this->actingAs($this->admin)->get(route('cash-sessions.show', $this->session))->viewData('page')['props']['session'];
+
+        expect([$row['totals_are_net'], $page['totals_are_net'], (float) $page['total_sales_card']])->toBe([true, true, 20000.0]);
+    });
+
+    it('gives a shift closed before the totals were net the net sales with every refund taken off', function () {
+        $old = CashSession::factory()->create([
+            'branch_id' => $this->branch->id, 'opened_by_user_id' => $this->seller->id, 'status' => 'closed', 'opening_amount' => 0, 'closed_at' => now(),
+            'total_sales_cash' => 30000, 'total_sales_card' => 21800, 'total_sales_transfer' => 900, 'total_sales_other' => 0, 'total_refunds_cash' => 0,
+        ]);
+        DB::table('sale_returns')->update(['cash_session_id' => $old->id]);
+
+        $row = $this->actingAs($this->admin)->get(route('cash-sessions.index'))->viewData('page')['props']['sessions']['data'];
+
+        expect((float) collect($row)->firstWhere('id', $old->id)['net_sales'])->toBe(50900.0);
     });
 });

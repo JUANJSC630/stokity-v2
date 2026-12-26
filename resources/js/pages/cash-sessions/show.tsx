@@ -117,6 +117,7 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
                         <Fact label="Apertura">{formatDateTime(openedAt)}</Fact>
                         {closedAt && <Fact label="Cierre">{formatDateTime(closedAt)}</Fact>}
                         {session.closed_by && <Fact label="Cerró">{session.closed_by.name}</Fact>}
+                        {session.net_sales !== undefined && <Fact label="Ventas netas de devoluciones">{formatCOP(session.net_sales)}</Fact>}
                         <Fact label="Duración">{formatDuration(session.opened_at, session.closed_at)}</Fact>
                     </dl>
                 </section>
