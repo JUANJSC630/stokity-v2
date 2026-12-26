@@ -78,7 +78,8 @@ describe('POS Flow', function () {
     });
 
     it('sends the phone of the clients, so the POS can search by it', function () {
-        Client::factory()->create(['name' => 'Ana', 'phone' => '3001234567']);
+        // The list goes by name, and the other client has a random one.
+        Client::factory()->create(['name' => '000 Ana', 'phone' => '3001234567']);
 
         $this->actingAs($this->seller)->get(route('pos.index'))
             ->assertInertia(fn ($page) => $page->where('clients.0.phone', '3001234567'));
