@@ -113,6 +113,29 @@ describe('Vencimientos search', () => {
         expect(router.get).toHaveBeenCalledWith('/batches/expiring', { band: 'expired', search: 'A4B' }, expect.anything());
     });
 
+    it('does not search for text made only of spaces, and trims what it sends', () => {
+        render(<Page {...baseProps} />);
+
+        type('   ');
+        act(() => void vi.advanceTimersByTime(1000));
+        expect(router.get).not.toHaveBeenCalled();
+
+        type('  A4B ');
+        act(() => void vi.advanceTimersByTime(300));
+        expect(router.get).toHaveBeenCalledWith('/batches/expiring', expect.objectContaining({ search: 'A4B' }), expect.anything());
+    });
+
+    it('shows the filters the server sends back when they change without typing', () => {
+        const { rerender } = render(<Page {...baseProps} filters={{ ...baseProps.filters, search: 'A4B' }} />);
+        expect(screen.getByLabelText('Buscar producto o lote')).toHaveValue('A4B');
+
+        rerender(<Page {...baseProps} filters={{ ...baseProps.filters, search: null }} />);
+        act(() => void vi.advanceTimersByTime(1000));
+
+        expect(screen.getByLabelText('Buscar producto o lote')).toHaveValue('');
+        expect(router.get).not.toHaveBeenCalled();
+    });
+
     it('does not search again for the text that is already applied', () => {
         render(<Page {...baseProps} filters={{ ...baseProps.filters, search: 'A4B' }} />);
 

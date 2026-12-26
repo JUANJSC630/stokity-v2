@@ -46,6 +46,10 @@ interface CreateProductProps {
     lotExpiryRequired?: boolean;
 }
 
+/** The lot fields only exist for a product that starts with units; a service never has them. */
+const lotFieldsShown = (capturesLots: boolean, type: string, stock: string | number): boolean =>
+    capturesLots && type !== 'servicio' && Number(stock) > 0;
+
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Inicio', href: '/dashboard' },
     { title: 'Catálogo', href: '/products' },
@@ -141,7 +145,7 @@ export default function Create({
     useScrollToError(form.errors);
 
     const isService = form.data.type === 'servicio';
-    const showsLotFields = capturesLots && !isService && Number(form.data.stock) > 0;
+    const showsLotFields = lotFieldsShown(capturesLots, form.data.type, form.data.stock);
 
     // Generar código automáticamente usando axios
     const handleGenerateCode = async () => {
@@ -182,11 +186,14 @@ export default function Create({
 
     const save = (confirmLot = false) => {
         form.transform(({ batch_number, expires_at, ...rest }) =>
-            showsLotFields ? { ...rest, batch_number, expires_at, ...(confirmLot ? { confirm_lot: true } : {}) } : rest,
+            lotFieldsShown(capturesLots, rest.type, rest.stock)
+                ? { ...rest, batch_number, expires_at, ...(confirmLot ? { confirm_lot: true } : {}) }
+                : rest,
         );
         form.post('/products', {
             forceFormData: true,
             onError: (errors) => setLotWarning(errors.lot_warning ?? null),
+            onFinish: () => form.transform((data) => data),
         });
     };
 

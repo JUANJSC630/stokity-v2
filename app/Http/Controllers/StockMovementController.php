@@ -142,7 +142,7 @@ class StockMovementController extends Controller
             'movement_date' => 'required|date',
         ]);
         $isIncoming = $request->input('type') === 'ingreso';
-        $request->validate($isIncoming ? $this->lotIntake->rules($request) : [], [], $this->lotIntake->attributes());
+        $request->validate($isIncoming ? $this->lotIntake->rules($request, true) : [], [], $this->lotIntake->attributes());
         $this->convertPresentation($request);
 
         $user = Auth::user();

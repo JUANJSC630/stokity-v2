@@ -309,7 +309,7 @@ class BatchLedger
     private function receive(Product $product, int $quantity, BatchIntent $intent, StockMovement $movement): void
     {
         if ($intent->expiresAt === null && $this->expiryRequired()) {
-            throw ValidationException::withMessages(['expires_at' => 'El campo fecha de vencimiento es obligatorio.']);
+            throw ValidationException::withMessages(['expires_at' => trans('validation.required', ['attribute' => 'fecha de vencimiento'])]);
         }
 
         $lot = ProductBatch::query()

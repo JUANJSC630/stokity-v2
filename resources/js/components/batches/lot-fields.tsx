@@ -14,9 +14,15 @@ interface LotFieldsProps {
     errors: Partial<Record<LotField, string>>;
 }
 
+/** Same criterion as the server: a lot number counts once trimmed, up to 64 characters. */
+export function hasLotNumber(batchNumber: string): boolean {
+    const trimmed = batchNumber.trim();
+    return trimmed !== '' && Array.from(trimmed).length <= 64;
+}
+
 /** Lot number and expiry date of incoming goods (optional "batches" module). */
 export function LotFields({ batchNumber, expiresAt, expiryRequired: expiryRequiredHere, onChange, errors }: LotFieldsProps) {
-    const expiryRequired = expiryRequiredHere && batchNumber.trim() !== '';
+    const expiryRequired = expiryRequiredHere && hasLotNumber(batchNumber);
 
     return (
         <>

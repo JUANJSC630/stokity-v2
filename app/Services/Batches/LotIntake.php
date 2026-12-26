@@ -28,7 +28,7 @@ class LotIntake
     /**
      * @return array<string, list<string>>
      */
-    public function rules(Request $request, bool $recordsLot = true): array
+    public function rules(Request $request, bool $recordsLot): array
     {
         if (! $this->enabledFor($request)) {
             return [];
@@ -50,6 +50,16 @@ class LotIntake
     public function expiryRequired(): bool
     {
         return $this->ledger->expiryRequired();
+    }
+
+    /**
+     * Whether a new product's opening stock is entered as a lot: only a
+     * product (not a service) that starts with at least one unit. The request
+     * and the controller both ask this with their own copy of the values.
+     */
+    public function recordsOpeningLot(mixed $type, mixed $stock): bool
+    {
+        return strtolower(trim((string) $type)) !== 'servicio' && is_numeric($stock) && (float) $stock >= 1;
     }
 
     private function hasValidLotNumber(Request $request): bool
