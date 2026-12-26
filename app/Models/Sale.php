@@ -101,6 +101,24 @@ class Sale extends Model
         return ($this->quoted_by_user_id ?? $this->seller_id) === $user->id;
     }
 
+    /**
+     * The single guard of a return: the permission, the branch, and the owner. The owner is who sold (charged) the
+     * sale, `seller_id`: authoring the quote it came from does not make the sale theirs. A seller returns only their
+     * own sales; "sales.refund_any" lifts that limit. Used by the controller and by the "Devolución" button.
+     */
+    public function canBeReturnedBy(User $user): bool
+    {
+        if (! $user->can('sales.refund')) {
+            return false;
+        }
+
+        if ($user->isRestrictedToOwnBranch() && $user->branch_id && $this->branch_id !== $user->branch_id) {
+            return false;
+        }
+
+        return $this->seller_id === $user->id || $user->can('sales.refund_any');
+    }
+
     public function cashSession(): BelongsTo
     {
         return $this->belongsTo(CashSession::class, 'session_id');
