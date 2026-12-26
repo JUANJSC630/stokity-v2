@@ -11,12 +11,14 @@ export const PAGES_HANDLING_FLASH_ERROR = ['products/index', 'products/edit'];
 
 /**
  * Single place where the messages the backend flashes (`->with('success' | 'error' |
- * 'warning' | 'info', ...)`) become toasts, so no controller needs a page-level
+ * 'warning' | 'info', ...)`) become toasts, as does the `session` validation error
+ * (opening a second shift, closing one already closed) that no page shows, so no controller needs a page-level
  * effect for it and a failure can never be silent.
  */
 export default function FlashToaster() {
     const { props, component } = usePage<SharedData>();
     const flash = props.flash ?? {};
+    const sessionError = typeof props.errors?.session === 'string' ? props.errors.session : null;
     const handlesErrorItself = PAGES_HANDLING_FLASH_ERROR.includes(component);
 
     useEffect(() => {
@@ -28,6 +30,10 @@ export default function FlashToaster() {
     useEffect(() => {
         if (flash.error && !handlesErrorItself) toast.error(flash.error, { id: `flash-error-${flash.error}` });
     }, [flash.error, handlesErrorItself]);
+
+    useEffect(() => {
+        if (sessionError) toast.error(sessionError, { id: `session-error-${sessionError}` });
+    }, [sessionError]);
 
     useEffect(() => {
         if (flash.warning) toast(flash.warning, { id: `flash-warning-${flash.warning}`, icon: '⚠️' });

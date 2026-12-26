@@ -19,13 +19,6 @@ use Inertia\Inertia;
 
 class CashSessionController extends Controller
 {
-    // Payment method code groupings
-    private const CASH_CODES = PaymentMethodGroup::CASH_CODES;
-
-    private const CARD_CODES = PaymentMethodGroup::CARD_CODES;
-
-    private const TRANSFER_CODES = PaymentMethodGroup::TRANSFER_CODES;
-
     /**
      * GET /cash-sessions/current — JSON for POS
      */
@@ -69,6 +62,8 @@ class CashSessionController extends Controller
         }
 
         $sessions = $query->paginate(20)->withQueryString();
+
+        $this->fillLiveTotals($sessions->getCollection(), $user->can('cash_sessions.view_expected'));
 
         $availableBranches = ! $user->isRestrictedToOwnBranch()
             ? \App\Models\Branch::where('status', true)->get(['id', 'name'])
@@ -237,16 +232,19 @@ class CashSessionController extends Controller
 
             foreach ($salesByMethod as $method => $row) {
                 $t = (float) $row->total;
-                if (in_array($method, self::CASH_CODES)) {
-                    $totalSalesCash += $t;
-                } elseif (in_array($method, self::CARD_CODES)) {
-                    $totalSalesCard += $t;
-                } elseif (in_array($method, self::TRANSFER_CODES)) {
-                    $totalSalesTransfer += $t;
-                } else {
-                    $totalSalesOther += $t;
-                }
+                match (PaymentMethodGroup::of((string) $method)) {
+                    PaymentMethodGroup::CASH => $totalSalesCash += $t,
+                    PaymentMethodGroup::CARD => $totalSalesCard += $t,
+                    PaymentMethodGroup::TRANSFER => $totalSalesTransfer += $t,
+                    default => $totalSalesOther += $t,
+                };
             }
+
+            // Money given back on other methods comes off what each one collected; the refunds are listed apart
+            $refundsByGroup = $this->refundsByGroup($session->id);
+            $totalSalesCard -= $refundsByGroup[PaymentMethodGroup::CARD];
+            $totalSalesTransfer -= $refundsByGroup[PaymentMethodGroup::TRANSFER];
+            $totalSalesOther -= $refundsByGroup[PaymentMethodGroup::OTHER];
 
             // Cash movements
             $movements = CashMovement::where('session_id', $session->id)->get();
@@ -361,6 +359,36 @@ class CashSessionController extends Controller
         }
     }
 
+    /**
+     * A shift that is still open has no saved totals yet (they are written when it closes), so the history shows
+     * what it has sold so far. Whoever closes blind does not get them, as on the shift page.
+     *
+     * @param  \Illuminate\Support\Collection<int, CashSession>  $sessions
+     */
+    private function fillLiveTotals(\Illuminate\Support\Collection $sessions, bool $canSeeTotals): void
+    {
+        if (! $canSeeTotals) {
+            return;
+        }
+
+        $columns = [
+            PaymentMethodGroup::CASH => 'total_sales_cash',
+            PaymentMethodGroup::CARD => 'total_sales_card',
+            PaymentMethodGroup::TRANSFER => 'total_sales_transfer',
+            PaymentMethodGroup::OTHER => 'total_sales_other',
+        ];
+
+        foreach ($sessions->where('status', 'open') as $session) {
+            $byGroup = collect($this->buildSalesDetail($session->id))->groupBy('group');
+            $refunds = $this->refundsByGroup($session->id);
+
+            foreach ($columns as $group => $column) {
+                $collected = (float) $byGroup->get($group, collect())->sum('total');
+                $session->setAttribute($column, $group === PaymentMethodGroup::CASH ? $collected : $collected - $refunds[$group]);
+            }
+        }
+    }
+
     /** Cash that should be in the drawer right now: base + cash sales + cash in − cash out − cash refunds. */
     private function expectedCash(CashSession $session): float
     {
@@ -466,20 +494,11 @@ class CashSessionController extends Controller
 
         return $rows->map(function ($row) use ($paymentMethodNames) {
             $method = (string) data_get($row, 'payment_method', '');
-            if (in_array($method, self::CASH_CODES)) {
-                $group = 'cash';
-            } elseif (in_array($method, self::CARD_CODES)) {
-                $group = 'card';
-            } elseif (in_array($method, self::TRANSFER_CODES)) {
-                $group = 'transfer';
-            } else {
-                $group = 'other';
-            }
 
             return [
                 'method' => $method,
                 'name' => $paymentMethodNames[$method] ?? ucfirst($method),
-                'group' => $group,
+                'group' => PaymentMethodGroup::of($method),
                 'count' => (int) data_get($row, 'count', 0),
                 'total' => (float) data_get($row, 'total', 0),
             ];

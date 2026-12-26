@@ -87,6 +87,7 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
     const discrepancy = Number(session.discrepancy ?? 0);
     const totalSales = salesDetail.reduce((s, r) => s + Number(r.total), 0);
     const isOpen = session.status === 'open';
+    const otherRefunds = refundsByGroup ? Number(refundsByGroup.card) + Number(refundsByGroup.transfer) + Number(refundsByGroup.other) : 0;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -114,9 +115,17 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
                         {session.opened_by && <Fact label="Cajero">{session.opened_by.name}</Fact>}
                         <Fact label="Apertura">{formatDateTime(openedAt)}</Fact>
                         {closedAt && <Fact label="Cierre">{formatDateTime(closedAt)}</Fact>}
+                        {session.closed_by && <Fact label="Cerró">{session.closed_by.name}</Fact>}
                         <Fact label="Duración">{formatDuration(session.opened_at, session.closed_at)}</Fact>
                     </dl>
                 </section>
+
+                {session.closing_notes && (
+                    <section aria-label="Notas de cierre" className="rounded-2xl border border-border/60 bg-card p-4 sm:p-5">
+                        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Notas de cierre</p>
+                        <p className="mt-1 text-sm break-words whitespace-pre-line">{session.closing_notes}</p>
+                    </section>
+                )}
 
                 {!isOpen && (
                     <section
@@ -183,26 +192,37 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
                                     </div>
                                 </div>
 
-                                {session.total_sales_card > 0 || session.total_sales_transfer > 0 || session.total_sales_other > 0 ? (
+                                {Number(session.total_sales_card) !== 0 ||
+                                Number(session.total_sales_transfer) !== 0 ||
+                                Number(session.total_sales_other) !== 0 ||
+                                otherRefunds > 0 ? (
                                     <div className="border-t border-border/60 px-5 py-4">
-                                        <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Otros métodos</p>
+                                        <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Otros métodos (neto)</p>
                                         <div className="space-y-1.5 text-sm">
-                                            {Number(session.total_sales_card) > 0 && (
+                                            {Number(session.total_sales_card) !== 0 && (
                                                 <div className="flex justify-between">
                                                     <span className="text-muted-foreground">Tarjeta</span>
                                                     <span className="font-semibold tabular-nums">{formatCOP(session.total_sales_card)}</span>
                                                 </div>
                                             )}
-                                            {Number(session.total_sales_transfer) > 0 && (
+                                            {Number(session.total_sales_transfer) !== 0 && (
                                                 <div className="flex justify-between">
                                                     <span className="text-muted-foreground">Transferencia</span>
                                                     <span className="font-semibold tabular-nums">{formatCOP(session.total_sales_transfer)}</span>
                                                 </div>
                                             )}
-                                            {Number(session.total_sales_other) > 0 && (
+                                            {Number(session.total_sales_other) !== 0 && (
                                                 <div className="flex justify-between">
                                                     <span className="text-muted-foreground">Otro</span>
                                                     <span className="font-semibold tabular-nums">{formatCOP(session.total_sales_other)}</span>
+                                                </div>
+                                            )}
+                                            {otherRefunds > 0 && (
+                                                <div className="flex justify-between">
+                                                    <span className="text-muted-foreground">Devuelto por estos métodos</span>
+                                                    <span className="font-semibold text-red-600 tabular-nums dark:text-red-400">
+                                                        -{formatCOP(otherRefunds)}
+                                                    </span>
                                                 </div>
                                             )}
                                         </div>

@@ -1,0 +1,148 @@
+<?php
+
+use App\Models\Branch;
+use App\Models\BusinessSetting;
+use App\Models\CashSession;
+use App\Models\Category;
+use App\Models\Client;
+use App\Models\PaymentMethod;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\SaleProduct;
+use App\Models\SaleReturn;
+use App\Models\SaleReturnProduct;
+use Carbon\Carbon;
+
+beforeEach(function () {
+    Carbon::setTestNow(Carbon::parse('2026-12-24 15:00:00'));
+    BusinessSetting::factory()->create(['require_cash_session' => false]);
+    foreach (['cash' => 'Efectivo', 'debit_card' => 'Tarjeta débito'] as $code => $name) {
+        PaymentMethod::factory()->create(['code' => $code, 'name' => $name, 'is_active' => true]);
+    }
+
+    $this->branch = Branch::factory()->create(['status' => true]);
+    $this->seller = vendedorUser($this->branch);
+    $this->admin = adminUser($this->branch);
+    $this->client = Client::factory()->create();
+    $this->product = Product::factory()->create([
+        'branch_id' => $this->branch->id, 'category_id' => Category::factory()->create()->id,
+        'sale_price' => 5000, 'tax' => 0, 'stock' => 50, 'reserved_stock' => 0, 'type' => 'producto', 'status' => true,
+    ]);
+    $this->session = CashSession::factory()->create([
+        'branch_id' => $this->branch->id, 'opened_by_user_id' => $this->seller->id, 'status' => 'open',
+        'opening_amount' => 70000, 'opened_at' => now()->subHour(),
+    ]);
+});
+
+afterEach(function () {
+    Carbon::setTestNow();
+});
+
+function shiftSale(float $total, string $method): Sale
+{
+    $sale = Sale::factory()->create([
+        'branch_id' => test()->branch->id, 'seller_id' => test()->seller->id, 'client_id' => test()->client->id,
+        'status' => 'completed', 'payment_method' => $method, 'net' => $total, 'tax' => 0, 'total' => $total,
+        'amount_paid' => $total, 'change_amount' => 0, 'date' => now(), 'session_id' => test()->session->id,
+    ]);
+    SaleProduct::factory()->create(['sale_id' => $sale->id, 'product_id' => test()->product->id, 'quantity' => 1, 'price' => $total, 'subtotal' => $total]);
+
+    return $sale;
+}
+
+describe('C-08 open shifts in the history', function () {
+    it('shows the sales already made in a shift that is still open', function () {
+        shiftSale(50000, 'cash');
+        shiftSale(30000, 'debit_card');
+
+        $this->actingAs($this->admin)->get(route('cash-sessions.index'))
+            ->assertInertia(function ($page) {
+                $row = $page->toArray()['props']['sessions']['data'][0];
+                $shown = (float) $row['total_sales_cash'] + (float) $row['total_sales_card'] + (float) $row['total_sales_transfer'] + (float) $row['total_sales_other'];
+
+                expect($row['status'])->toBe('open')
+                    ->and($shown)->toBe(80000.0);
+            });
+    });
+});
+
+describe('live totals of an open shift by role', function () {
+    it('does not show the sales of an open shift to whoever closes blind', function () {
+        shiftSale(50000, 'cash');
+
+        $this->actingAs($this->seller)->get(route('cash-sessions.index'))
+            ->assertInertia(fn ($page) => expect((float) $page->toArray()['props']['sessions']['data'][0]['total_sales_cash'])->toBe(0.0));
+    });
+
+    it('leaves a closed shift with its saved totals and does not count returned sales', function () {
+        shiftSale(50000, 'cash');
+        shiftSale(7000, 'Nequi')->update(['status' => 'cancelled']);
+        $this->actingAs($this->admin)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 120000]);
+
+        $this->actingAs($this->admin)->get(route('cash-sessions.index'))
+            ->assertInertia(function ($page) {
+                $row = $page->toArray()['props']['sessions']['data'][0];
+
+                expect([(float) $row['total_sales_cash'], (float) $row['total_sales_transfer']])->toBe([50000.0, 0.0]);
+            });
+    });
+});
+
+describe('C-19 closing notes and who closed', function () {
+    beforeEach(function () {
+        shiftSale(10000, 'cash');
+        $this->actingAs($this->admin)->post(route('cash-sessions.close', $this->session), [
+            'closing_amount_declared' => 79850,
+            'closing_notes' => 'Faltan 150 de menudo',
+        ]);
+    });
+
+    it('keeps the note and the closer in the database', function () {
+        expect($this->session->fresh())
+            ->closing_notes->toBe('Faltan 150 de menudo')
+            ->closed_by_user_id->toBe($this->admin->id);
+    });
+
+    it('shows the closer and the note on the shift page', function () {
+        $this->actingAs($this->admin)->get(route('cash-sessions.show', $this->session))
+            ->assertInertia(fn ($page) => $page->where('session.closing_notes', 'Faltan 150 de menudo')->where('session.closed_by.name', $this->admin->name));
+    });
+
+    it('prints the closing note and the closer on the cash-count ticket', function () {
+        $response = $this->actingAs($this->admin)->getJson("/print/cash-session/{$this->session->id}")->assertOk();
+        $bytes = base64_decode($response->json('data'));
+
+        expect($bytes)->toContain('Faltan 150 de menudo')
+            ->and($bytes)->toContain($this->admin->name);
+    });
+});
+
+describe('C-38 closing a shift that is already closed', function () {
+    it('answers with the error in the session so the page can show it', function () {
+        $this->actingAs($this->seller)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 70000]);
+
+        $this->actingAs($this->seller)->from(route('cash-sessions.close.form', $this->session))
+            ->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 1])
+            ->assertSessionHasErrors(['session' => 'Esta sesión ya fue cerrada.']);
+
+        expect((float) $this->session->fresh()->closing_amount_declared)->toBe(70000.0);
+    });
+});
+
+describe('C-28 fully returned sale in the other-methods summary', function () {
+    it('does not count a card sale returned in full as card money collected', function () {
+        shiftSale(20000, 'debit_card');
+        $returned = shiftSale(15000, 'debit_card');
+        $return = SaleReturn::create(['sale_id' => $returned->id, 'user_id' => $this->seller->id, 'reason' => 'x']);
+        $return->forceFill(['cash_session_id' => $this->session->id])->save();
+        SaleReturnProduct::create(['sale_return_id' => $return->id, 'product_id' => $this->product->id, 'quantity' => 1, 'effective_price' => 15000, 'refund_amount' => 15000]);
+        $returned->update(['status' => 'cancelled']);
+
+        $this->actingAs($this->admin)->get(route('cash-sessions.index'))
+            ->assertInertia(fn ($page) => expect((float) $page->toArray()['props']['sessions']['data'][0]['total_sales_card'])->toBe(20000.0));
+
+        $this->actingAs($this->seller)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 70000]);
+
+        expect($this->session->fresh()->total_sales_card)->toEqual(20000);
+    });
+});

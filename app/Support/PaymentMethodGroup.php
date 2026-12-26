@@ -33,11 +33,34 @@ class PaymentMethodGroup
      */
     public static function of(string $code): string
     {
+        $code = self::normalize($code);
+
         return match (true) {
             in_array($code, self::CASH_CODES, true) => self::CASH,
             in_array($code, self::CARD_CODES, true) => self::CARD,
             in_array($code, self::TRANSFER_CODES, true) => self::TRANSFER,
             default => self::OTHER,
         };
+    }
+
+    public static function isCash(string $code): bool
+    {
+        return self::of($code) === self::CASH;
+    }
+
+    /**
+     * How a code is compared with the lists: codes saved before they were normalized may carry capitals or spaces.
+     */
+    public static function normalize(string $code): string
+    {
+        return mb_strtolower(trim($code));
+    }
+
+    /**
+     * How a code is stored: lowercase, with underscores instead of spaces.
+     */
+    public static function normalizeCode(string $code): string
+    {
+        return (string) preg_replace('/\s+/', '_', self::normalize($code));
     }
 }

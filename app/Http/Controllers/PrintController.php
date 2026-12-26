@@ -234,6 +234,12 @@ class PrintController extends Controller
                 $p->setEmphasis(false);
                 $p->text($closedAt->format('d/m/Y H:i')."\n");
             }
+            if ($session->closedBy) {
+                $p->setEmphasis(true);
+                $p->text('Cerro:   ');
+                $p->setEmphasis(false);
+                $p->text($this->truncate($session->closedBy->name, $charsPerLine - 9)."\n");
+            }
 
             $p->text($sep."\n");
 
@@ -326,6 +332,30 @@ class PrintController extends Controller
                 $p->setEmphasis(true);
                 $this->printTotalRow($p, $discLabel, $discStr, $charsPerLine);
                 $p->setEmphasis(false);
+
+                $netRows = [];
+                foreach ([PaymentMethodGroup::CARD => 'total_sales_card', PaymentMethodGroup::TRANSFER => 'total_sales_transfer', PaymentMethodGroup::OTHER => 'total_sales_other'] as $group => $column) {
+                    if ((float) $session->{$column} != 0.0) {
+                        $netRows[ucfirst(PaymentMethodGroup::LABELS[$group])] = $session->{$column};
+                    }
+                }
+                if ($netRows !== []) {
+                    $p->text($sep."\n");
+                    $p->setEmphasis(true);
+                    $p->text("OTROS METODOS (NETO)\n");
+                    $p->setEmphasis(false);
+                    foreach ($netRows as $label => $amount) {
+                        $this->printTotalRow($p, $label.':', $this->formatMoney($amount), $charsPerLine);
+                    }
+                }
+
+                if (filled($session->closing_notes)) {
+                    $p->text($sep."\n");
+                    $p->setEmphasis(true);
+                    $p->text("NOTAS DE CIERRE\n");
+                    $p->setEmphasis(false);
+                    $p->text(wordwrap((string) $session->closing_notes, $charsPerLine, "\n", true)."\n");
+                }
             }
 
             // ── Footer (arqueo — internal document, no customer message) ────
