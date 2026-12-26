@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Sale;
 use App\Models\SaleProduct;
 use App\Models\SaleReturnProduct;
+use App\Support\PaymentMethodGroup;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -91,6 +92,31 @@ class SaleRefunds
             ->whereBetween('sr.created_at', [$from, $to])
             ->when($tenantId, fn ($q, $id) => $q->where('s.tenant_id', $id))
             ->when($branchId, fn ($q, $id) => $q->where('s.branch_id', $id));
+    }
+
+    /**
+     * Money given back on the returns registered in a cash session, by the family of the method each sale was paid with.
+     *
+     * @return array{cash: float, card: float, transfer: float, other: float}
+     */
+    public function forSessionByGroup(int $sessionId): array
+    {
+        $byMethod = SaleReturnProduct::query()
+            ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_products.sale_return_id')
+            ->join('sales', 'sales.id', '=', 'sale_returns.sale_id')
+            ->whereNull('sales.deleted_at')
+            ->where('sale_returns.cash_session_id', $sessionId)
+            ->selectRaw('sales.payment_method as payment_method, SUM(sale_return_products.refund_amount) as total')
+            ->groupBy('sales.payment_method')
+            ->toBase()
+            ->get();
+
+        $totals = ['cash' => 0.0, 'card' => 0.0, 'transfer' => 0.0, 'other' => 0.0];
+        foreach ($byMethod as $row) {
+            $totals[PaymentMethodGroup::of((string) $row->payment_method)] += (float) $row->total;
+        }
+
+        return array_map(fn (float $total) => round($total, 2), $totals);
     }
 
     public function refundedBetween(\DateTimeInterface|string $from, \DateTimeInterface|string $to, ?int $branchId = null, ?int $tenantId = null): float

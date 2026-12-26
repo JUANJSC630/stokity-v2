@@ -1,8 +1,9 @@
-import { DateField, FilterSelect, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable } from '@/components/reports/report-parts';
+import { DateField, FilterSelect, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable, SoldAmountNote } from '@/components/reports/report-parts';
 import { type ReportFilters, type ReportUser, useReportFilters } from '@/components/reports/use-report-filters';
 import { Section } from '@/components/sales/form-fields';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
+import { formatRange } from '@/lib/report-period';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
@@ -45,6 +46,7 @@ interface Props {
         sellers_performance: SellerPerformance[];
         sellers_comparison: SellerComparison[];
         sellers_by_branch: SellerByBranch[];
+        previous_period?: { date_from: string; date_to: string };
     };
     filters: ReportFilters;
     branches?: Array<{ id: number; name: string; business_name?: string }>;
@@ -92,6 +94,7 @@ export default function SellersReport({
         user,
     });
 
+    const previousPeriod = sellersData?.previous_period;
     const totalSellers = sellersData?.sellers_performance?.length ?? 0;
     const totalSales = sellersData?.sellers_performance?.reduce((sum, seller) => sum + seller.total_sales, 0) || 0;
     const totalRevenue = sellersData?.sellers_performance?.reduce((sum, seller) => sum + seller.total_amount, 0) || 0;
@@ -146,10 +149,12 @@ export default function SellersReport({
                     <ReportKpi label="Total Ventas" icon={<TrendingUp className="size-4" />} hint="Ventas realizadas">
                         {formatNumber(totalSales)}
                     </ReportKpi>
-                    <ReportKpi label="Ingresos Totales" icon={<Award className="size-4" />} hint="Ingresos generados">
+                    <ReportKpi label="Ingresos Totales" icon={<Award className="size-4" />} hint="Lo vendido, con ventas a crédito">
                         {formatCurrency(totalRevenue)}
                     </ReportKpi>
                 </div>
+
+                <SoldAmountNote />
 
                 <Section title="Rendimiento de Vendedores" description="Top vendedores por volumen de ventas">
                     <ReportTable
@@ -166,7 +171,14 @@ export default function SellersReport({
                     />
                 </Section>
 
-                <Section title="Comparación de Períodos" description="Crecimiento de ventas vs período anterior">
+                <Section
+                    title="Comparación de Períodos"
+                    description={
+                        previousPeriod
+                            ? `Número de ventas frente a ${formatRange(previousPeriod.date_from, previousPeriod.date_to)}`
+                            : 'Número de ventas frente al período anterior'
+                    }
+                >
                     <ReportTable
                         caption="Comparación de períodos"
                         rows={Array.isArray(sellersData?.sellers_comparison) ? sellersData.sellers_comparison : []}

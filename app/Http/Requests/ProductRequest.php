@@ -7,6 +7,7 @@ use App\Enums\VatTreatment;
 use App\Models\ProductTag;
 use App\Rules\TenantExists;
 use App\Rules\UploadableImage;
+use App\Services\Batches\LotIntake;
 use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
 use App\Services\PresentationService;
@@ -102,10 +103,40 @@ class ProductRequest extends FormRequest
             'sync_tags' => ['sometimes', 'boolean'],
             'tag_ids' => ['sometimes', 'array', 'max:'.ProductTag::MAX_PER_PRODUCT],
             'tag_ids.*' => ['integer', 'distinct', TenantExists::in('product_tags')],
+            // Same reason as `sync_tags`: "these ARE all the suppliers, even if none".
+            'sync_suppliers' => ['sometimes', 'boolean'],
+            ...$this->savesSuppliers() ? self::supplierRules($this->supplierBranchId()) : [],
+            ...$this->isMethod('POST') ? app(LotIntake::class)->rules($this) : [],
             ...app(DrugInfoService::class)->rules(),
             ...app(ControlledDrugService::class)->rules(),
             ...app(PresentationService::class)->rules($productId),
         ];
+    }
+
+    /**
+     * The suppliers a product can be linked to: only those of its own branch.
+     *
+     * @return array<string, mixed>
+     */
+    public static function supplierRules(int $branchId): array
+    {
+        return [
+            'suppliers' => 'array',
+            'suppliers.*.supplier_id' => ['required', TenantExists::in('suppliers')->where('branch_id', $branchId)],
+            'suppliers.*.purchase_price' => 'nullable|numeric|min:0',
+            'suppliers.*.supplier_code' => 'nullable|string|max:100',
+            'suppliers.*.is_default' => 'boolean',
+        ];
+    }
+
+    private function savesSuppliers(): bool
+    {
+        return $this->user()->can('products.sync_suppliers') && ($this->isMethod('POST') || $this->boolean('sync_suppliers'));
+    }
+
+    private function supplierBranchId(): int
+    {
+        return (int) ($this->route('product')->branch_id ?? $this->input('branch_id'));
     }
 
     /**
@@ -133,6 +164,10 @@ class ProductRequest extends FormRequest
             'branch_id' => 'sucursal',
             'status' => 'estado',
             'tag_ids' => 'etiquetas',
+            'suppliers.*.supplier_id' => 'proveedor',
+            'suppliers.*.purchase_price' => 'precio del proveedor',
+            'suppliers.*.supplier_code' => 'código del proveedor',
+            ...app(LotIntake::class)->attributes(),
             'material' => 'material',
             'dimensions' => 'medidas',
             'weight_grams' => 'peso (gramos)',

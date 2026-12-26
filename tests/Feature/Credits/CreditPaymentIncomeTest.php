@@ -263,8 +263,7 @@ describe('cash sessions', function () {
             ->get(route('cash-sessions.close.form', $this->session))
             ->assertInertia(fn ($page) => $page
                 ->where('expectedCash', 140000) // 100.000 opening + 40.000 cash abono
-                ->where('creditPaymentsTotal', 50000)
-                ->where('creditPaymentsCount', 2)
+                ->where('creditPaymentRows', fn ($rows) => collect($rows)->pluck('total', 'method')->all() == ['cash' => 40000, 'nequi' => 10000])
                 ->where('totalSales', 0)
             );
     });
