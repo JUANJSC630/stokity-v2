@@ -43,6 +43,19 @@ class PaymentMethodGroup
         };
     }
 
+    /**
+     * Limits a query to the rows paid in cash (or, with $negate, to the ones that were not), reading the code the
+     * way of() does, so rows saved with capitals or spaces are counted like the sessions count them.
+     *
+     * @param  \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder<*>  $query
+     */
+    public static function whereCash($query, string $column = 'payment_method', bool $negate = false): void
+    {
+        $marks = implode(',', array_fill(0, count(self::CASH_CODES), '?'));
+
+        $query->whereRaw('LOWER(TRIM('.$column.')) '.($negate ? 'NOT IN' : 'IN').' ('.$marks.')', self::CASH_CODES);
+    }
+
     public static function isCash(string $code): bool
     {
         return self::of($code) === self::CASH;

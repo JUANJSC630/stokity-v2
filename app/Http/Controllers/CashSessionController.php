@@ -63,7 +63,8 @@ class CashSessionController extends Controller
 
         $sessions = $query->paginate(20)->withQueryString();
 
-        $this->fillLiveTotals($sessions->getCollection(), $user->can('cash_sessions.view_expected'));
+        $liveTotals = $this->liveTotals($sessions->getCollection(), $user->can('cash_sessions.view_expected'));
+        $sessions->through(fn (CashSession $session) => array_merge($session->toArray(), $liveTotals[$session->id] ?? []));
 
         $availableBranches = ! $user->isRestrictedToOwnBranch()
             ? \App\Models\Branch::where('status', true)->get(['id', 'name'])
@@ -361,32 +362,46 @@ class CashSessionController extends Controller
 
     /**
      * A shift that is still open has no saved totals yet (they are written when it closes), so the history shows
-     * what it has sold so far. Whoever closes blind does not get them, as on the shift page.
+     * what it has sold so far, net of what was given back by card, transfer and others like a closed one. Whoever
+     * closes blind does not get them, as on the shift page. Sessions are not modified: the figures come apart.
      *
      * @param  \Illuminate\Support\Collection<int, CashSession>  $sessions
+     * @return array<int, array{total_sales_cash: float, total_sales_card: float, total_sales_transfer: float, total_sales_other: float}>
      */
-    private function fillLiveTotals(\Illuminate\Support\Collection $sessions, bool $canSeeTotals): void
+    private function liveTotals(\Illuminate\Support\Collection $sessions, bool $canSeeTotals): array
     {
-        if (! $canSeeTotals) {
-            return;
+        $ids = $sessions->where('status', 'open')->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        if (! $canSeeTotals || $ids === []) {
+            return [];
         }
 
-        $columns = [
-            PaymentMethodGroup::CASH => 'total_sales_cash',
-            PaymentMethodGroup::CARD => 'total_sales_card',
-            PaymentMethodGroup::TRANSFER => 'total_sales_transfer',
-            PaymentMethodGroup::OTHER => 'total_sales_other',
-        ];
+        $totals = array_fill_keys($ids, [
+            PaymentMethodGroup::CASH => 0.0, PaymentMethodGroup::CARD => 0.0, PaymentMethodGroup::TRANSFER => 0.0, PaymentMethodGroup::OTHER => 0.0,
+        ]);
 
-        foreach ($sessions->where('status', 'open') as $session) {
-            $byGroup = collect($this->buildSalesDetail($session->id))->groupBy('group');
-            $refunds = $this->refundsByGroup($session->id);
+        $rows = Sale::whereIn('session_id', $ids)
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
+            ->whereNull('credit_sale_id')
+            ->selectRaw('session_id, payment_method, SUM(total) as total')
+            ->groupBy('session_id', 'payment_method')
+            ->get();
 
-            foreach ($columns as $group => $column) {
-                $collected = (float) $byGroup->get($group, collect())->sum('total');
-                $session->setAttribute($column, $group === PaymentMethodGroup::CASH ? $collected : $collected - $refunds[$group]);
-            }
+        foreach ($rows as $row) {
+            $totals[(int) data_get($row, 'session_id')][PaymentMethodGroup::of((string) data_get($row, 'payment_method', ''))] += (float) data_get($row, 'total', 0);
         }
+
+        $live = [];
+        foreach (app(SaleRefunds::class)->forSessionsByGroup($ids) as $id => $refunds) {
+            $live[$id] = [
+                'total_sales_cash' => $totals[$id][PaymentMethodGroup::CASH],
+                'total_sales_card' => $totals[$id][PaymentMethodGroup::CARD] - $refunds[PaymentMethodGroup::CARD],
+                'total_sales_transfer' => $totals[$id][PaymentMethodGroup::TRANSFER] - $refunds[PaymentMethodGroup::TRANSFER],
+                'total_sales_other' => $totals[$id][PaymentMethodGroup::OTHER] - $refunds[PaymentMethodGroup::OTHER],
+            ];
+        }
+
+        return $live;
     }
 
     /** Cash that should be in the drawer right now: base + cash sales + cash in − cash out − cash refunds. */

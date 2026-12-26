@@ -197,7 +197,9 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
                                 Number(session.total_sales_other) !== 0 ||
                                 otherRefunds > 0 ? (
                                     <div className="border-t border-border/60 px-5 py-4">
-                                        <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Otros métodos (neto)</p>
+                                        <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                            Otros métodos (neto)
+                                        </p>
                                         <div className="space-y-1.5 text-sm">
                                             {Number(session.total_sales_card) !== 0 && (
                                                 <div className="flex justify-between">

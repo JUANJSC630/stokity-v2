@@ -108,6 +108,15 @@ describe('C-19 closing notes and who closed', function () {
             ->assertInertia(fn ($page) => $page->where('session.closing_notes', 'Faltan 150 de menudo')->where('session.closed_by.name', $this->admin->name));
     });
 
+    it('prints a note with accents and enye on the ticket as plain ASCII, never cut in the middle of a letter', function () {
+        $this->session->update(['closing_notes' => 'Faltó cambio, número de ñandú y otras cosas que hacen que la nota ocupe varias líneas del ticket']);
+
+        $bytes = base64_decode($this->actingAs($this->admin)->getJson("/print/cash-session/{$this->session->id}?width=58")->json('data'));
+
+        expect($bytes)->toContain('Falto cambio, numero de nandu')
+            ->and(mb_check_encoding($bytes, 'UTF-8') && ! preg_match('/[\x80-\xFF]/', substr($bytes, strpos($bytes, 'NOTAS DE CIERRE'))))->toBeTrue();
+    });
+
     it('prints the closing note and the closer on the cash-count ticket', function () {
         $response = $this->actingAs($this->admin)->getJson("/print/cash-session/{$this->session->id}")->assertOk();
         $bytes = base64_decode($response->json('data'));
@@ -129,6 +138,25 @@ describe('C-38 closing a shift that is already closed', function () {
     });
 });
 
+describe('open shifts are not modified to show their live totals', function () {
+    it('lists live totals for several open shifts in one pass', function () {
+        $other = CashSession::factory()->create([
+            'branch_id' => $this->branch->id, 'opened_by_user_id' => $this->admin->id, 'status' => 'open', 'opening_amount' => 0, 'opened_at' => now()->subMinutes(30),
+        ]);
+        shiftSale(10000, 'cash');
+        Sale::factory()->create(['branch_id' => $this->branch->id, 'seller_id' => $this->seller->id, 'client_id' => $this->client->id, 'status' => 'completed', 'payment_method' => 'Efectivo', 'net' => 4000, 'tax' => 0, 'total' => 4000, 'date' => now(), 'session_id' => $other->id]);
+
+        $this->actingAs($this->admin)->get(route('cash-sessions.index'))
+            ->assertInertia(function ($page) use ($other) {
+                $rows = collect($page->toArray()['props']['sessions']['data'])->keyBy('id');
+
+                expect([(float) $rows[$this->session->id]['total_sales_cash'], (float) $rows[$other->id]['total_sales_cash']])->toBe([10000.0, 4000.0]);
+            });
+
+        expect($this->session->fresh()->getDirty())->toBe([]);
+    });
+});
+
 describe('C-28 fully returned sale in the other-methods summary', function () {
     it('does not count a card sale returned in full as card money collected', function () {
         shiftSale(20000, 'debit_card');
@@ -144,5 +172,21 @@ describe('C-28 fully returned sale in the other-methods summary', function () {
         $this->actingAs($this->seller)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 70000]);
 
         expect($this->session->fresh()->total_sales_card)->toEqual(20000);
+    });
+
+    it('keeps a negative net when a group gave back more than it sold in the shift, in history and on the page', function () {
+        $earlier = shiftSale(8000, 'debit_card');
+        $earlier->update(['session_id' => null]);
+        $return = SaleReturn::create(['sale_id' => $earlier->id, 'user_id' => $this->seller->id, 'reason' => 'x']);
+        $return->forceFill(['cash_session_id' => $this->session->id])->save();
+        SaleReturnProduct::create(['sale_return_id' => $return->id, 'product_id' => $this->product->id, 'quantity' => 1, 'effective_price' => 8000, 'refund_amount' => 8000]);
+        $earlier->update(['status' => 'cancelled']);
+
+        $this->actingAs($this->admin)->get(route('cash-sessions.index'))
+            ->assertInertia(fn ($page) => expect((float) $page->toArray()['props']['sessions']['data'][0]['total_sales_card'])->toBe(-8000.0));
+
+        $this->actingAs($this->seller)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 70000]);
+
+        expect($this->session->fresh()->total_sales_card)->toEqual(-8000);
     });
 });

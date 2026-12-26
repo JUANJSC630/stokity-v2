@@ -32,8 +32,9 @@ export default function FlashToaster() {
     }, [flash.error, handlesErrorItself]);
 
     useEffect(() => {
+        if (component === 'pos/index') return;
         if (sessionError) toast.error(sessionError, { id: `session-error-${sessionError}` });
-    }, [sessionError]);
+    }, [sessionError, component]);
 
     useEffect(() => {
         if (flash.warning) toast(flash.warning, { id: `flash-warning-${flash.warning}`, icon: '⚠️' });

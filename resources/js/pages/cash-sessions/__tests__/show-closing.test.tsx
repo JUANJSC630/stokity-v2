@@ -45,7 +45,15 @@ const closed = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const props = (session: unknown, refundsByGroup = { cash: 0, card: 0, transfer: 0, other: 0 }) =>
-    ({ session, movements: [], salesDetail: [], refundsByGroup, creditPaymentRows: [], isBlind: false, canClose: false }) as unknown as ComponentProps<typeof Show>;
+    ({
+        session,
+        movements: [],
+        salesDetail: [],
+        refundsByGroup,
+        creditPaymentRows: [],
+        isBlind: false,
+        canClose: false,
+    }) as unknown as ComponentProps<typeof Show>;
 
 describe('closing note and closer', () => {
     it('shows the closing note', () => {
@@ -60,7 +68,6 @@ describe('closing note and closer', () => {
         expect(screen.getByText('Administrador Uno')).toBeInTheDocument();
     });
 });
-
 
 describe('other methods in the cash count', () => {
     it('shows the net collected by card and the refund apart', () => {

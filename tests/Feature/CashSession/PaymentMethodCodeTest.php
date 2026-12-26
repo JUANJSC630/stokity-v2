@@ -6,6 +6,7 @@ use App\Models\CashSession;
 use App\Models\Client;
 use App\Models\PaymentMethod;
 use App\Models\Sale;
+use App\Services\CashOutsideDrawers;
 use App\Support\PaymentMethodGroup;
 
 beforeEach(function () {
@@ -99,5 +100,38 @@ describe('payment method code', function () {
 
         $session = $session->fresh();
         expect([(float) $session->total_sales_transfer, (float) $session->total_sales_other])->toBe([0.0, 7000.0]);
+    });
+
+    it('keeps a legacy code when only the name is edited, even if it would not pass today', function (string $legacy) {
+        $method = PaymentMethod::factory()->create(['code' => $legacy, 'name' => 'Viejo']);
+
+        $this->actingAs($this->admin)->put(route('payment-methods.update', $method), ['name' => 'Nuevo nombre', 'code' => $legacy, 'is_active' => false, 'sort_order' => 2])
+            ->assertSessionHasNoErrors();
+
+        expect($method->fresh())->code->toBe($legacy)->name->toBe('Nuevo nombre')->is_active->toBeFalse();
+    })->with(['capitalised' => ['Nequi'], 'accent and space' => ['tarjeta débito'], 'hyphen' => ['vale-1']]);
+
+    it('forbids editing and creating methods without the permission', function () {
+        $seller = vendedorUser($this->branch);
+        $method = PaymentMethod::factory()->create(['code' => 'vale', 'name' => 'Vale']);
+
+        $this->actingAs($seller)->put(route('payment-methods.update', $method), ['name' => 'X', 'code' => 'vale'])->assertForbidden();
+        $this->actingAs($seller)->post(route('payment-methods.store'), ['name' => 'X', 'code' => 'x'])->assertForbidden();
+    });
+
+    it('counts legacy cash codes as cash in the outside-drawer and non-cash movement reports', function () {
+        $sale = Sale::factory()->create([
+            'branch_id' => $this->branch->id, 'session_id' => null, 'status' => 'completed', 'payment_method' => ' Efectivo ',
+            'total' => 9000, 'net' => 9000, 'client_id' => $this->client->id, 'seller_id' => $this->admin->id, 'date' => now(),
+        ]);
+        Sale::factory()->create([
+            'branch_id' => $this->branch->id, 'session_id' => null, 'status' => 'completed', 'payment_method' => 'Nequi',
+            'total' => 5000, 'net' => 5000, 'client_id' => $this->client->id, 'seller_id' => $this->admin->id, 'date' => now(),
+        ]);
+
+        $report = app(CashOutsideDrawers::class)->between(now()->toDateString(), now()->toDateString());
+
+        expect($report['totals']['sales'])->toBe(9000.0)
+            ->and(collect($report['rows'])->pluck('id')->all())->toBe([$sale->id]);
     });
 });

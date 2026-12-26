@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Mike42\Escpos\EscposImage;
 use Mike42\Escpos\PrintConnectors\DummyPrintConnector;
 use Mike42\Escpos\Printer;
@@ -354,7 +355,7 @@ class PrintController extends Controller
                     $p->setEmphasis(true);
                     $p->text("NOTAS DE CIERRE\n");
                     $p->setEmphasis(false);
-                    $p->text(wordwrap((string) $session->closing_notes, $charsPerLine, "\n", true)."\n");
+                    $p->text(wordwrap(Str::ascii((string) $session->closing_notes), $charsPerLine, "\n", true)."\n");
                 }
             }
 

@@ -11,15 +11,18 @@ class PaymentMethodRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $permission = $this->route('payment_method') ? 'payment_methods.update' : 'payment_methods.create';
+
+        return (bool) $this->user()?->can($permission);
     }
 
     /**
-     * The code is what cash reports group by, so it is stored lowercase with underscores instead of spaces.
+     * The code is what cash reports group by, so a new one is stored lowercase with underscores instead of spaces.
+     * A method that already exists keeps its code as long as it is not changed: past sales were saved with it.
      */
     protected function prepareForValidation(): void
     {
-        if (is_string($this->input('code'))) {
+        if (is_string($this->input('code')) && ! $this->keepsItsCode()) {
             $this->merge(['code' => PaymentMethodGroup::normalizeCode($this->input('code'))]);
         }
     }
@@ -29,20 +32,29 @@ class PaymentMethodRequest extends FormRequest
      */
     public function rules(): array
     {
-        $unique = Rule::unique('payment_methods', 'code')
-            ->where(fn ($q) => $q->where('tenant_id', app(TenantManager::class)->id()));
+        $code = ['required', 'string', 'max:50'];
 
-        if ($this->route('payment_method')) {
-            $unique->ignore($this->route('payment_method')->id);
+        if (! $this->keepsItsCode()) {
+            $code[] = 'regex:/^[a-z0-9_]+$/';
+            $code[] = Rule::unique('payment_methods', 'code')
+                ->where(fn ($q) => $q->where('tenant_id', app(TenantManager::class)->id()))
+                ->ignore($this->route('payment_method')?->id);
         }
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:50', 'regex:/^[a-z0-9_]+$/', $unique],
+            'code' => $code,
             'description' => ['nullable', 'string'],
             'is_active' => ['boolean'],
             'sort_order' => ['integer', 'min:0'],
         ];
+    }
+
+    private function keepsItsCode(): bool
+    {
+        $method = $this->route('payment_method');
+
+        return $method !== null && $this->input('code') === $method->code;
     }
 
     /**

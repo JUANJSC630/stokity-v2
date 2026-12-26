@@ -58,8 +58,6 @@ class PaymentMethodController extends Controller
      */
     public function update(PaymentMethodRequest $request, PaymentMethod $paymentMethod)
     {
-        abort_unless($request->user()->can('payment_methods.update'), 403, 'No tienes permisos para editar métodos de pago.');
-
         $validated = $request->validated();
 
         $paymentMethod->update($validated);

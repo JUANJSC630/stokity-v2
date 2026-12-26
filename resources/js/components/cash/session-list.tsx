@@ -42,12 +42,8 @@ export function SessionCards({ sessions }: { sessions: SessionRow[] }) {
                                 </span>
                                 <span className="text-xs text-muted-foreground">{s.opened_by?.name ?? '—'}</span>
                                 <span className="text-xs text-muted-foreground">Apertura: {formatDateTime(s.opened_at)}</span>
-                                {s.closed_at && (
-                                    <span className="text-xs text-muted-foreground">
-                                        Cierre: {formatDateTime(s.closed_at)}
-                                        {s.closed_by && ` · ${s.closed_by.name}`}
-                                    </span>
-                                )}
+                                {s.closed_at && <span className="text-xs text-muted-foreground">Cierre: {formatDateTime(s.closed_at)}</span>}
+                                {s.closed_at && s.closed_by && <span className="text-xs text-muted-foreground">Cerró: {s.closed_by.name}</span>}
                                 <span className="mt-1 flex items-center justify-between gap-2">
                                     <SessionStatusPill open={isOpen} className="px-2 py-0.5" />
                                     {!isOpen && (
@@ -114,8 +110,9 @@ export function SessionTable({ sessions }: { sessions: SessionRow[] }) {
                             <td className="px-3 py-3 font-medium">{s.branch?.name ?? '—'}</td>
                             <td className="px-3 py-3">{s.opened_by?.name ?? '—'}</td>
                             <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{formatDateTime(s.opened_at)}</td>
-                            <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{s.closed_at ? formatDateTime(s.closed_at) : '—'}
-                                {s.closed_at && s.closed_by && <span className="block text-xs">{s.closed_by.name}</span>}
+                            <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
+                                {s.closed_at ? formatDateTime(s.closed_at) : '—'}
+                                {s.closed_at && s.closed_by && <span className="block text-xs">Cerró: {s.closed_by.name}</span>}
                             </td>
                             <td className="px-3 py-3 text-right tabular-nums">{formatCOP(s.opening_amount)}</td>
                             <td className="px-3 py-3 text-right font-semibold text-green-700 tabular-nums dark:text-green-300">

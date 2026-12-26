@@ -101,22 +101,33 @@ class SaleRefunds
      */
     public function forSessionByGroup(int $sessionId): array
     {
+        return $this->forSessionsByGroup([$sessionId])[$sessionId];
+    }
+
+    /**
+     * The same for several sessions in one query.
+     *
+     * @param  list<int>  $sessionIds
+     * @return array<int, array{cash: float, card: float, transfer: float, other: float}>
+     */
+    public function forSessionsByGroup(array $sessionIds): array
+    {
         $byMethod = SaleReturnProduct::query()
             ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_products.sale_return_id')
             ->join('sales', 'sales.id', '=', 'sale_returns.sale_id')
             ->whereNull('sales.deleted_at')
-            ->where('sale_returns.cash_session_id', $sessionId)
-            ->selectRaw('sales.payment_method as payment_method, SUM(sale_return_products.refund_amount) as total')
-            ->groupBy('sales.payment_method')
+            ->whereIn('sale_returns.cash_session_id', $sessionIds)
+            ->selectRaw('sale_returns.cash_session_id as session_id, sales.payment_method as payment_method, SUM(sale_return_products.refund_amount) as total')
+            ->groupBy('sale_returns.cash_session_id', 'sales.payment_method')
             ->toBase()
             ->get();
 
-        $totals = ['cash' => 0.0, 'card' => 0.0, 'transfer' => 0.0, 'other' => 0.0];
+        $totals = array_fill_keys($sessionIds, ['cash' => 0.0, 'card' => 0.0, 'transfer' => 0.0, 'other' => 0.0]);
         foreach ($byMethod as $row) {
-            $totals[PaymentMethodGroup::of((string) $row->payment_method)] += (float) $row->total;
+            $totals[(int) $row->session_id][PaymentMethodGroup::of((string) $row->payment_method)] += (float) $row->total;
         }
 
-        return array_map(fn (float $total) => round($total, 2), $totals);
+        return array_map(fn (array $group) => array_map(fn (float $total) => round($total, 2), $group), $totals);
     }
 
     public function refundedBetween(\DateTimeInterface|string $from, \DateTimeInterface|string $to, ?int $branchId = null, ?int $tenantId = null): float
