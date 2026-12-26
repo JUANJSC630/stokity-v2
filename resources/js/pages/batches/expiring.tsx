@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Download, Printer, Search } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Band = Exclude<ExpiryBand, 'none'>;
 
@@ -74,6 +74,8 @@ function paceText(row: ExpiryRow): { pace: string; risk: string; tone: string } 
     return { pace, risk: 'Se alcanza a vender', tone: BAND.green.text };
 }
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 export default function Expiring({ rows, truncated, summary, months, thresholds, suppliers, filters, today }: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
     const [writingOff, setWritingOff] = useState<WriteOffLot | null>(null);
@@ -82,14 +84,69 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
     const canWriteOff = can('batches.write_off');
     const tracesSales = moduleEnabled('batches.traceability') && can('sales.view');
 
-    const visit = (next: Partial<Props['filters']>) => {
-        const query = { ...filters, search: search || null, ...next };
-        router.get('/batches/expiring', Object.fromEntries(Object.entries(query).filter(([, value]) => value !== null && value !== '')), {
-            preserveState: true,
-            preserveScroll: true,
-            replace: true,
-        });
-    };
+    const latest = useRef({ search, filters });
+    const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const lastSentSearch = useRef((filters.search ?? '').trim());
+    const inFlight = useRef<string[]>([]);
+
+    useEffect(() => {
+        latest.current = { search, filters };
+    });
+
+    const cancelPending = useCallback(() => {
+        if (pending.current !== null) {
+            clearTimeout(pending.current);
+            pending.current = null;
+        }
+    }, []);
+
+    const visit = useCallback(
+        (next: Partial<Props['filters']>) => {
+            cancelPending();
+            const query = { ...latest.current.filters, search: latest.current.search.trim() || null, ...next };
+            const sent = (query.search ?? '').trim();
+            if (sent !== lastSentSearch.current) {
+                inFlight.current.push(sent.toLowerCase());
+            }
+            lastSentSearch.current = sent;
+            router.get('/batches/expiring', Object.fromEntries(Object.entries(query).filter(([, value]) => value !== null && value !== '')), {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            });
+        },
+        [cancelPending],
+    );
+
+    useEffect(() => {
+        const term = search.trim();
+        if (term === lastSentSearch.current) {
+            return;
+        }
+        pending.current = setTimeout(() => visit({ search: term || null }), SEARCH_DEBOUNCE_MS);
+        return cancelPending;
+    }, [search, visit, cancelPending]);
+
+    // The server's filters changed without this box asking (clear filters, back button): show them.
+    // The answer to one of our own requests, or any answer while the user has text not sent yet, is left alone.
+    useEffect(() => {
+        const incoming = (filters.search ?? '').trim();
+        const answered = inFlight.current.indexOf(incoming.toLowerCase());
+        if (answered >= 0) {
+            inFlight.current.splice(0, answered + 1);
+            return;
+        }
+        if (incoming.toLowerCase() === lastSentSearch.current.toLowerCase()) {
+            return;
+        }
+        if (latest.current.search.trim() !== lastSentSearch.current) {
+            return;
+        }
+        cancelPending();
+        inFlight.current = [];
+        lastSentSearch.current = incoming;
+        setSearch(incoming);
+    }, [filters.search, cancelPending]);
 
     const exportQuery = new URLSearchParams(
         Object.entries({ band: filters.band, supplier: filters.supplier, search: filters.search }).flatMap(([key, value]) =>
@@ -274,7 +331,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                                     placeholder="Buscar producto o lote…"
                                     value={search}
                                     onChange={setSearch}
-                                    onSubmit={() => visit({ search: search || null })}
+                                    onSubmit={() => visit({ search: search.trim() || null })}
                                     onScan={(code) => {
                                         setSearch(code);
                                         visit({ search: code });

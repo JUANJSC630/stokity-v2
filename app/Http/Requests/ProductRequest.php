@@ -106,7 +106,7 @@ class ProductRequest extends FormRequest
             // Same reason as `sync_tags`: "these ARE all the suppliers, even if none".
             'sync_suppliers' => ['sometimes', 'boolean'],
             ...$this->savesSuppliers() ? self::supplierRules($this->supplierBranchId()) : [],
-            ...$this->isMethod('POST') ? app(LotIntake::class)->rules($this) : [],
+            ...$this->isMethod('POST') ? app(LotIntake::class)->rules($this, app(LotIntake::class)->recordsOpeningLot($this->input('type'), $this->input('stock'))) : [],
             ...app(DrugInfoService::class)->rules(),
             ...app(ControlledDrugService::class)->rules(),
             ...app(PresentationService::class)->rules($productId),

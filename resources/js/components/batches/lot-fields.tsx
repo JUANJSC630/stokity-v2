@@ -8,12 +8,22 @@ type LotField = 'batch_number' | 'expires_at';
 interface LotFieldsProps {
     batchNumber: string;
     expiresAt: string;
+    /** The server's answer to "must a lot carry its expiry date in this business?". */
+    expiryRequired: boolean;
     onChange: (field: LotField, value: string) => void;
     errors: Partial<Record<LotField, string>>;
 }
 
+/** Same criterion as the server: a lot number counts once trimmed, up to 64 characters. */
+export function hasLotNumber(batchNumber: string): boolean {
+    const trimmed = batchNumber.trim();
+    return trimmed !== '' && Array.from(trimmed).length <= 64;
+}
+
 /** Lot number and expiry date of incoming goods (optional "batches" module). */
-export function LotFields({ batchNumber, expiresAt, onChange, errors }: LotFieldsProps) {
+export function LotFields({ batchNumber, expiresAt, expiryRequired: expiryRequiredHere, onChange, errors }: LotFieldsProps) {
+    const expiryRequired = expiryRequiredHere && hasLotNumber(batchNumber);
+
     return (
         <>
             <LabeledField id="batch_number" label="Lote" error={errors.batch_number}>
@@ -38,7 +48,7 @@ export function LotFields({ batchNumber, expiresAt, onChange, errors }: LotField
                 </div>
                 <p className="text-xs text-muted-foreground">Déjalo vacío si la mercancía no trae lote.</p>
             </LabeledField>
-            <LabeledField id="expires_at" label="Vence" error={errors.expires_at}>
+            <LabeledField id="expires_at" label="Vence" required={expiryRequired} error={errors.expires_at}>
                 <input
                     id="expires_at"
                     type="date"
@@ -46,7 +56,9 @@ export function LotFields({ batchNumber, expiresAt, onChange, errors }: LotField
                     onChange={(e) => onChange('expires_at', e.target.value)}
                     className={INPUT_CLASS}
                 />
-                <p className="text-xs text-muted-foreground">Fecha de vencimiento del lote, si la tiene.</p>
+                <p className="text-xs text-muted-foreground">
+                    {expiryRequired ? 'Obligatoria para un lote de medicamentos.' : 'Fecha de vencimiento del lote, si la tiene.'}
+                </p>
             </LabeledField>
         </>
     );

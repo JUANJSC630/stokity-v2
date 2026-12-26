@@ -243,6 +243,51 @@ describe('New product', () => {
         expect(env.post.mock.calls[2][2]).not.toHaveProperty('confirm_lot');
     });
 
+    it('does not send the lot of a product that ends up with no opening stock', () => {
+        env.features = ['batches'];
+        renderCreate();
+        typeInto('stock', '5');
+        typeInto('batch_number', 'V1');
+        typeInto('stock', '0');
+        typeInto('sale_price', '1000');
+        chooseVat();
+        submitForm(/Guardar Producto/);
+
+        expect(document.getElementById('batch_number')).toBeNull();
+        expect(env.post.mock.calls[0][2]).not.toHaveProperty('batch_number');
+        expect(env.post.mock.calls[0][2]).not.toHaveProperty('expires_at');
+    });
+
+    it('puts the transformation back after each save, and reads the lot from the data it sends', () => {
+        env.features = ['batches'];
+        renderCreate();
+        typeInto('stock', '5');
+        typeInto('batch_number', 'V1');
+        typeInto('sale_price', '1000');
+        chooseVat();
+        submitForm(/Guardar Producto/);
+        act(() => env.post.mock.calls[0][1].onError({ lot_warning: 'El lote V1 ya venció el 01/12/2026.' }));
+        act(() => env.post.mock.calls[0][1].onFinish());
+        expect(env.transform({ a: 1 })).toEqual({ a: 1 });
+
+        typeInto('stock', '0');
+        fireEvent.click(screen.getByRole('button', { name: 'Ingresar de todas formas' }));
+
+        expect(env.post.mock.calls[1][2]).not.toHaveProperty('batch_number');
+        expect(env.post.mock.calls[1][2]).not.toHaveProperty('confirm_lot');
+    });
+
+    it('asks for the lot only from one whole unit of opening stock, like the server', () => {
+        env.features = ['batches'];
+        renderCreate();
+
+        typeInto('stock', '0.5');
+        expect(document.getElementById('batch_number')).toBeNull();
+
+        typeInto('stock', '1');
+        expect(document.getElementById('batch_number')).not.toBeNull();
+    });
+
     it('refuses to save until the sale price has been entered, and says so', () => {
         renderCreate();
         typeInto('name', 'Bolso');
