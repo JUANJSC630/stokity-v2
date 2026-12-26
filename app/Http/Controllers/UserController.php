@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class UserController extends Controller
@@ -192,6 +193,11 @@ class UserController extends Controller
 
         $this->dropCommissionWithoutModule($validated);
 
+        $role = Role::where('tenant_id', app(TenantManager::class)->id())->findOrFail($validated['role_id']);
+        if ($role->id !== $this->currentRoleId($user) && ! auth()->user()->can('users.assign_role')) {
+            throw ValidationException::withMessages(['role_id' => 'No tienes permiso para cambiar el rol de un usuario.']);
+        }
+
         // Upload photo to Vercel Blob (persists across deploys, unlike local filesystem)
         if ($request->hasFile('photo')) {
             try {
@@ -204,8 +210,6 @@ class UserController extends Controller
                 \Log::error('Error al actualizar la foto: '.$e->getMessage());
             }
         }
-
-        $role = Role::where('tenant_id', app(TenantManager::class)->id())->findOrFail($validated['role_id']);
 
         // Update user data
         $userData = [

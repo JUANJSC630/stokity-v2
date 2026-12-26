@@ -1221,13 +1221,15 @@ export default function PosIndex({
                     <ClosedDrawerNotice
                         className="border-b border-amber-200 dark:border-amber-800"
                         action={
-                            <button
-                                type="button"
-                                onClick={() => setShowOpenSessionModal(true)}
-                                className="h-9 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
-                            >
-                                Abrir mi caja
-                            </button>
+                            <Can permission="cash_sessions.open">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowOpenSessionModal(true)}
+                                    className="h-9 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
+                                >
+                                    Abrir mi caja
+                                </button>
+                            </Can>
                         }
                     >
                         Tu caja está cerrada: el efectivo que cobres no entrará en ningún cierre.

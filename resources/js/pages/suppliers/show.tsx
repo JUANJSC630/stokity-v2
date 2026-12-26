@@ -27,7 +27,8 @@ interface PaginatedMovements {
 interface PageProps {
     supplier: Supplier & { products: SupplierProduct[] };
     movements: PaginatedMovements;
-    totalCost: number;
+    /** Null for a role that cannot see what suppliers charge. */
+    totalCost: number | null;
     filters: { start_date?: string; end_date?: string };
 }
 
@@ -172,7 +173,7 @@ export default function Show({ supplier, movements, totalCost, filters }: PagePr
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <Stat label="Productos vinculados">{products.length}</Stat>
                     <Stat label="Movimientos">{movements.total}</Stat>
-                    {totalCost > 0 && (
+                    {totalCost !== null && totalCost > 0 && (
                         <Stat label="Total compras" className="col-span-2 sm:col-span-1">
                             {formatCurrency(totalCost)}
                         </Stat>

@@ -156,6 +156,17 @@ beforeEach(() => {
     env.errors = {};
 });
 
+describe('Finances: a role that cannot see the profit', () => {
+    it('sees the income and the expenses, with no cost, margin or profit', () => {
+        renderPage({ cogs: null, grossProfit: null, grossMarginPct: null, netProfit: null });
+
+        expect(screen.queryByRole('region', { name: 'Ganancia neta' })).not.toBeInTheDocument();
+        expect(text(document.body)).toContain('= Ingresos netos');
+        expect(text(document.body)).toContain('(-) Gastos del período');
+        expect(text(document.body)).not.toMatch(/Ganancia bruta|Costo de lo vendido|= Ganancia neta|de margen/);
+    });
+});
+
 describe('Finances: income entries', () => {
     it('says there are no incomes when the period has none', () => {
         renderPage();

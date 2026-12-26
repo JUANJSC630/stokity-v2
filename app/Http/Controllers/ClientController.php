@@ -170,6 +170,10 @@ class ClientController extends Controller
     {
         $user = Auth::user();
 
+        if (! $user->can('clients.view_history')) {
+            return Inertia::render('clients/show', ['client' => $client, 'sales' => null, 'stats' => null, 'credit' => $this->creditBalance($client)]);
+        }
+
         $salesQuery = $client->sales()
             ->when($user->isRestrictedToOwnBranch(), fn ($q) => $q->where('branch_id', $user->branch_id));
 

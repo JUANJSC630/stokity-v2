@@ -1,4 +1,5 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
+import { Can } from '@/components/can';
 import { ClientFormFields } from '@/components/clients/client-form-fields';
 import { FISCAL_KEYS } from '@/components/clients/fiscal-data-fields';
 import { HoldToConfirm } from '@/components/ui/arc/hold-to-confirm';
@@ -113,15 +114,17 @@ export default function Edit({ client }: Props) {
                 />
 
                 <StickyActions>
-                    <button
-                        type="button"
-                        onClick={() => setIsDeleteDialogOpen(true)}
-                        aria-label="Eliminar cliente"
-                        className="mr-auto flex h-11 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-card px-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-9 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
-                    >
-                        <Trash2 className="size-4" aria-hidden="true" />
-                        <span className="hidden sm:inline">Eliminar</span>
-                    </button>
+                    <Can permission="clients.delete">
+                        <button
+                            type="button"
+                            onClick={() => setIsDeleteDialogOpen(true)}
+                            aria-label="Eliminar cliente"
+                            className="mr-auto flex h-11 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-card px-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-9 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+                        >
+                            <Trash2 className="size-4" aria-hidden="true" />
+                            <span className="hidden sm:inline">Eliminar</span>
+                        </button>
+                    </Can>
                     <Link
                         href={route('clients.show', client.id)}
                         className="flex h-11 items-center justify-center rounded-lg border border-border/60 bg-card px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted sm:h-9"

@@ -1,3 +1,4 @@
+import { Can } from '@/components/can';
 import { INPUT_CLASS, SELECT_TRIGGER } from '@/components/sales/form-fields';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -16,25 +17,27 @@ export function ReportHeader({ title, subtitle, onExport }: { title: string; sub
                 <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
                 {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:flex">
-                <button
-                    type="button"
-                    onClick={() => onExport('excel')}
-                    className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
-                >
-                    <FileSpreadsheet className="size-4" aria-hidden="true" />
-                    Exportar CSV
-                </button>
-                <button
-                    type="button"
-                    onClick={() => onExport('pdf')}
-                    className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
-                    style={{ color: onBrand.hex }}
-                >
-                    <Download className="size-4" aria-hidden="true" />
-                    Exportar PDF
-                </button>
-            </div>
+            <Can permission="reports.export">
+                <div className="grid grid-cols-2 gap-2 sm:flex">
+                    <button
+                        type="button"
+                        onClick={() => onExport('excel')}
+                        className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
+                    >
+                        <FileSpreadsheet className="size-4" aria-hidden="true" />
+                        Exportar CSV
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => onExport('pdf')}
+                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                        style={{ color: onBrand.hex }}
+                    >
+                        <Download className="size-4" aria-hidden="true" />
+                        Exportar PDF
+                    </button>
+                </div>
+            </Can>
         </div>
     );
 }

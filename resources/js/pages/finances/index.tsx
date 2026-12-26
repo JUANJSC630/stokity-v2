@@ -34,11 +34,12 @@ interface Props {
     revenue: number;
     returnsTotal: number;
     netRevenue: number;
-    cogs: number;
-    grossProfit: number;
-    grossMarginPct: number;
+    /** The cost and the profit only travel to whoever may see both: null otherwise. */
+    cogs: number | null;
+    grossProfit: number | null;
+    grossMarginPct: number | null;
     totalExpenses: number;
-    netProfit: number;
+    netProfit: number | null;
     hasCOGSWarning: boolean;
     expensesByCategory: ExpenseByCategoryRow[];
     // Inline expense management
@@ -186,7 +187,7 @@ export default function FinancesIndex({
         router.delete(`/expenses/${expense.id}`, { preserveScroll: true });
     };
 
-    const netProfitPositive = netProfit >= 0;
+    const netProfitPositive = (netProfit ?? 0) >= 0;
     const showReceivables = receivables > 0 || activeCreditsCount > 0;
     const tone = netProfitPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
     const Trend = netProfitPositive ? TrendingUp : TrendingDown;
@@ -291,45 +292,49 @@ export default function FinancesIndex({
                     </div>
                 )}
 
-                <section
-                    aria-label="Ganancia neta"
-                    className={cn(
-                        'rounded-2xl border-2 bg-card p-5',
-                        netProfitPositive ? 'border-green-300 dark:border-green-800' : 'border-red-300 dark:border-red-800',
-                    )}
-                >
-                    <div className="flex items-start justify-between gap-3">
-                        <div>
-                            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Ganancia neta</p>
-                            <p className={cn('mt-1 text-4xl font-extrabold tracking-tight tabular-nums sm:text-5xl', tone)}>
-                                <RollingNumber value={netProfit} format={formatPesos} intro />
-                            </p>
-                            <p className="mt-1 text-sm text-muted-foreground">Lo que realmente ganaste luego de todos los costos y gastos</p>
+                {netProfit !== null && cogs !== null && (
+                    <section
+                        aria-label="Ganancia neta"
+                        className={cn(
+                            'rounded-2xl border-2 bg-card p-5',
+                            netProfitPositive ? 'border-green-300 dark:border-green-800' : 'border-red-300 dark:border-red-800',
+                        )}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Ganancia neta</p>
+                                <p className={cn('mt-1 text-4xl font-extrabold tracking-tight tabular-nums sm:text-5xl', tone)}>
+                                    <RollingNumber value={netProfit} format={formatPesos} intro />
+                                </p>
+                                <p className="mt-1 text-sm text-muted-foreground">Lo que realmente ganaste luego de todos los costos y gastos</p>
+                            </div>
+                            <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-full bg-muted', tone)}>
+                                <Trend className="size-5" aria-hidden="true" />
+                            </span>
                         </div>
-                        <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-full bg-muted', tone)}>
-                            <Trend className="size-5" aria-hidden="true" />
-                        </span>
-                    </div>
-                    <div className="mt-5">
-                        <ProfitSplit netRevenue={netRevenue} cogs={cogs} expenses={totalExpenses} netProfit={netProfit} />
-                    </div>
-                </section>
+                        <div className="mt-5">
+                            <ProfitSplit netRevenue={netRevenue} cogs={cogs} expenses={totalExpenses} netProfit={netProfit} />
+                        </div>
+                    </section>
+                )}
 
                 <div className={cn('grid grid-cols-2 gap-3', showReceivables ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
                     <Kpi label="Ingresos netos" tone="text-blue-600 dark:text-blue-400" hint="Ventas pagadas y abonos, menos devoluciones">
                         <RollingNumber value={netRevenue} format={formatPesos} intro />
                     </Kpi>
-                    <Kpi
-                        label="Ganancia bruta"
-                        tone="text-green-600 dark:text-green-400"
-                        hint={
-                            <span className="inline-block rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-700 dark:bg-green-950/50 dark:text-green-300">
-                                {grossMarginPct.toFixed(1)}% de margen
-                            </span>
-                        }
-                    >
-                        <RollingNumber value={grossProfit} format={formatPesos} intro />
-                    </Kpi>
+                    {grossProfit !== null && (
+                        <Kpi
+                            label="Ganancia bruta"
+                            tone="text-green-600 dark:text-green-400"
+                            hint={
+                                <span className="inline-block rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-700 dark:bg-green-950/50 dark:text-green-300">
+                                    {(grossMarginPct ?? 0).toFixed(1)}% de margen
+                                </span>
+                            }
+                        >
+                            <RollingNumber value={grossProfit} format={formatPesos} intro />
+                        </Kpi>
+                    )}
                     <Kpi
                         label="Gastos"
                         tone="text-orange-600 dark:text-orange-400"
@@ -370,33 +375,39 @@ export default function FinancesIndex({
                                         <StatementRow label="(-) Devoluciones" value={returnsTotal} tone="text-red-600 dark:text-red-400" />
                                     )}
                                     <StatementRow label="= Ingresos netos" value={netRevenue} strong divider />
-                                    <StatementRow
-                                        label="(-) Costo de lo vendido"
-                                        hint="Lo que te costó el inventario que vendiste"
-                                        value={cogs}
-                                        tone="text-red-600 dark:text-red-400"
-                                    />
-                                    <StatementRow
-                                        label="= Ganancia bruta"
-                                        hint="Diferencia entre lo que vendiste y lo que te costaron los productos"
-                                        value={grossProfit}
-                                        tone="text-green-700 dark:text-green-400"
-                                        strong
-                                        divider
-                                    />
+                                    {cogs !== null && (
+                                        <StatementRow
+                                            label="(-) Costo de lo vendido"
+                                            hint="Lo que te costó el inventario que vendiste"
+                                            value={cogs}
+                                            tone="text-red-600 dark:text-red-400"
+                                        />
+                                    )}
+                                    {grossProfit !== null && (
+                                        <StatementRow
+                                            label="= Ganancia bruta"
+                                            hint="Diferencia entre lo que vendiste y lo que te costaron los productos"
+                                            value={grossProfit}
+                                            tone="text-green-700 dark:text-green-400"
+                                            strong
+                                            divider
+                                        />
+                                    )}
                                     <StatementRow
                                         label="(-) Gastos del período"
                                         hint="Gastos operativos como arriendo, servicios, etc."
                                         value={totalExpenses}
                                         tone="text-red-600 dark:text-red-400"
                                     />
-                                    <StatementRow
-                                        label="= Ganancia neta"
-                                        hint="Lo que realmente ganaste después de todos los costos"
-                                        value={netProfit}
-                                        tone={netProfitPositive ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}
-                                        strong
-                                    />
+                                    {netProfit !== null && (
+                                        <StatementRow
+                                            label="= Ganancia neta"
+                                            hint="Lo que realmente ganaste después de todos los costos"
+                                            value={netProfit}
+                                            tone={netProfitPositive ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}
+                                            strong
+                                        />
+                                    )}
                                 </tbody>
                             </table>
                         </div>

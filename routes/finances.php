@@ -11,7 +11,7 @@ Route::middleware(['auth', 'verified', 'module:finances', 'can:finances.view'])-
     Route::get('/finances', [FinanceController::class, 'summary'])->name('finances.summary');
 
     // Gastos
-    Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+    Route::get('/expenses', [ExpenseController::class, 'index'])->middleware('can:expenses.view')->name('expenses.index');
     Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
     Route::put('/expenses/{expense}', [ExpenseController::class, 'update'])->name('expenses.update');
     Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');

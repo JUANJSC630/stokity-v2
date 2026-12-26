@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CashMovementDialog, OpenSessionDialog, VariablePriceDialog } from '../cash-dialogs';
@@ -6,7 +6,12 @@ import { CashSessionWidget } from '../cash-session-widget';
 
 vi.mock('@inertiajs/react', () => ({
     router: { visit: vi.fn() },
-    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' } } })),
+    usePage: vi.fn(() => ({
+        props: {
+            business: { brand_color: '#C4686F' },
+            auth: { permissions: ['cash_sessions.open', 'cash_sessions.movements', 'cash_sessions.close'] },
+        },
+    })),
 }));
 
 const session = { id: 5, opened_at: '2026-10-09T08:30:00' } as never;
@@ -50,6 +55,20 @@ describe('CashSessionWidget', () => {
         expect(screen.getByRole('button', { name: 'Ingreso de efectivo' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Egreso de efectivo' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Cerrar caja' })).toBeInTheDocument();
+    });
+
+    it('offers only what the role may do with the register', () => {
+        const page = vi.mocked(usePage).getMockImplementation();
+        vi.mocked(usePage).mockReturnValue({ props: { auth: { permissions: ['cash_sessions.close'] } } } as never);
+        const { unmount } = render(<CashSessionWidget session={null} requireCashSession={false} onOpen={vi.fn()} onMovement={vi.fn()} />);
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        unmount();
+
+        render(<CashSessionWidget session={session} requireCashSession={false} onOpen={vi.fn()} onMovement={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: /^Caja ·/ }));
+        expect(screen.queryByRole('button', { name: 'Egreso de efectivo' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Cerrar caja' })).toBeInTheDocument();
+        vi.mocked(usePage).mockImplementation(page as never);
     });
 
     it('reports the movement type and closes the menu', () => {

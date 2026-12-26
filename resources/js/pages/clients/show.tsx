@@ -1,4 +1,5 @@
 import { initialsOf } from '@/components/admin/tenant-badges';
+import { Can } from '@/components/can';
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { displayStatus, returnedAmount, SaleAmount, SaleStatusPill } from '@/components/sales/sale-status';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
@@ -57,8 +58,9 @@ interface Stats {
 
 interface Props {
     client: Client;
-    sales: PaginatedSales;
-    stats: Stats;
+    /** Null, like the stats, for a role that cannot see the purchases. */
+    sales: PaginatedSales | null;
+    stats: Stats | null;
     /** What the client owes on active credits; null when the user cannot see credits. */
     credit?: { balance: number; active: number } | null;
 }
@@ -131,10 +133,12 @@ export default function Show({ client, sales, stats, credit = null }: Props) {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
-                    <Link href={route('clients.edit', client.id)} className={ACTION}>
-                        <Pencil className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                        Editar
-                    </Link>
+                    <Can permission="clients.update">
+                        <Link href={route('clients.edit', client.id)} className={ACTION}>
+                            <Pencil className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                            Editar
+                        </Link>
+                    </Can>
                     {client.phone && (
                         <a href={`tel:${client.phone}`} className={ACTION}>
                             <Phone className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
@@ -151,136 +155,144 @@ export default function Show({ client, sales, stats, credit = null }: Props) {
 
                 <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
                     <div className="order-2 flex min-w-0 flex-col gap-5 lg:order-1">
-                        <section className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
-                            <div className="flex items-center gap-1.5 px-5 pt-4 pb-3">
-                                <ShoppingBag className="h-3.5 w-3.5 text-muted-foreground/60" aria-hidden="true" />
-                                <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                                    Historial de compras
-                                    {sales.total > 0 && <span className="ml-1.5 text-muted-foreground/60">({sales.total})</span>}
-                                </h2>
-                            </div>
+                        {sales && (
+                            <section className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
+                                <div className="flex items-center gap-1.5 px-5 pt-4 pb-3">
+                                    <ShoppingBag className="h-3.5 w-3.5 text-muted-foreground/60" aria-hidden="true" />
+                                    <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                        Historial de compras
+                                        {sales.total > 0 && <span className="ml-1.5 text-muted-foreground/60">({sales.total})</span>}
+                                    </h2>
+                                </div>
 
-                            {sales.data.length === 0 ? (
-                                <p className="px-5 pb-8 text-center text-sm text-muted-foreground">Sin ventas registradas</p>
-                            ) : (
-                                <>
-                                    <table className="hidden w-full text-sm md:table">
-                                        <caption className="sr-only">Historial de compras</caption>
-                                        <thead>
-                                            <tr className="border-y border-border/40 bg-muted/20 text-[11px] tracking-wide text-muted-foreground uppercase">
-                                                <th scope="col" className="px-5 py-2.5 text-left font-medium">
-                                                    Venta
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-left font-medium">
-                                                    Fecha
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-left font-medium">
-                                                    Vendedor
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                                                    Dcto.
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                                                    Total
-                                                </th>
-                                                <th scope="col" className="px-3 py-2.5 text-center font-medium">
-                                                    Estado
-                                                </th>
-                                                <th scope="col" className="w-12 px-5 py-2.5">
-                                                    <span className="sr-only">Ver</span>
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border/40">
-                                            {sales.data.map((sale) => (
-                                                <tr
-                                                    key={sale.id}
-                                                    onClick={() => router.visit(route('sales.show', sale.id))}
-                                                    className="cursor-pointer transition-colors hover:bg-muted/30"
-                                                >
-                                                    <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{sale.code}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">{formatDate(sale.created_at)}</td>
-                                                    <td className="px-3 py-3 text-muted-foreground">{sale.seller?.name ?? '—'}</td>
-                                                    <td className="px-3 py-3 text-right text-red-600 tabular-nums dark:text-red-400">
-                                                        {sale.discount_amount > 0 ? `−${formatCurrency(sale.discount_amount)}` : '—'}
-                                                    </td>
-                                                    <td className="px-3 py-3 text-right font-semibold">
-                                                        <SaleAmount total={sale.total} returned={returnedAmount(sale)} />
-                                                    </td>
-                                                    <td className="px-3 py-3 text-center">
-                                                        <SaleStatusPill status={displayStatus(sale)} />
-                                                    </td>
-                                                    <td className="px-5 py-3">
+                                {sales.data.length === 0 ? (
+                                    <p className="px-5 pb-8 text-center text-sm text-muted-foreground">Sin ventas registradas</p>
+                                ) : (
+                                    <>
+                                        <table className="hidden w-full text-sm md:table">
+                                            <caption className="sr-only">Historial de compras</caption>
+                                            <thead>
+                                                <tr className="border-y border-border/40 bg-muted/20 text-[11px] tracking-wide text-muted-foreground uppercase">
+                                                    <th scope="col" className="px-5 py-2.5 text-left font-medium">
+                                                        Venta
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                                                        Fecha
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                                                        Vendedor
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                                                        Dcto.
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                                                        Total
+                                                    </th>
+                                                    <th scope="col" className="px-3 py-2.5 text-center font-medium">
+                                                        Estado
+                                                    </th>
+                                                    <th scope="col" className="w-12 px-5 py-2.5">
+                                                        <span className="sr-only">Ver</span>
+                                                    </th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-border/40">
+                                                {sales.data.map((sale) => (
+                                                    <tr
+                                                        key={sale.id}
+                                                        onClick={() => router.visit(route('sales.show', sale.id))}
+                                                        className="cursor-pointer transition-colors hover:bg-muted/30"
+                                                    >
+                                                        <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{sale.code}</td>
+                                                        <td className="px-3 py-3 whitespace-nowrap">{formatDate(sale.created_at)}</td>
+                                                        <td className="px-3 py-3 text-muted-foreground">{sale.seller?.name ?? '—'}</td>
+                                                        <td className="px-3 py-3 text-right text-red-600 tabular-nums dark:text-red-400">
+                                                            {sale.discount_amount > 0 ? `−${formatCurrency(sale.discount_amount)}` : '—'}
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right font-semibold">
+                                                            <SaleAmount total={sale.total} returned={returnedAmount(sale)} />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-center">
+                                                            <SaleStatusPill status={displayStatus(sale)} />
+                                                        </td>
+                                                        <td className="px-5 py-3">
+                                                            <Link
+                                                                href={route('sales.show', sale.id)}
+                                                                onClick={(event) => event.stopPropagation()}
+                                                                aria-label={`Ver venta ${sale.code}`}
+                                                                className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                            >
+                                                                <ChevronRight className="size-4" aria-hidden="true" />
+                                                            </Link>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+
+                                        <ul className="divide-y divide-border/40 border-t border-border/60 md:hidden">
+                                            {sales.data.map((sale, index) => (
+                                                <li key={sale.id}>
+                                                    <StaggerItem index={index}>
                                                         <Link
                                                             href={route('sales.show', sale.id)}
-                                                            onClick={(event) => event.stopPropagation()}
-                                                            aria-label={`Ver venta ${sale.code}`}
-                                                            className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                            className="flex min-h-16 items-center gap-3 px-5 py-3 active:bg-muted/40"
                                                         >
-                                                            <ChevronRight className="size-4" aria-hidden="true" />
+                                                            <span className="flex min-w-0 flex-1 flex-col gap-1">
+                                                                <span className="flex items-baseline justify-between gap-2">
+                                                                    <span className="truncate font-mono text-xs text-muted-foreground">
+                                                                        {sale.code}
+                                                                    </span>
+                                                                    <SaleAmount
+                                                                        total={sale.total}
+                                                                        returned={returnedAmount(sale)}
+                                                                        className="shrink-0 text-base font-bold"
+                                                                    />
+                                                                </span>
+                                                                <span className="flex items-center justify-between gap-2">
+                                                                    <SaleStatusPill status={displayStatus(sale)} />
+                                                                    <span className="text-xs text-muted-foreground">
+                                                                        {formatDate(sale.created_at)}
+                                                                    </span>
+                                                                </span>
+                                                            </span>
+                                                            <ChevronRight className="size-4 shrink-0 text-muted-foreground/50" aria-hidden="true" />
                                                         </Link>
-                                                    </td>
-                                                </tr>
+                                                    </StaggerItem>
+                                                </li>
                                             ))}
-                                        </tbody>
-                                    </table>
+                                        </ul>
 
-                                    <ul className="divide-y divide-border/40 border-t border-border/60 md:hidden">
-                                        {sales.data.map((sale, index) => (
-                                            <li key={sale.id}>
-                                                <StaggerItem index={index}>
-                                                    <Link
-                                                        href={route('sales.show', sale.id)}
-                                                        className="flex min-h-16 items-center gap-3 px-5 py-3 active:bg-muted/40"
-                                                    >
-                                                        <span className="flex min-w-0 flex-1 flex-col gap-1">
-                                                            <span className="flex items-baseline justify-between gap-2">
-                                                                <span className="truncate font-mono text-xs text-muted-foreground">{sale.code}</span>
-                                                                <SaleAmount
-                                                                    total={sale.total}
-                                                                    returned={returnedAmount(sale)}
-                                                                    className="shrink-0 text-base font-bold"
-                                                                />
-                                                            </span>
-                                                            <span className="flex items-center justify-between gap-2">
-                                                                <SaleStatusPill status={displayStatus(sale)} />
-                                                                <span className="text-xs text-muted-foreground">{formatDate(sale.created_at)}</span>
-                                                            </span>
-                                                        </span>
-                                                        <ChevronRight className="size-4 shrink-0 text-muted-foreground/50" aria-hidden="true" />
-                                                    </Link>
-                                                </StaggerItem>
-                                            </li>
-                                        ))}
-                                    </ul>
-
-                                    <PaginationFooter data={{ ...sales, from: sales.from ?? 0, to: sales.to ?? 0, resourceLabel: 'ventas' }} />
-                                </>
-                            )}
-                        </section>
+                                        <PaginationFooter data={{ ...sales, from: sales.from ?? 0, to: sales.to ?? 0, resourceLabel: 'ventas' }} />
+                                    </>
+                                )}
+                            </section>
+                        )}
                     </div>
 
                     <div className="order-1 flex min-w-0 flex-col gap-5 lg:order-2">
-                        <div className="grid grid-cols-3 gap-2 lg:grid-cols-1 lg:gap-3">
-                            <div className="rounded-2xl border border-border/60 bg-card px-3 py-3 lg:px-5 lg:py-4">
-                                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Compras</p>
-                                <p className="mt-1.5 text-2xl leading-none font-bold tabular-nums">
-                                    <RollingNumber value={stats.total_sales} format={formatCount} intro />
-                                </p>
+                        {stats && (
+                            <div className="grid grid-cols-3 gap-2 lg:grid-cols-1 lg:gap-3">
+                                <div className="rounded-2xl border border-border/60 bg-card px-3 py-3 lg:px-5 lg:py-4">
+                                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Compras</p>
+                                    <p className="mt-1.5 text-2xl leading-none font-bold tabular-nums">
+                                        <RollingNumber value={stats.total_sales} format={formatCount} intro />
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-border/60 bg-card px-3 py-3 lg:px-5 lg:py-4">
+                                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Facturado</p>
+                                    <p className="mt-1.5 truncate text-base leading-none font-bold tabular-nums lg:text-2xl">
+                                        <RollingNumber value={stats.total_spent} format={formatCurrency} intro />
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-border/60 bg-card px-3 py-3 lg:px-5 lg:py-4">
+                                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Última compra</p>
+                                    <p className="mt-1.5 text-sm leading-tight font-semibold lg:text-base">
+                                        {stats.last_purchase ? formatDate(stats.last_purchase) : '—'}
+                                    </p>
+                                </div>
                             </div>
-                            <div className="rounded-2xl border border-border/60 bg-card px-3 py-3 lg:px-5 lg:py-4">
-                                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Facturado</p>
-                                <p className="mt-1.5 truncate text-base leading-none font-bold tabular-nums lg:text-2xl">
-                                    <RollingNumber value={stats.total_spent} format={formatCurrency} intro />
-                                </p>
-                            </div>
-                            <div className="rounded-2xl border border-border/60 bg-card px-3 py-3 lg:px-5 lg:py-4">
-                                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Última compra</p>
-                                <p className="mt-1.5 text-sm leading-tight font-semibold lg:text-base">
-                                    {stats.last_purchase ? formatDate(stats.last_purchase) : '—'}
-                                </p>
-                            </div>
-                        </div>
+                        )}
 
                         {credit && credit.active > 0 && (
                             <Link

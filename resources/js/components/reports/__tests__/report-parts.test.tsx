@@ -5,9 +5,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReportEmpty, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable } from '../report-parts';
 import { useReportFilters } from '../use-report-filters';
 
-const env = vi.hoisted(() => ({ wide: true }));
+const env = vi.hoisted(() => ({ wide: true, permissions: ['reports.export'] }));
 
-vi.mock('@inertiajs/react', () => ({ router: { get: vi.fn() } }));
+vi.mock('@inertiajs/react', () => ({ router: { get: vi.fn() }, usePage: () => ({ props: { auth: { permissions: env.permissions } } }) }));
 vi.mock('@/lib/download', () => ({ downloadFile: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/hooks/use-on-brand-color', () => ({ useOnBrandColor: () => ({ hex: '#ffffff' }) }));
@@ -48,6 +48,14 @@ describe('ReportHeader', () => {
         fireEvent.click(screen.getByRole('button', { name: /Exportar CSV/ }));
         fireEvent.click(screen.getByRole('button', { name: /Exportar PDF/ }));
         expect(onExport.mock.calls).toEqual([['excel'], ['pdf']]);
+    });
+
+    it('offers no export to a role that cannot export', () => {
+        env.permissions = [];
+        render(<ReportHeader title="Reporte X" onExport={vi.fn()} />);
+        env.permissions = ['reports.export'];
+
+        expect(screen.queryByRole('button', { name: /Exportar/ })).not.toBeInTheDocument();
     });
 });
 
