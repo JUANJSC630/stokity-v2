@@ -58,6 +58,14 @@ class BatchTraceController extends Controller
             ->groupBy('product_batch_id', 'sale_id')
             ->get();
 
+        $otherExits = BatchMovement::query()
+            ->with('stockMovement:id,type,notes,movement_date')
+            ->whereIn('product_batch_id', $lots->pluck('id'))
+            ->whereNull('sale_id')
+            ->where('quantity', '<', 0)
+            ->orderByDesc('id')
+            ->get();
+
         $sales = Sale::withTrashed()
             ->with('client:id,name,phone,document')
             ->whereIn('id', $entries->pluck('sale_id')->unique())
@@ -79,6 +87,7 @@ class BatchTraceController extends Controller
                 'expires_at' => $lot->expires_at?->toDateString(),
                 'received' => $lot->quantity_received,
                 'remaining' => $lot->quantity_remaining,
+                'other_exits' => $otherExits->where('product_batch_id', $lot->id)->map(fn (BatchMovement $exit) => $this->otherExit($exit))->values()->all(),
                 'sales' => $entries->where('product_batch_id', $lot->id)
                     ->filter(fn (BatchMovement $entry) => $sales->has($entry->sale_id))
                     ->map(function (BatchMovement $entry) use ($sales, $showsPhone) {
@@ -104,5 +113,27 @@ class BatchTraceController extends Controller
                     ->all(),
             ])->values()->all(),
         ]);
+    }
+
+    /**
+     * Units that left a lot without a sale: a write-off, a return to the
+     * supplier, a manual withdrawal or an adjustment.
+     *
+     * @return array{id: int, date: string, label: string, detail: string|null, quantity: int}
+     */
+    private function otherExit(BatchMovement $exit): array
+    {
+        $movement = $exit->stockMovement;
+
+        return [
+            'id' => $exit->id,
+            'date' => ($movement->movement_date ?? $exit->created_at)->format('Y-m-d'),
+            'label' => $exit->type === BatchMovement::TYPE_RECONCILIATION ? 'Conciliación con el stock' : ($movement->type_label ?? 'Salida'),
+            'detail' => $exit->reason === null ? $movement?->notes : implode(' · ', [
+                BatchMovement::REASONS[$exit->reason] ?? $exit->reason,
+                BatchMovement::DESTINATIONS[$exit->destination] ?? $exit->destination,
+            ]),
+            'quantity' => -$exit->quantity,
+        ];
     }
 }

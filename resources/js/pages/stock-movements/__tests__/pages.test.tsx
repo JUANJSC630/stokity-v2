@@ -408,6 +408,19 @@ describe('New stock movement', () => {
         expect(screen.queryByText('Proveedor')).not.toBeInTheDocument();
     });
 
+    it.each(['out', 'write_off', 'supplier_return'])('does not let %s take more than the stock', (type) => {
+        renderCreate({ selectedProduct: product, selectedType: type });
+
+        fireEvent.change(field('quantity'), { target: { value: '999' } });
+        expect(screen.getByRole('alert')).toHaveTextContent('No puedes retirar 999 unidades: solo hay 12 en stock.');
+        expect(screen.getByRole('button', { name: /Guardar Movimiento/ })).toBeDisabled();
+        expect(screen.queryByText('Stock después del movimiento')).not.toBeInTheDocument();
+
+        fireEvent.change(field('quantity'), { target: { value: '12' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Guardar Movimiento/ })).toBeEnabled();
+    });
+
     it('previews the stock the product will have, and signs the quantity in the summary', () => {
         renderCreate({ selectedProduct: product, selectedType: 'out' });
 

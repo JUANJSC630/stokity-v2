@@ -10,8 +10,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'throttle:240,1'])->get('/api/products/search', [ProductController::class, 'search'])->name('api.products.search');
 
 Route::middleware(['auth', BranchFilterMiddleware::class])->group(function () {
-    // Main index route - accessible to all authenticated users
-    Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+    Route::get('/products', [ProductController::class, 'index'])->middleware('can:products.view')->name('products.index');
 
     // Product tags (storefront labels). Gated by products.update like the rest of
     // the catalog editing; static paths first so {product_tag} never swallows them.
@@ -34,9 +33,6 @@ Route::middleware(['auth', BranchFilterMiddleware::class])->group(function () {
         Route::get('/products/create', [ProductController::class, 'create'])->name('products.create');
         Route::post('/products', [ProductController::class, 'store'])->name('products.store');
 
-        // Product show route - must come after any /products/specific-route to avoid conflicts
-        Route::get('/products/{product}', [ProductController::class, 'show'])->name('products.show');
-
         // Routes with dynamic parameters
         Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
         Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
@@ -51,4 +47,7 @@ Route::middleware(['auth', BranchFilterMiddleware::class])->group(function () {
         // Endpoint para autogenerar código de producto
         Route::post('/products/generate-code', [ProductController::class, 'generateCode'])->name('products.generate-code');
     });
+
+    // Product page, for anyone who may see the catalog. Must come after every /products/specific-route.
+    Route::get('/products/{product}', [ProductController::class, 'show'])->middleware('can:products.view')->name('products.show');
 });

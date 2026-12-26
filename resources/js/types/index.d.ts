@@ -6,6 +6,8 @@ export interface Auth {
     // Empty for guests and for the platform super-admin, who has no tenant
     // context/roles — see IdentifyTenant and HandleInertiaRequests.
     permissions: string[];
+    // The tenant role as it is named in Configuración → Roles; null without one (guests, super-admin, unmigrated users).
+    roleName?: string | null;
 }
 
 export interface BreadcrumbItem {

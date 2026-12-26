@@ -5,11 +5,13 @@ import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreditShow from '../show';
 
+const env = vi.hoisted(() => ({ permissions: [] as string[] }));
+
 vi.mock('@inertiajs/react', () => ({
     router: { post: vi.fn(), patch: vi.fn(), visit: vi.fn() },
     Head: () => null,
     Link: 'a',
-    usePage: vi.fn(() => ({ props: {} })),
+    usePage: vi.fn(() => ({ props: { auth: { permissions: env.permissions } } })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
@@ -92,7 +94,10 @@ beforeAll(() => {
     vi.stubGlobal('route', (name: string) => `/${name}`);
 });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+    vi.clearAllMocks();
+    env.permissions = ['credits.register_payment'];
+});
 
 describe('Credit detail', () => {
     it('shows the code, the status, the type, the progress and the key facts', () => {
@@ -123,6 +128,13 @@ describe('Credit detail', () => {
         renderShow({ payments: [], amount_paid: 0, balance: 200000 });
 
         expect(screen.getByText('No hay abonos registrados aún')).toBeInTheDocument();
+    });
+
+    it('does not offer the abono without that permission', () => {
+        env.permissions = ['credits.view'];
+        renderShow();
+
+        expect(screen.queryByRole('button', { name: /Registrar abono/ })).not.toBeInTheDocument();
     });
 
     it('offers abono and cancel only on active or overdue credits, cancel only with permission', () => {

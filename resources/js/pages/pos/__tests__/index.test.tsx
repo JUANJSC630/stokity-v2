@@ -13,6 +13,7 @@ import PosIndex from '../index';
 const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
     moduleConfig: {} as Record<string, boolean>,
+    permissions: ['credits.create'] as string[],
     play: vi.fn(),
 }));
 
@@ -20,7 +21,11 @@ vi.mock('@inertiajs/react', () => ({
     router: { post: vi.fn(), patch: vi.fn(), delete: vi.fn(), visit: vi.fn() },
     Head: () => null,
     usePage: vi.fn(() => ({
-        props: { auth: { user: { id: 7, branch_id: 1 } }, flash: page.flash, business: { module_config: page.moduleConfig, brand_color: '#C4686F' } },
+        props: {
+            auth: { user: { id: 7, branch_id: 1 }, permissions: page.permissions },
+            flash: page.flash,
+            business: { module_config: page.moduleConfig, brand_color: '#C4686F' },
+        },
     })),
 }));
 vi.mock('@/layouts/app-layout', () => ({
@@ -214,6 +219,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     page.flash = {};
     page.moduleConfig = {};
+    page.permissions = ['credits.create'];
     window.history.replaceState({}, '', '/pos');
     vi.stubGlobal(
         'fetch',
@@ -706,6 +712,13 @@ describe('POS: quotes panel and credit conditions', () => {
 });
 
 describe('POS: credit sales', () => {
+    it('does not offer to sell on credit without that permission', () => {
+        page.permissions = [];
+        renderPos();
+
+        expect(screen.queryByRole('button', { name: /Vender a crédito/ })).not.toBeInTheDocument();
+    });
+
     it('asks for a client other than the default one before selling on credit', async () => {
         renderPos();
         await addProduct('co', 'Collar de perlas Luna');

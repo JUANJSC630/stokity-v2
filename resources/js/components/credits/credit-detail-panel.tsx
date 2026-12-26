@@ -1,6 +1,7 @@
 import { paymentMethodLabel } from '@/components/sales/sale-status';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type CreditSale } from '@/types';
@@ -49,6 +50,7 @@ function Section({ title, icon, children, className }: { title: string; icon: Re
 /** Everything about one credit: balance and plan, facts, products and the abono history, with its actions. */
 export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, hasOpenCashSession, headingLevel = 1 }: CreditDetailPanelProps) {
     const onBrand = useOnBrandColor();
+    const { can } = usePermissions();
     const [paymentOpen, setPaymentOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
     const [editPlanOpen, setEditPlanOpen] = useState(false);
@@ -73,7 +75,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, ha
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
-                    {isActive && (
+                    {isActive && can('credits.register_payment') && (
                         <button
                             type="button"
                             onClick={() => setPaymentOpen(true)}
