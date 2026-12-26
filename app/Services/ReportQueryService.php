@@ -391,7 +391,8 @@ class ReportQueryService
 
     /**
      * Sales grouped by time period (day/week/month/year). A sale returned in full counts as completed, as in the
-     * summary; with $leaveCreditSalesOut the sales of a credit are left out too (their abonos are the income),
+     * summary, unless the status filter asks for another status (cancelled, pending, credit_pending), where it
+     * keeps its own; with $leaveCreditSalesOut the sales of a credit are left out too (their abonos are the income),
      * which is how the general report's rows add up to its headline.
      */
     public function getSalesByPeriod(array $filters, string $groupBy = 'day', bool $leaveCreditSalesOut = false): \Illuminate\Support\Collection
@@ -429,7 +430,10 @@ class ReportQueryService
 
             $query->whereIn('sales.status', ['completed', 'cancelled', 'credit_pending']);
 
-            $bucket = "CASE WHEN sales.status = 'cancelled' AND EXISTS (SELECT 1 FROM sale_returns WHERE sale_returns.sale_id = sales.id) THEN 'completed' ELSE sales.status END";
+            $foldsReturned = in_array($filters['status'] ?: 'completed', ['completed', 'all'], true);
+            $bucket = $foldsReturned
+                ? "CASE WHEN sales.status = 'cancelled' AND EXISTS (SELECT 1 FROM sale_returns WHERE sale_returns.sale_id = sales.id) THEN 'completed' ELSE sales.status END"
+                : 'sales.status';
 
             if ($leaveCreditSalesOut && $this->countsCreditIncome($filters)) {
                 $query->whereRaw("NOT (sales.credit_sale_id IS NOT NULL AND {$bucket} = 'completed')");

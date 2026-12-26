@@ -6,7 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * The date range of Reportes and Finanzas: each end must be a real date and the last day cannot come
+ * The date range of Reportes and Finanzas (only when Finanzas uses it, in the custom period): each end must be a real date and the last day cannot come
  * before the first one.
  */
 class DateRangeRequest extends FormRequest
@@ -21,6 +21,10 @@ class DateRangeRequest extends FormRequest
      */
     public function rules(): array
     {
+        if ($this->routeIs('finances.*') && $this->input('period') !== 'custom') {
+            return [];
+        }
+
         return [
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', Rule::when($this->filled('date_from'), ['after_or_equal:date_from'])],
@@ -28,14 +32,16 @@ class DateRangeRequest extends FormRequest
     }
 
     /**
-     * Sends the user back to the page they came from, or to the screen of the report that asked, never to «/».
+     * Back to the screen of the report that asked (its own address, without the bad dates), never to the Referer
+     * and never to a download.
      */
     protected function getRedirectUrl(): string
     {
-        $screen = $this->routeIs('finances.*') ? route('finances.summary') : route('reports.index');
-        $previous = url()->previous($screen);
+        if ($this->routeIs('finances.*')) {
+            return route('finances.summary');
+        }
 
-        return str_contains($previous, '/export/') ? $screen : $previous;
+        return str_contains($this->path(), '/export/') ? route('reports.index') : $this->url();
     }
 
     /**

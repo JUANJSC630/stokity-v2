@@ -179,6 +179,62 @@ describe('sections of the screen add up to the headline', function () {
     });
 });
 
+describe('status filter in the period table and the headline', function () {
+    function returnedAndPlainSales(): void
+    {
+        $returned = consistencySale(10000);
+        consistencySale(5000);
+
+        test()->actingAs(test()->admin)->post(route('sales.returns.store', $returned), [
+            'products' => [['product_id' => test()->product->id, 'quantity' => 1]], 'reason' => 'Defectuoso',
+        ])->assertSessionHasNoErrors();
+    }
+
+    it('folds a sale returned in full into the completed column only for completed and all', function (string $status, int $completed, int $cancelled) {
+        returnedAndPlainSales();
+
+        $filters = app(ReportQueryService::class)->getFilters(Request::create('/', 'GET', [...$this->query, 'status' => $status]));
+        $rows = app(ReportQueryService::class)->getSalesByPeriod($filters);
+
+        $screen = $this->actingAs($this->admin)->get(route('reports.sales-detail', [...$this->query, 'status' => $status]))->assertOk()
+            ->viewData('page')['props']['salesData'];
+
+        expect((int) $rows->sum('completed.total_sales'))->toBe($completed)
+            ->and((int) $rows->sum('cancelled.total_sales'))->toBe($cancelled)
+            ->and((int) collect($screen)->sum('completed.total_sales'))->toBe($completed)
+            ->and((int) collect($screen)->sum('cancelled.total_sales'))->toBe($cancelled);
+    })->with([
+        'completed' => ['completed', 2, 0],
+        'cancelled' => ['cancelled', 1, 1],
+        'all' => ['all', 2, 0],
+    ]);
+
+    it('labels the headline of the CSV and the PDF with the status it follows and explains the missing conciliation', function (string $status, string $label, bool $reconciles) {
+        returnedAndPlainSales();
+        $this->actingAs($this->admin);
+        $queries = app(ReportQueryService::class);
+        $filters = $queries->getFilters(Request::create('/', 'GET', [...$this->query, 'status' => $status]));
+
+        $csv = $this->get(route('reports.export.excel', [...$this->query, 'status' => $status]))->assertOk()->streamedContent();
+        $html = app(ReportExportService::class)->generatePdfHtml(
+            $filters, $queries->getSalesByPeriod($filters, 'day', true), $queries->summaryTotals($filters), collect(), collect(), collect(), collect(), collect(),
+        );
+
+        if ($reconciles) {
+            expect($csv)->toContain('"Ventas completadas"')->toContain('Conciliación')->and($html)->toContain('Ventas Completadas');
+        } else {
+            expect($csv)->toContain("\"Ventas (estado: {$label})\"")->not->toContain('Ventas completadas')->toContain('no hay conciliación')
+                ->and($html)->toContain("Ventas (estado: {$label})")->toContain('no hay conciliación');
+        }
+    })->with([
+        'completed' => ['completed', '', true],
+        'cancelled' => ['cancelled', 'Canceladas', false],
+        'pending' => ['pending', 'Pendientes', false],
+        'credit_pending' => ['credit_pending', 'Crédito pendiente', false],
+        'all' => ['all', 'Todas', false],
+    ]);
+});
+
 describe('conciliation line of the general export', function () {
     function conciliationSetup(): CreditSale
     {
@@ -280,6 +336,28 @@ describe('inverted date range', function () {
             ->get(route('reports.export.excel', ['date_from' => '2026-12-27', 'date_to' => '2026-12-20']))
             ->assertRedirect(route('reports.index'))
             ->assertSessionHasErrors('date_to');
+    });
+
+    it('never trusts the Referer: an arbitrary one still lands on the report', function () {
+        $this->actingAs($this->admin)->from('https://evil.example/phish')
+            ->get(route('reports.export.excel', ['date_from' => '2026-12-27', 'date_to' => '2026-12-20']))
+            ->assertRedirect(route('reports.index'));
+
+        $this->actingAs($this->admin)->from('https://evil.example/phish')
+            ->get(route('reports.index', ['date_from' => '2026-12-27', 'date_to' => '2026-12-20']))
+            ->assertRedirect(route('reports.index'));
+    });
+
+    it('answers a download made with fetch with a 422 and its message instead of a redirect', function () {
+        $this->actingAs($this->admin)
+            ->get(route('reports.export.excel', ['date_from' => '2026-12-27', 'date_to' => '2026-12-20']), ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => '*/*'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.date_to.0', 'La fecha final no puede ser anterior a la fecha inicial.');
+    });
+
+    it('does not validate the dates Finanzas does not use outside the custom period', function () {
+        $this->actingAs($this->admin)->get(route('finances.summary', ['period' => 'this_month', 'date_from' => 'bad']))->assertOk();
+        $this->actingAs($this->admin)->get(route('finances.summary', ['period' => 'custom', 'date_from' => 'bad']))->assertSessionHasErrors('date_from');
     });
 
     it('never sends the user back to a download', function () {

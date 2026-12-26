@@ -81,7 +81,7 @@ class ReportExportService
         $html = $this->pdfHeader('REPORTE DE VENTAS - STOKITY V2');
 
         // Executive summary
-        $html .= $this->executiveSummary($totals);
+        $html .= $this->executiveSummary($totals, $this->statusLabel($filters));
 
         // Applied filters
         $html .= $this->filtersSection($filters);
@@ -154,7 +154,8 @@ class ReportExportService
             $this->writeRow($h, ['Usuario', auth()->user()->name]);
             $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
             $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
-            $this->writeRow($h, ['Ventas completadas', $totals['total_sales'], 'Monto total', round($totals['total_amount'], 2), 'Promedio', round($totals['average_sale'], 2)]);
+            $status = $this->statusLabel($filters);
+            $this->writeRow($h, [$status === null ? 'Ventas completadas' : "Ventas (estado: {$status})", $totals['total_sales'], 'Monto total', round($totals['total_amount'], 2), 'Promedio', round($totals['average_sale'], 2)]);
             $this->writeCreditPaymentsRow($h, $totals);
             $this->writeRow($h, []);
 
@@ -511,11 +512,11 @@ class ReportExportService
     /**
      * @param  array{total_sales: int, total_amount: float, average_sale: float, credit_payments?: float}  $totals
      */
-    private function executiveSummary(array $totals): string
+    private function executiveSummary(array $totals, ?string $status = null): string
     {
         return '<div class="summary"><h2>RESUMEN EJECUTIVO</h2>
             <div class="summary-grid">
-                <div class="summary-item"><strong>'.number_format($totals['total_sales'], 0, ',', '.').'</strong><span>Ventas Completadas</span></div>
+                <div class="summary-item"><strong>'.number_format($totals['total_sales'], 0, ',', '.').'</strong><span>'.($status === null ? 'Ventas Completadas' : 'Ventas (estado: '.e($status).')').'</span></div>
                 <div class="summary-item"><strong>$ '.number_format($totals['total_amount'], 2, ',', '.').'</strong><span>Monto Total</span></div>
                 <div class="summary-item"><strong>$ '.number_format($totals['average_sale'], 2, ',', '.').'</strong><span>Promedio por Venta</span></div>'
             .(($totals['credit_payments'] ?? 0) > 0 ? '<div class="summary-item"><strong>$ '.number_format($totals['credit_payments'], 2, ',', '.').'</strong><span>Abonos de crédito incluidos</span></div>' : '')
@@ -562,6 +563,35 @@ class ReportExportService
     }
 
     /**
+     * The name of the status the headline follows, or null for the default view of completed sales.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    private function statusLabel(array $filters): ?string
+    {
+        return match ($filters['status'] ?: 'completed') {
+            'completed' => null,
+            'cancelled' => 'Canceladas',
+            'pending' => 'Pendientes',
+            'credit_pending' => 'Crédito pendiente',
+            'all' => 'Todas',
+            default => (string) $filters['status'],
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function noReconciliationReason(array $filters): string
+    {
+        if (($filters['status'] ?: 'completed') !== 'completed') {
+            return 'El encabezado sigue el filtro de estado ('.$this->statusLabel($filters).') y cuenta solo ventas, sin abonos; la tabla muestra todos los estados, por eso no hay conciliación.';
+        }
+
+        return 'Con filtro de vendedor o categoría el encabezado cuenta solo ventas (también las de crédito, sin abonos); no hay conciliación con la tabla.';
+    }
+
+    /**
      * The completed rows of the table plus the abonos are the headline's total amount.
      *
      * @param  array<string, mixed>  $filters
@@ -570,7 +600,7 @@ class ReportExportService
      */
     private function reconciliation(array $filters, $salesData, array $totals): ?array
     {
-        if (($filters['status'] ?? 'completed') !== 'completed'
+        if (($filters['status'] ?: 'completed') !== 'completed'
             || ! empty($filters['seller_id'])
             || ! empty($filters['category_id'])
             || ! array_key_exists('credit_payments', $totals)) {
@@ -594,6 +624,8 @@ class ReportExportService
         $check = $this->reconciliation($filters, $salesData, $totals);
 
         if ($check === null) {
+            $this->writeRow($h, ['Nota', $this->noReconciliationReason($filters)]);
+
             return;
         }
 
@@ -611,7 +643,7 @@ class ReportExportService
         $check = $this->reconciliation($filters, $salesData, $totals);
 
         if ($check === null) {
-            return '';
+            return '<p><strong>Nota:</strong> '.e($this->noReconciliationReason($filters)).'</p>';
         }
 
         return '<p><strong>Conciliación:</strong> Monto de Completadas en la tabla (las ventas a crédito no suman por sí solas) $ '
