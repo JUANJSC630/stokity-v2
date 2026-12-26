@@ -59,6 +59,8 @@ interface Props {
     client: Client;
     sales: PaginatedSales;
     stats: Stats;
+    /** What the client owes on active credits; null when the user cannot see credits. */
+    credit?: { balance: number; active: number } | null;
 }
 
 const formatCount = (value: number): string => String(value);
@@ -80,7 +82,7 @@ function Info({ icon, label, children }: { icon: ReactNode; label: string; child
     );
 }
 
-export default function Show({ client, sales, stats }: Props) {
+export default function Show({ client, sales, stats, credit = null }: Props) {
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const fromSale = searchParams ? searchParams.get('fromSale') : null;
@@ -149,7 +151,7 @@ export default function Show({ client, sales, stats }: Props) {
 
                 <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
                     <div className="order-2 flex min-w-0 flex-col gap-5 lg:order-1">
-                        <section className="overflow-hidden rounded-2xl border border-border/60 bg-card">
+                        <section className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
                             <div className="flex items-center gap-1.5 px-5 pt-4 pb-3">
                                 <ShoppingBag className="h-3.5 w-3.5 text-muted-foreground/60" aria-hidden="true" />
                                 <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -199,7 +201,7 @@ export default function Show({ client, sales, stats }: Props) {
                                                     <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{sale.code}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">{formatDate(sale.created_at)}</td>
                                                     <td className="px-3 py-3 text-muted-foreground">{sale.seller?.name ?? '—'}</td>
-                                                    <td className="px-3 py-3 text-right text-red-500 tabular-nums dark:text-red-400">
+                                                    <td className="px-3 py-3 text-right text-red-600 tabular-nums dark:text-red-400">
                                                         {sale.discount_amount > 0 ? `−${formatCurrency(sale.discount_amount)}` : '—'}
                                                     </td>
                                                     <td className="px-3 py-3 text-right font-semibold">
@@ -279,6 +281,24 @@ export default function Show({ client, sales, stats }: Props) {
                                 </p>
                             </div>
                         </div>
+
+                        {credit && credit.active > 0 && (
+                            <Link
+                                href={`/credits?search=${encodeURIComponent(client.name)}`}
+                                className="flex items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-5 py-4 transition-opacity hover:opacity-90 dark:border-orange-900 dark:bg-orange-950/30"
+                            >
+                                <span className="min-w-0">
+                                    <span className="block text-xs font-medium text-orange-800 dark:text-orange-200">Saldo de créditos</span>
+                                    <span className="mt-1 block text-xl font-bold text-orange-800 tabular-nums dark:text-orange-200">
+                                        {formatCurrency(credit.balance)}
+                                    </span>
+                                    <span className="block text-xs text-orange-800 dark:text-orange-200">
+                                        {credit.active} {credit.active === 1 ? 'crédito activo' : 'créditos activos'}
+                                    </span>
+                                </span>
+                                <ChevronRight className="size-4 shrink-0 text-orange-800 dark:text-orange-200" aria-hidden="true" />
+                            </Link>
+                        )}
 
                         <section className="rounded-2xl border border-border/60 bg-card">
                             <h2 className="px-5 pt-4 pb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Información</h2>

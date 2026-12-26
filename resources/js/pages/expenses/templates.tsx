@@ -1,6 +1,7 @@
 import { DeleteWithReasonDialog } from '@/components/common/DeleteWithReasonDialog';
 import { ColorDot, DueStatusPill } from '@/components/finance/finance-parts';
 import { ConfirmActionDialog, QuickRegisterDialog, TemplateFormDialog } from '@/components/finance/template-dialogs';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
@@ -212,56 +213,58 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                             </button>
                         </div>
                     ) : isWide ? (
-                        <table className="w-full text-sm">
-                            <caption className="sr-only">Gastos fijos recurrentes</caption>
-                            <thead>
-                                <tr className="border-y border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
-                                    <th scope="col" className="px-6 py-3 font-medium">
-                                        Nombre
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Categoría
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 text-right font-medium">
-                                        Monto referencia
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Vencimiento
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Estado
-                                    </th>
-                                    <th scope="col" className="px-6 py-3">
-                                        <span className="sr-only">Acciones</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border/40">
-                                {templates.map((t) => (
-                                    <tr key={t.id} className="hover:bg-muted/40">
-                                        <td className="px-6 py-3 font-medium">{t.name}</td>
-                                        <td className="px-3 py-3 text-muted-foreground">
-                                            {t.category ? (
-                                                <span className="inline-flex items-center gap-2">
-                                                    <ColorDot color={t.category.color} />
-                                                    {t.category.name}
-                                                </span>
-                                            ) : (
-                                                '—'
-                                            )}
-                                        </td>
-                                        <td className="px-3 py-3 text-right font-semibold tabular-nums">{cop(t.reference_amount)}</td>
-                                        <td className="px-3 py-3 text-muted-foreground">{t.due_day ? `Día ${t.due_day}` : '—'}</td>
-                                        <td className="px-3 py-3">
-                                            <DueStatusPill status={t.due_status} />
-                                        </td>
-                                        <td className="px-6 py-3">
-                                            <div className="flex justify-end">{actions(t)}</div>
-                                        </td>
+                        <TableScroll>
+                            <table className="w-full text-sm">
+                                <caption className="sr-only">Gastos fijos recurrentes</caption>
+                                <thead>
+                                    <tr className="border-y border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                                        <th scope="col" className="px-6 py-3 font-medium">
+                                            Nombre
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Categoría
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 text-right font-medium">
+                                            Monto referencia
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Vencimiento
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Estado
+                                        </th>
+                                        <th scope="col" className="px-6 py-3">
+                                            <span className="sr-only">Acciones</span>
+                                        </th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-border/40">
+                                    {templates.map((t) => (
+                                        <tr key={t.id} className="hover:bg-muted/40">
+                                            <td className="px-6 py-3 font-medium">{t.name}</td>
+                                            <td className="px-3 py-3 text-muted-foreground">
+                                                {t.category ? (
+                                                    <span className="inline-flex items-center gap-2">
+                                                        <ColorDot color={t.category.color} />
+                                                        {t.category.name}
+                                                    </span>
+                                                ) : (
+                                                    '—'
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-3 text-right font-semibold tabular-nums">{cop(t.reference_amount)}</td>
+                                            <td className="px-3 py-3 text-muted-foreground">{t.due_day ? `Día ${t.due_day}` : '—'}</td>
+                                            <td className="px-3 py-3">
+                                                <DueStatusPill status={t.due_status} />
+                                            </td>
+                                            <td className="px-6 py-3">
+                                                <div className="flex justify-end">{actions(t)}</div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </TableScroll>
                     ) : (
                         <ul className="divide-y divide-border/40 border-t border-border/60">
                             {templates.map((t) => (

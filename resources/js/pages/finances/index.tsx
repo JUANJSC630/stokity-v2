@@ -4,6 +4,7 @@ import { ColorDot, ExpenseCards, ExpenseTable, PeriodChips, ProfitSplit, type Pe
 import { INPUT_CLASS, SELECT_TRIGGER, Section } from '@/components/sales/form-fields';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePolling } from '@/hooks/use-polling';
@@ -315,7 +316,7 @@ export default function FinancesIndex({
                 </section>
 
                 <div className={cn('grid grid-cols-2 gap-3', showReceivables ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
-                    <Kpi label="Ingresos netos" tone="text-blue-600 dark:text-blue-400" hint="Ventas menos devoluciones del periodo">
+                    <Kpi label="Ingresos netos" tone="text-blue-600 dark:text-blue-400" hint="Ventas pagadas y abonos, menos devoluciones">
                         <RollingNumber value={netRevenue} format={formatPesos} intro />
                     </Kpi>
                     <Kpi
@@ -357,12 +358,12 @@ export default function FinancesIndex({
 
                 <div className="grid items-start gap-5 lg:grid-cols-2">
                     <Section title="¿Cómo le fue al negocio?" description="Desglose de ingresos y gastos del período seleccionado">
-                        <div className="px-5 pb-3">
+                        <div className="overflow-x-auto px-5 pb-3">
                             <table aria-label="Estado de resultados" className="w-full text-sm">
                                 <tbody>
                                     <StatementRow
                                         label="Ingresos por ventas"
-                                        hint="Ventas pagadas al momento y abonos de crédito del período"
+                                        hint="Ventas pagadas al momento y abonos de crédito del período. Una venta a crédito no suma por sí sola, y una devuelta por completo suma aquí y se resta en Devoluciones"
                                         value={revenue}
                                     />
                                     {returnsTotal > 0 && (
@@ -545,7 +546,9 @@ export default function FinancesIndex({
                                 <span className="font-semibold text-foreground">{formatPesos(totalExpenses)}</span>
                             </p>
                             {isWide ? (
-                                <ExpenseTable expenses={expenses} onEdit={setEditExpense} onDelete={handleDeleteExpense} />
+                                <TableScroll>
+                                    <ExpenseTable expenses={expenses} onEdit={setEditExpense} onDelete={handleDeleteExpense} />
+                                </TableScroll>
                             ) : (
                                 <ExpenseCards expenses={expenses} onEdit={setEditExpense} onDelete={handleDeleteExpense} />
                             )}

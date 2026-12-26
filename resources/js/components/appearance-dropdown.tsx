@@ -24,7 +24,7 @@ export default function AppearanceToggleDropdown({ className = '', ...props }: H
                 <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" className="h-9 w-9 rounded-md">
                         {getCurrentIcon()}
-                        <span className="sr-only">Toggle theme</span>
+                        <span className="sr-only">Cambiar el tema</span>
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">

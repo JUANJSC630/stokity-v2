@@ -7,6 +7,7 @@ import { GrowBar } from '@/components/ui/bencho/grow-bar';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -43,6 +44,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export default function ProductShow({ product, sameIngredientProducts, lots }: ProductShowProps) {
     const isService = product.type === 'servicio';
     const onBrand = useOnBrandColor();
+    const { can, canAll } = usePermissions();
     // Only a business that tracks expiry (lots) talks about expired stock.
     const tracksExpiry = useModules().moduleEnabled('batches');
     const printer = usePrinter();
@@ -155,48 +157,56 @@ export default function ProductShow({ product, sameIngredientProducts, lots }: P
                                     )}
                                 </p>
                             </div>
-                            <div>
-                                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                                    {isService ? 'Costo del servicio' : 'Precio de compra'}
-                                </p>
-                                <p className="mt-1 text-xl font-semibold text-muted-foreground tabular-nums sm:text-2xl">
-                                    {formatCurrency(Number(product.purchase_price))}
-                                </p>
-                            </div>
+                            {can('products.view_purchase_price') && (
+                                <div>
+                                    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                        {isService ? 'Costo del servicio' : 'Precio de compra'}
+                                    </p>
+                                    <p className="mt-1 text-xl font-semibold text-muted-foreground tabular-nums sm:text-2xl">
+                                        {formatCurrency(Number(product.purchase_price))}
+                                    </p>
+                                </div>
+                            )}
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                            <Link
-                                href={`/products/${product.id}/edit`}
-                                className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:col-span-1 sm:h-10"
-                                style={{ color: onBrand.hex }}
-                            >
-                                <Pencil className="size-4" aria-hidden="true" />
-                                Editar
-                            </Link>
-                            <button
-                                type="button"
-                                className={ACTION}
-                                onClick={handlePrintLabel}
-                                disabled={printingLabel}
-                                aria-label={printingLabel ? 'Imprimiendo etiqueta' : 'Imprimir etiqueta'}
-                            >
-                                <Printer className="size-4" aria-hidden="true" />
-                                {printingLabel ? 'Imprimiendo...' : 'Imprimir etiqueta'}
-                            </button>
-                            {!isService && (
+                            {canAll(['products.create', 'products.update']) && (
+                                <Link
+                                    href={`/products/${product.id}/edit`}
+                                    className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:col-span-1 sm:h-10"
+                                    style={{ color: onBrand.hex }}
+                                >
+                                    <Pencil className="size-4" aria-hidden="true" />
+                                    Editar
+                                </Link>
+                            )}
+                            {can('products.create') && (
+                                <button
+                                    type="button"
+                                    className={ACTION}
+                                    onClick={handlePrintLabel}
+                                    disabled={printingLabel}
+                                    aria-label={printingLabel ? 'Imprimiendo etiqueta' : 'Imprimir etiqueta'}
+                                >
+                                    <Printer className="size-4" aria-hidden="true" />
+                                    {printingLabel ? 'Imprimiendo...' : 'Imprimir etiqueta'}
+                                </button>
+                            )}
+                            {!isService && can('stock_movements.view') && (
+                                <Link href={`/products/${product.id}/movements`} className={ACTION}>
+                                    <ArrowLeftRight className="size-4" aria-hidden="true" />
+                                    Movimientos
+                                </Link>
+                            )}
+                            {!isService && can('stock_movements.create') && (
                                 <>
-                                    <Link href={`/products/${product.id}/movements`} className={ACTION}>
-                                        <ArrowLeftRight className="size-4" aria-hidden="true" />
-                                        Movimientos
-                                    </Link>
                                     <Link href={`/stock-movements/create?product_id=${product.id}`} className={ACTION}>
                                         <PackagePlus className="size-4" aria-hidden="true" />
                                         Nuevo movimiento
                                     </Link>
                                     <Link
                                         href={`/stock-movements/create?product_id=${product.id}&type=write_off`}
-                                        className={cn(ACTION, 'text-orange-600 dark:text-orange-400')}
+                                        className={cn(ACTION, 'text-orange-700 dark:text-orange-400')}
                                         title={`Saca unidades del inventario porque ${tracksExpiry ? 'se vencieron, ' : ''}se dañaron o se perdieron. El producto sigue activo.`}
                                     >
                                         <MinusCircle className="size-4" aria-hidden="true" />

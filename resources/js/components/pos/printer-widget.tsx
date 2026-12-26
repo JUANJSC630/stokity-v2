@@ -14,6 +14,14 @@ function PrinterStatusBadge({ status, selectedPrinter, onConnect }: { status: st
             </span>
         );
     }
+    if (status === 'connected') {
+        return (
+            <span className="flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                <Printer className="size-3" aria-hidden="true" />
+                Elige impresora
+            </span>
+        );
+    }
     if (status === 'connecting') {
         return (
             <span className="flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">

@@ -7,8 +7,8 @@ use App\Models\CashSession;
 use App\Models\CreditPayment;
 use App\Models\CreditSale;
 use App\Models\User;
+use App\Support\LockedTransaction;
 use App\Support\PaymentMethodGroup;
-use Illuminate\Support\Facades\DB;
 
 class CreditPaymentService
 {
@@ -34,7 +34,7 @@ class CreditPaymentService
             throw new \RuntimeException('El monto del abono debe ser mayor a cero.');
         }
 
-        return DB::transaction(function () use ($credit, $amount, $paymentMethod, $user, $notes) {
+        return LockedTransaction::run(function () use ($credit, $amount, $paymentMethod, $user, $notes) {
             $locked = CreditSale::query()->lockForUpdate()->findOrFail($credit->id);
 
             if (! in_array($locked->status, [CreditSale::STATUS_ACTIVE, CreditSale::STATUS_OVERDUE])) {

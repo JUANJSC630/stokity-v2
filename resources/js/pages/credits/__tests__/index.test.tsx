@@ -7,11 +7,13 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreditsIndex from '../index';
 
 vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
+const env = vi.hoisted(() => ({ permissions: [] as string[] }));
+
 vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn(), visit: vi.fn() },
     Head: () => null,
     Link: 'a',
-    usePage: vi.fn(() => ({ props: {} })),
+    usePage: vi.fn(() => ({ props: { auth: { permissions: env.permissions } } })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/use-polling', () => ({ usePolling: vi.fn() }));
@@ -141,7 +143,12 @@ describe('Credits index', () => {
         expect(screen.getByText('No hay créditos vencidos')).toBeInTheDocument();
     });
 
-    it('links to the new credit form', () => {
+    it('links to the new credit form only for who may create one', () => {
+        const { unmount } = renderPage([credit(1)]);
+        expect(screen.queryByRole('link', { name: /Nuevo crédito/ })).not.toBeInTheDocument();
+        unmount();
+
+        env.permissions = ['credits.create'];
         renderPage([credit(1)]);
 
         expect(screen.getByRole('link', { name: /Nuevo crédito/ })).toHaveAttribute('href', '/credits/create');

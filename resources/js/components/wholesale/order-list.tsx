@@ -1,5 +1,6 @@
 import { SwipeActions, SwipeActionsRow } from '@/components/ui/arc/swipe-actions';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import { formatCurrency } from '@/lib/format';
 import { type WholesaleSale } from '@/types';
 import { Link, router } from '@inertiajs/react';
@@ -17,6 +18,8 @@ const dateOf = (order: WholesaleSale): string => format(new Date(order.date), 'd
 
 /** Phones: one tappable row per order; swipe (or the row menu) to view or, for a completed order, edit it. */
 export function OrderCards({ orders, canUpdate }: OrderListProps) {
+    const paymentMethodLabel = usePaymentMethodLabel();
+
     return (
         <SwipeActions label={`${orders.length} pedido(s) mayorista(s)`}>
             {orders.map((order, index) => (
@@ -60,7 +63,7 @@ export function OrderCards({ orders, canUpdate }: OrderListProps) {
                                 </span>
                                 <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                                     <span className="min-w-0 truncate">
-                                        Vendedor: {order.seller?.name} · <span className="capitalize">{order.payment_method}</span>
+                                        Vendedor: {order.seller?.name} · {paymentMethodLabel(order.payment_method)}
                                     </span>
                                     <OrderStatusPill status={order.status} />
                                 </span>
@@ -75,6 +78,8 @@ export function OrderCards({ orders, canUpdate }: OrderListProps) {
 
 /** Desktop: a table whose rows open the order, with the edit shortcut for completed ones. */
 export function OrderTable({ orders, canUpdate }: OrderListProps) {
+    const paymentMethodLabel = usePaymentMethodLabel();
+
     return (
         <table className="w-full text-sm">
             <caption className="sr-only">Pedidos mayoristas</caption>
@@ -127,7 +132,7 @@ export function OrderTable({ orders, canUpdate }: OrderListProps) {
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{dateOf(order)}</td>
                         <td className="px-3 py-3 text-muted-foreground">Vendedor: {order.seller?.name}</td>
-                        <td className="px-3 py-3 text-muted-foreground capitalize">{order.payment_method}</td>
+                        <td className="px-3 py-3 text-muted-foreground">{paymentMethodLabel(order.payment_method)}</td>
                         <td className="px-3 py-3">
                             <OrderStatusPill status={order.status} />
                         </td>

@@ -83,7 +83,7 @@ describe('PaymentMethodSelect', () => {
     it('keeps showing a method that is no longer active, labelled as such', async () => {
         render(<PaymentMethodSelect value="nequi" onValueChange={vi.fn()} />);
 
-        await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('nequi (ya no disponible)'));
+        await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('Nequi (ya no disponible)'));
     });
 
     it('does not change anything for a value that has no equivalent', async () => {

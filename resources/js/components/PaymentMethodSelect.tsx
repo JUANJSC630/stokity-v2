@@ -88,6 +88,7 @@ export default function PaymentMethodSelect({
                 <Select key="loading" disabled>
                     <SelectTrigger
                         id="payment_method"
+                        aria-label={label ? undefined : 'Método de pago'}
                         className={cn('w-full bg-white text-black dark:bg-neutral-800 dark:text-neutral-100', triggerClassName)}
                     >
                         <SelectValue placeholder="Cargando métodos de pago..." />
@@ -117,6 +118,7 @@ export default function PaymentMethodSelect({
             <Select key="ready" value={safeValue} onValueChange={(next) => next && onValueChange(next)}>
                 <SelectTrigger
                     id="payment_method"
+                    aria-label={label ? undefined : 'Método de pago'}
                     className={cn('w-full bg-white text-black dark:bg-neutral-800 dark:text-neutral-100', triggerClassName)}
                 >
                     <SelectValue placeholder={placeholder} />

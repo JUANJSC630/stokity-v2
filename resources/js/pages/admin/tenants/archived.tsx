@@ -1,6 +1,7 @@
 import { BACK_BUTTON, OUTLINE_ACTION, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/admin/styles';
 import { initialsOf } from '@/components/admin/tenant-badges';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TableScroll } from '@/components/ui/table-scroll';
 import AppLayout from '@/layouts/app-layout';
 import { formatDateOnly } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
@@ -84,31 +85,33 @@ export default function TenantsArchived({ tenants }: { tenants: ArchivedTenant[]
                         </ul>
 
                         <div className="hidden overflow-hidden rounded-2xl border border-border/60 bg-card md:block">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-b border-border/60 text-left text-[11px] text-muted-foreground uppercase">
-                                        <th className="px-6 py-2.5 font-medium">Negocio</th>
-                                        <th className="px-3 py-2.5 font-medium">Archivado</th>
-                                        <th className="px-6 py-2.5 text-right font-medium">Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border/40">
-                                    {tenants.map((t) => (
-                                        <tr key={t.id} className="transition-colors hover:bg-muted/30">
-                                            <td className="px-6 py-3">
-                                                <div className="font-medium">{t.name}</div>
-                                                <div className="text-xs text-muted-foreground">{t.slug}</div>
-                                            </td>
-                                            <td className="px-3 py-3 text-xs text-muted-foreground">{formatDateOnly(t.deleted_at)}</td>
-                                            <td className="px-6 py-3">
-                                                <div className="flex justify-end">
-                                                    <RestoreButton tenant={t} onRestore={setRestoreTarget} />
-                                                </div>
-                                            </td>
+                            <TableScroll>
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b border-border/60 text-left text-[11px] text-muted-foreground uppercase">
+                                            <th className="px-6 py-2.5 font-medium">Negocio</th>
+                                            <th className="px-3 py-2.5 font-medium">Archivado</th>
+                                            <th className="px-6 py-2.5 text-right font-medium">Acciones</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-border/40">
+                                        {tenants.map((t) => (
+                                            <tr key={t.id} className="transition-colors hover:bg-muted/30">
+                                                <td className="px-6 py-3">
+                                                    <div className="font-medium">{t.name}</div>
+                                                    <div className="text-xs text-muted-foreground">{t.slug}</div>
+                                                </td>
+                                                <td className="px-3 py-3 text-xs text-muted-foreground">{formatDateOnly(t.deleted_at)}</td>
+                                                <td className="px-6 py-3">
+                                                    <div className="flex justify-end">
+                                                        <RestoreButton tenant={t} onRestore={setRestoreTarget} />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </TableScroll>
                         </div>
                     </>
                 )}

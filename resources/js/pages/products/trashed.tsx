@@ -4,6 +4,7 @@ import { SELECT_TRIGGER } from '@/components/sales/form-fields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePermissions } from '@/hooks/use-permissions';
 import AppLayout from '@/layouts/app-layout';
@@ -272,58 +273,60 @@ export default function TrashedProducts({
                             <p className="text-sm text-muted-foreground">Lo que elimines del catálogo aparecerá aquí.</p>
                         </div>
                     ) : isWide ? (
-                        <table aria-label="Productos eliminados" className="w-full text-sm">
-                            <thead>
-                                <tr className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
-                                    <th scope="col" className="px-6 py-3 font-medium">
-                                        Nombre
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Categoría
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 text-right font-medium">
-                                        Precio de venta
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 text-center font-medium">
-                                        Stock
-                                    </th>
-                                    {showBranch && (
-                                        <th scope="col" className="px-3 py-3 font-medium">
-                                            Sucursal
+                        <TableScroll>
+                            <table aria-label="Productos eliminados" className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                                        <th scope="col" className="px-6 py-3 font-medium">
+                                            Nombre
                                         </th>
-                                    )}
-                                    <th scope="col" className="px-6 py-3">
-                                        <span className="sr-only">Acciones</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border/40">
-                                {productData.data.map((product) => (
-                                    <tr key={product.id} className="hover:bg-muted/40">
-                                        <td className="px-6 py-3">
-                                            <div className="flex items-center gap-3">
-                                                <ProductThumb src={product.image_url} name={product.name} />
-                                                <div className="min-w-0">
-                                                    <p className="truncate font-medium">{product.name}</p>
-                                                    <p className="font-mono text-xs text-muted-foreground">{product.code}</p>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-3 py-3 text-muted-foreground">{product.category?.name || 'N/A'}</td>
-                                        <td className="px-3 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
-                                            {formatCurrency(Number(product.sale_price))}
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            <StockFigure product={product} />
-                                        </td>
-                                        {showBranch && <td className="px-3 py-3 text-muted-foreground">{product.branch?.name || 'N/A'}</td>}
-                                        <td className="px-6 py-3">
-                                            <div className="flex justify-end gap-2">{rowActions(product)}</div>
-                                        </td>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Categoría
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 text-right font-medium">
+                                            Precio de venta
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 text-center font-medium">
+                                            Stock
+                                        </th>
+                                        {showBranch && (
+                                            <th scope="col" className="px-3 py-3 font-medium">
+                                                Sucursal
+                                            </th>
+                                        )}
+                                        <th scope="col" className="px-6 py-3">
+                                            <span className="sr-only">Acciones</span>
+                                        </th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-border/40">
+                                    {productData.data.map((product) => (
+                                        <tr key={product.id} className="hover:bg-muted/40">
+                                            <td className="px-6 py-3">
+                                                <div className="flex items-center gap-3">
+                                                    <ProductThumb src={product.image_url} name={product.name} />
+                                                    <div className="min-w-0">
+                                                        <p className="truncate font-medium">{product.name}</p>
+                                                        <p className="font-mono text-xs text-muted-foreground">{product.code}</p>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-3 text-muted-foreground">{product.category?.name || 'N/A'}</td>
+                                            <td className="px-3 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
+                                                {formatCurrency(Number(product.sale_price))}
+                                            </td>
+                                            <td className="px-3 py-3 text-center">
+                                                <StockFigure product={product} />
+                                            </td>
+                                            {showBranch && <td className="px-3 py-3 text-muted-foreground">{product.branch?.name || 'N/A'}</td>}
+                                            <td className="px-6 py-3">
+                                                <div className="flex justify-end gap-2">{rowActions(product)}</div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </TableScroll>
                     ) : (
                         <ul className="divide-y divide-border/40">
                             {productData.data.map((product) => (

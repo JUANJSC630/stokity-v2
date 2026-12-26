@@ -1,6 +1,7 @@
 import { OUTLINE_ACTION, PILL, PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/components/admin/styles';
 import { initialsOf } from '@/components/admin/tenant-badges';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TableScroll } from '@/components/ui/table-scroll';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatDateTime, formatRelativeTime } from '@/lib/format';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -121,41 +122,43 @@ export default function SuperAdminsIndex({ superAdmins }: { superAdmins: SuperAd
                                 <ShieldCheck className="h-4 w-4 text-muted-foreground" />
                                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{superAdmins.length} cuenta(s)</p>
                             </div>
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-b border-border/60 text-left text-[11px] text-muted-foreground uppercase">
-                                        <th className="px-6 py-2.5 font-medium">Nombre</th>
-                                        <th className="px-3 py-2.5 font-medium">Estado</th>
-                                        <th className="px-3 py-2.5 font-medium">Último acceso</th>
-                                        <th className="px-3 py-2.5 font-medium">Creado</th>
-                                        <th className="px-6 py-2.5 text-right font-medium">Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border/40">
-                                    {superAdmins.map((s) => (
-                                        <tr key={s.id} className="transition-colors hover:bg-muted/30">
-                                            <td className="px-6 py-3">
-                                                <p className="font-medium">
-                                                    {s.name} {s.id === currentUserId && <span className={PILL}>Tú</span>}
-                                                </p>
-                                                <p className="text-xs text-muted-foreground">{s.email}</p>
-                                            </td>
-                                            <td className="px-3 py-3">
-                                                <StatePill active={s.status} />
-                                            </td>
-                                            <td className="px-3 py-3 text-xs text-muted-foreground">
-                                                {s.last_login_at ? formatDateTime(s.last_login_at) : 'Nunca'}
-                                            </td>
-                                            <td className="px-3 py-3 text-xs text-muted-foreground">{formatDate(s.created_at)}</td>
-                                            <td className="px-6 py-3">
-                                                <div className="flex justify-end">
-                                                    <ToggleButton admin={s} isSelf={s.id === currentUserId} onToggle={setToggleTarget} />
-                                                </div>
-                                            </td>
+                            <TableScroll>
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b border-border/60 text-left text-[11px] text-muted-foreground uppercase">
+                                            <th className="px-6 py-2.5 font-medium">Nombre</th>
+                                            <th className="px-3 py-2.5 font-medium">Estado</th>
+                                            <th className="px-3 py-2.5 font-medium">Último acceso</th>
+                                            <th className="px-3 py-2.5 font-medium">Creado</th>
+                                            <th className="px-6 py-2.5 text-right font-medium">Acciones</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-border/40">
+                                        {superAdmins.map((s) => (
+                                            <tr key={s.id} className="transition-colors hover:bg-muted/30">
+                                                <td className="px-6 py-3">
+                                                    <p className="font-medium">
+                                                        {s.name} {s.id === currentUserId && <span className={PILL}>Tú</span>}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">{s.email}</p>
+                                                </td>
+                                                <td className="px-3 py-3">
+                                                    <StatePill active={s.status} />
+                                                </td>
+                                                <td className="px-3 py-3 text-xs text-muted-foreground">
+                                                    {s.last_login_at ? formatDateTime(s.last_login_at) : 'Nunca'}
+                                                </td>
+                                                <td className="px-3 py-3 text-xs text-muted-foreground">{formatDate(s.created_at)}</td>
+                                                <td className="px-6 py-3">
+                                                    <div className="flex justify-end">
+                                                        <ToggleButton admin={s} isSelf={s.id === currentUserId} onToggle={setToggleTarget} />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </TableScroll>
                         </div>
                     </>
                 )}

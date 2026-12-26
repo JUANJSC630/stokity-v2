@@ -262,7 +262,9 @@ export default function PrinterSettings() {
                                     <div className="flex items-center justify-between gap-3">
                                         <dt className="text-sm text-muted-foreground">Impresora seleccionada</dt>
                                         <dd className="text-sm font-medium">
-                                            {printer.selectedPrinter ?? <span className="text-muted-foreground italic">Ninguna</span>}
+                                            {printer.selectedPrinter || (
+                                                <span className="text-muted-foreground italic">Ninguna: elige una para empezar a imprimir</span>
+                                            )}
                                         </dd>
                                     </div>
                                     <div className="flex items-center justify-between gap-3">

@@ -265,7 +265,7 @@ describe('Password', () => {
 describe('Appearance', () => {
     it('offers the theme to everybody but the business settings only with the permission', () => {
         const { unmount } = render(<Appearance />);
-        expect(screen.getByText('Light')).toBeInTheDocument();
+        expect(screen.getByText('Claro')).toBeInTheDocument();
         expect(screen.queryByText('Colores del sistema')).not.toBeInTheDocument();
         expect(screen.queryByText('Imagen por defecto')).not.toBeInTheDocument();
         unmount();

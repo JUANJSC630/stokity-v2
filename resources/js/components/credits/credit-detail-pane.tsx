@@ -9,6 +9,7 @@ interface DetailProps {
     credit: CreditSale;
     canCancel: boolean;
     canUpdateInstallments: boolean;
+    hasOpenCashSession: boolean;
 }
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: DetailProps };
@@ -41,7 +42,12 @@ export function CreditDetailPane({ id }: { id: number }) {
                 const page = (await response.json()) as { props: DetailProps };
                 setState({
                     status: 'ready',
-                    data: { credit: page.props.credit, canCancel: page.props.canCancel, canUpdateInstallments: page.props.canUpdateInstallments },
+                    data: {
+                        credit: page.props.credit,
+                        canCancel: page.props.canCancel,
+                        canUpdateInstallments: page.props.canUpdateInstallments,
+                        hasOpenCashSession: page.props.hasOpenCashSession,
+                    },
                 });
             } catch (error) {
                 if ((error as Error).name !== 'AbortError') setState({ status: 'error' });

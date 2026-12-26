@@ -251,7 +251,8 @@ it('cash-sessions index correctly separates the branch axis from the view_all pe
     // A data_scope='all' custom role widens the BRANCH axis (isAdmin prop /
     // availableBranches / branch filter) without needing cash_sessions.view_all,
     // exactly like every other module's branch-scope check — but still can't
-    // see OTHER people's sessions, since that's the separate ownership axis.
+    // see OTHER people's closed sessions, since that's the separate ownership axis
+    // (the open ones it sees through cash_sessions.close_any).
     \Illuminate\Support\Facades\DB::table('roles')
         ->where('name', 'Encargado')
         ->update(['data_scope' => 'all']);
@@ -262,7 +263,7 @@ it('cash-sessions index correctly separates the branch axis from the view_all pe
 
         return \App\Models\CashSession::create([
             'branch_id' => $this->branchA->id, 'opened_by_user_id' => $someoneElse->id,
-            'status' => 'open', 'opening_amount' => 0, 'opened_at' => now(),
+            'status' => 'closed', 'opening_amount' => 0, 'opened_at' => now(), 'closed_at' => now(),
         ]);
     });
 

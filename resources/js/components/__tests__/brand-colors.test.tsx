@@ -37,6 +37,14 @@ describe('BrandColors', () => {
         expect(onLight).not.toBe(onDark);
     });
 
+    it('publishes a text color for the dark theme, apart from the brand color itself', () => {
+        env.business = { brand_color: '#1E3A8A' };
+        render(<BrandColors />);
+
+        expect(css()).toContain('--brand-primary: #1E3A8A');
+        expect(css()).toMatch(/--brand-text-on-dark: #(?!1e3a8a)[0-9a-f]{6}/);
+    });
+
     it('falls back to the default colors when the business has none', () => {
         render(<BrandColors />);
 

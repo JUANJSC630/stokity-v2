@@ -13,14 +13,21 @@ import PosIndex from '../index';
 const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
     moduleConfig: {} as Record<string, boolean>,
+    permissions: ['credits.create', 'sales.manage_pending'] as string[],
     play: vi.fn(),
+    printer: {} as Record<string, unknown>,
+    userId: 7,
 }));
 
 vi.mock('@inertiajs/react', () => ({
     router: { post: vi.fn(), patch: vi.fn(), delete: vi.fn(), visit: vi.fn() },
     Head: () => null,
     usePage: vi.fn(() => ({
-        props: { auth: { user: { id: 7, branch_id: 1 } }, flash: page.flash, business: { module_config: page.moduleConfig, brand_color: '#C4686F' } },
+        props: {
+            auth: { user: { id: page.userId, branch_id: 1 }, permissions: page.permissions },
+            flash: page.flash,
+            business: { module_config: page.moduleConfig, brand_color: '#C4686F' },
+        },
     })),
 }));
 vi.mock('@/layouts/app-layout', () => ({
@@ -43,7 +50,29 @@ vi.mock('@/hooks/use-printer', () => ({
         connect: vi.fn(),
         setSelectedPrinter: vi.fn(),
         printReceipt: vi.fn().mockResolvedValue(undefined),
+        ...page.printer,
     }),
+}));
+vi.mock('@/components/pos/client-picker', () => ({
+    ClientPicker: ({
+        clients,
+        value,
+        onChange,
+        disabled,
+    }: {
+        clients: { id: number; name: string }[];
+        value: string;
+        onChange: (id: string) => void;
+        disabled?: boolean;
+    }) => (
+        <select aria-label="Cliente" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+            {clients.map((client) => (
+                <option key={client.id} value={client.id}>
+                    {client.name}
+                </option>
+            ))}
+        </select>
+    ),
 }));
 vi.mock('@/components/PaymentMethodSelect', () => ({
     default: ({ onValueChange }: { onValueChange: (value: string) => void }) => (
@@ -162,7 +191,7 @@ const normalize = (text: string | null | undefined) => (text ?? '').replace(/\s/
 const hasText = (text: string) => (_: string, node: Element | null) => normalize(node?.textContent) === text && node?.children.length === 0;
 
 async function search(term: string) {
-    fireEvent.change(screen.getByPlaceholderText(/Buscar producto por nombre o código/), { target: { value: term } });
+    fireEvent.change(screen.getByLabelText('Buscar producto'), { target: { value: term } });
 }
 
 async function addProduct(term: string, name: string) {
@@ -212,8 +241,12 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
     page.flash = {};
     page.moduleConfig = {};
+    page.permissions = ['credits.create', 'sales.manage_pending'];
+    page.printer = {};
+    page.userId = 7;
     window.history.replaceState({}, '', '/pos');
     vi.stubGlobal(
         'fetch',
@@ -276,7 +309,7 @@ describe('POS: cart and totals', () => {
         await search('co');
         await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 2000 });
 
-        expect(screen.getByPlaceholderText(/Buscar producto por nombre o código/)).toHaveFocus();
+        expect(screen.getByLabelText('Buscar producto')).toHaveFocus();
         fireEvent.keyDown(window, { key: 'Enter' });
 
         expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toBeInTheDocument();
@@ -609,6 +642,226 @@ describe('POS: charging', () => {
     });
 });
 
+describe('POS: faster checkout', () => {
+    async function withCollar() {
+        const view = renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        return view;
+    }
+
+    it('charges the exact amount with F9 when nothing was typed as received', async () => {
+        await withCollar();
+        fireEvent.click(screen.getByRole('button', { name: 'método-efectivo' }));
+
+        fireEvent.keyDown(window, { key: 'F9' });
+
+        expect(lastPost().data).toMatchObject({ payment_method: 'cash', amount_paid: '45000.00', change_amount: '0.00', total: '45000.00' });
+    });
+
+    it('shows a single message per sale, which the next sale replaces', async () => {
+        await withCollar();
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+
+        await act(async () => {
+            lastPost().options.onSuccess?.({
+                props: { flash: { last_sale_id: 77, last_sale_code: 'V-77', success: 'Venta registrada exitosamente.' } },
+            });
+        });
+
+        expect(toast.success).toHaveBeenCalledTimes(1);
+        expect(toast.success).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ id: 'pos-sale' }));
+    });
+
+    it('leaves the message of a saved quote to the server', async () => {
+        await withCollar();
+        fireEvent.click(screen.getByRole('button', { name: /Guardar cotización/ }));
+
+        await act(async () => lastPost().options.onSuccess?.({ props: { flash: { success: 'Cotización guardada exitosamente.' } } }));
+
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
+    });
+
+    it('sends the notes with the sale and clears them after it', async () => {
+        await withCollar();
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar nota' }));
+        fireEvent.change(screen.getByLabelText('Nota de la venta'), { target: { value: 'Entregar a domicilio' } });
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+        expect(lastPost().data).toMatchObject({ notes: 'Entregar a domicilio' });
+
+        await act(async () => lastPost().options.onSuccess?.({ props: { flash: { last_sale_id: 77 } } }));
+        await addProduct('co', 'Collar de perlas Luna');
+        expect(screen.getByRole('button', { name: 'Agregar nota' })).toBeInTheDocument();
+    });
+
+    it('refreshes the stock after a rejected sale, marks the line and does not charge until it is fixed', async () => {
+        await withCollar();
+        fireEvent.click(screen.getByLabelText('Aumentar cantidad de Collar de perlas Luna'));
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+        vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => [{ ...products[0], stock: 1 }] } as unknown as Response);
+
+        await act(async () => {
+            lastPost().options.onError?.({ stock: 'sin stock' });
+            lastPost().options.onFinish?.();
+        });
+
+        expect(await screen.findByText(/Solo hay 1 disponible\. Corrígela o quita el producto/)).toBeInTheDocument();
+        fireEvent.click(submitButton());
+        expect(router.post).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(screen.getByLabelText('Disminuir cantidad de Collar de perlas Luna'));
+        fireEvent.click(submitButton());
+        expect(router.post).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('POS: unfinished sale kept in the tab', () => {
+    const savedKeys = () => Object.keys(sessionStorage).filter((key) => key.startsWith('stokity_pos_cart:'));
+    const saved = () => JSON.parse(sessionStorage.getItem(savedKeys()[0]) ?? 'null');
+
+    async function leaveUnfinished() {
+        const view = renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByLabelText('Aumentar cantidad de Collar de perlas Luna'));
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        view.unmount();
+    }
+
+    it('comes back after a reload with the client, and with the price and the stock of now', async () => {
+        await leaveUnfinished();
+        vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => [{ ...products[0], sale_price: 50000, stock: 2 }] } as unknown as Response);
+
+        renderPos();
+
+        expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna')).toHaveValue('2');
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 100.000');
+        expect(screen.getByLabelText('Aumentar cantidad de Collar de perlas Luna')).toBeDisabled();
+        expect(clientSelect().value).toBe('3');
+    });
+
+    it('writes only ids, never the name, the document or the notes', async () => {
+        const view = renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar nota' }));
+        fireEvent.change(screen.getByLabelText('Nota de la venta'), { target: { value: 'Llamar a Ana' } });
+        view.unmount();
+
+        expect(saved()).toEqual({
+            lines: [{ id: 11, quantity: 1 }],
+            clientId: '3',
+            discountType: 'none',
+            discountValue: '0',
+            pendingId: null,
+            sending: false,
+            lastSaleId: null,
+        });
+    });
+
+    it('is not shown to another user, who erases it by opening the POS', async () => {
+        await leaveUnfinished();
+        page.userId = 8;
+
+        renderPos();
+
+        await waitFor(() => expect(savedKeys()).toEqual([]));
+        expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
+    });
+
+    it('is forgotten once the sale is charged', async () => {
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        await waitFor(() => expect(savedKeys()).toHaveLength(1));
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+
+        await act(async () => lastPost().options.onSuccess?.({ props: { flash: { last_sale_id: 77 } } }));
+
+        expect(savedKeys()).toEqual([]);
+    });
+
+    it('is forgotten when sold on credit, even though that opens another page', async () => {
+        const view = renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        fireEvent.click(screen.getByRole('button', { name: /Vender a crédito/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Confirmar crédito/ }));
+        view.unmount();
+
+        act(() => lastPost().options.onSuccess?.({ props: {} }));
+
+        expect(savedKeys()).toEqual([]);
+    });
+
+    it('does not bring back a sale that went through while the page reloaded', async () => {
+        const view = renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+        expect(saved().sending).toBe(true);
+        view.unmount();
+        page.flash = { last_sale_id: 77 };
+
+        renderPos();
+
+        await waitFor(() => expect(savedKeys()).toEqual([]));
+        expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
+    });
+
+    it('warns to check the sales first when it cannot tell whether it was charged', async () => {
+        const view = renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+        view.unmount();
+
+        renderPos();
+
+        await screen.findByLabelText('Cantidad de Collar de perlas Luna');
+        expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Revisa en Ventas'), expect.any(Object));
+    });
+
+    it('keeps the prices of the quote that was open, and drops it when somebody already charged it', async () => {
+        const first = renderPos({ pendingSalesCount: 1 });
+        fireEvent.click(screen.getByTitle('Cotizaciones pendientes'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Cargar' }));
+        first.unmount();
+        const answer = (quotes: unknown[]) =>
+            vi.mocked(fetch).mockImplementation(
+                async (url) =>
+                    ({
+                        ok: true,
+                        json: async () => (String(url).includes('sales.pending') ? quotes : [{ ...products[0], sale_price: 60000 }]),
+                    }) as unknown as Response,
+            );
+
+        answer([pendingSale]);
+        const second = renderPos();
+        expect(await screen.findByText('Completando cotización')).toBeInTheDocument();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 40.500');
+        second.unmount();
+
+        answer([]);
+        renderPos();
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('La cotización que tenías abierta ya no está pendiente.'));
+        expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
+    });
+
+    it('stays saved when the server cannot be reached, for the next reload', async () => {
+        await leaveUnfinished();
+        vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+
+        const view = renderPos();
+        await act(async () => {});
+        view.unmount();
+
+        expect(saved().lines).toEqual([{ id: 11, quantity: 2 }]);
+    });
+});
+
 describe('POS: quotes (pending sales)', () => {
     it('saves the cart as a pending sale without payment', async () => {
         renderPos();
@@ -706,6 +959,13 @@ describe('POS: quotes panel and credit conditions', () => {
 });
 
 describe('POS: credit sales', () => {
+    it('does not offer to sell on credit without that permission', () => {
+        page.permissions = [];
+        renderPos();
+
+        expect(screen.queryByRole('button', { name: /Vender a crédito/ })).not.toBeInTheDocument();
+    });
+
     it('asks for a client other than the default one before selling on credit', async () => {
         renderPos();
         await addProduct('co', 'Collar de perlas Luna');
@@ -808,6 +1068,55 @@ describe('POS: cash register', () => {
         expect(router.post).not.toHaveBeenCalled();
     });
 
+    const withdraw = (amount: string) => {
+        fireEvent.click(within(screen.getByTestId('header-actions')).getByRole('button', { name: /^Caja ·/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Egreso de efectivo' }));
+        fireEvent.change(screen.getByLabelText('Monto *'), { target: { value: amount } });
+        fireEvent.change(screen.getByLabelText('Concepto *'), { target: { value: 'Pago proveedor' } });
+        fireEvent.submit(screen.getByRole('button', { name: 'Registrar' }).closest('form') as HTMLFormElement);
+    };
+    const lastPost = () => vi.mocked(router.post).mock.calls.at(-1) as unknown as [string, Record<string, unknown>, Record<string, CallableFunction>];
+
+    it('asks to confirm a withdrawal above the cash in the drawer and sends it again confirmed', async () => {
+        renderPos();
+        withdraw('80000');
+        expect(lastPost()[1]).toMatchObject({ type: 'cash_out', confirm_over_expected: false });
+
+        act(() => void lastPost()[2].onError({ over_expected: 'En esta caja debería haber $70.000 y vas a retirar $80.000.' }));
+        expect(await screen.findByText(/debería haber \$70\.000/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar egreso' }));
+
+        await waitFor(() => expect(router.post).toHaveBeenCalledTimes(2));
+        expect(lastPost()[1]).toMatchObject({ amount: '80000', confirm_over_expected: true });
+    });
+
+    it('does not send the withdrawal again when it is not confirmed', async () => {
+        renderPos();
+        withdraw('80000');
+        act(() => void lastPost()[2].onError({ over_expected: 'Hay menos.' }));
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+
+        await waitFor(() => expect(screen.queryByText('Hay menos.')).not.toBeInTheDocument());
+        expect(router.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps saying that cash is in no closing while the drawer is closed, only where it is optional', () => {
+        const notice = /el efectivo que cobres no entrará en ningún cierre/;
+        const { unmount } = renderPos({ currentSession: null });
+        expect(screen.getByText(notice)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir mi caja' }));
+        expect(screen.getByRole('dialog', { name: 'Abrir caja' })).toBeInTheDocument();
+        unmount();
+
+        const { unmount: strict } = renderPos({ currentSession: null, requireCashSession: true });
+        expect(screen.queryByText(notice)).not.toBeInTheDocument();
+        strict();
+
+        renderPos();
+        expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    });
+
     it('shows when the open cash register started and offers to close it', () => {
         renderPos();
 
@@ -830,5 +1139,40 @@ describe('POS: cash register', () => {
         renderPos();
 
         expect(screen.queryByText(/lleva más de 10 horas abierta/)).not.toBeInTheDocument();
+    });
+});
+
+describe('POS: automatic printing', () => {
+    async function sell() {
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByText('método-transferencia'));
+        fireEvent.click(submitButton());
+        act(() => lastPost().options.onSuccess?.({ props: { flash: { last_sale_id: 71, last_sale_code: 'V-71' } } }));
+    }
+
+    it.each([
+        ['with no chosen printer', { selectedPrinter: '' }, []],
+        ['with a chosen printer', { selectedPrinter: 'POS-58' }, [70, 71]],
+        ['with the option off', { selectedPrinter: 'POS-58', autoPrint: false }, []],
+    ])('%s, only the expected tickets come out', async (_, state, tickets) => {
+        const printReceipt = vi.fn().mockResolvedValue(undefined);
+        page.printer = { status: 'connected', autoPrint: true, printers: ['POS-58'], printReceipt, ...state };
+        // The flash of a reloaded page (sale 70) is the other place that prints.
+        page.flash = { last_sale_id: 70 };
+        renderPos();
+        await sell();
+
+        expect(printReceipt.mock.calls.map(([sale]) => sale)).toEqual(tickets);
+    });
+
+    it('does not print the last sale again when going back to the POS', async () => {
+        const printReceipt = vi.fn().mockResolvedValue(undefined);
+        page.printer = { status: 'connected', autoPrint: true, selectedPrinter: 'POS-58', printers: ['POS-58'], printReceipt };
+        page.flash = { last_sale_id: 70 };
+
+        renderPos().unmount();
+        renderPos();
+
+        expect(printReceipt).toHaveBeenCalledTimes(1);
     });
 });

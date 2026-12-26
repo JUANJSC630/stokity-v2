@@ -1,9 +1,10 @@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { UserMenuContent } from '../user-menu-content';
 
 import type { User } from '@/types';
+import { router } from '@inertiajs/react';
 
 beforeAll(() => {
     vi.stubGlobal('route', (name: string) => `/${name.replace('.', '/')}`);
@@ -42,5 +43,19 @@ describe('UserMenuContent', () => {
         renderMenu(makeUser('vendedor'));
 
         expect(screen.getByText('Cerrar sesión')).toBeInTheDocument();
+    });
+
+    it('al cerrar sesión borra la venta sin terminar guardada en la pestaña', () => {
+        sessionStorage.setItem('stokity_pos_cart:1:1:1', '{}');
+        sessionStorage.setItem('stokity_sidebar_scroll', '10');
+        renderMenu(makeUser('vendedor'));
+        router.flushAll = vi.fn();
+        const item = screen.getByText('Cerrar sesión');
+        // Only the menu's own handler matters here, not the request it would send.
+        item.addEventListener('click', (event) => event.preventDefault());
+
+        fireEvent.click(item);
+
+        expect(Object.keys(sessionStorage)).toEqual(['stokity_sidebar_scroll']);
     });
 });

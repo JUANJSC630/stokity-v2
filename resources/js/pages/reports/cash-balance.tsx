@@ -1,4 +1,5 @@
-import { DateField, FilterSelect, ReportKpi } from '@/components/reports/report-parts';
+import { DateField, FilterSelect, IncomeNote, ReportKpi } from '@/components/reports/report-parts';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
@@ -24,8 +25,13 @@ interface BranchBalance {
     branch_name: string;
     return_count: number;
     payment_rows: PaymentRow[];
+    cash_received: number;
+    cash_change: number;
+    cash_refunds: number;
     net_cash: number;
     total_revenue: number;
+    total_refunds: number;
+    net_revenue: number;
 }
 
 interface AvailableBranch {
@@ -40,24 +46,12 @@ interface Props {
     isAdmin: boolean;
 }
 
-const PAYMENT_LABELS: Record<string, string> = {
-    cash: 'Efectivo',
-    credit_card: 'Tarjeta de crédito',
-    debit_card: 'Tarjeta débito',
-    transfer: 'Transferencia',
-    nequi: 'Nequi',
-    daviplata: 'Daviplata',
-};
-
-function paymentLabel(code: string) {
-    return PAYMENT_LABELS[code] ?? code;
-}
-
 function formatCOP(value: number) {
     return formatCurrency(value);
 }
 
 export default function CashBalance({ data, filters, availableBranches, isAdmin }: Props) {
+    const paymentMethodLabel = usePaymentMethodLabel();
     const [date, setDate] = useState(filters.date);
     const [branchId, setBranchId] = useState(String(filters.branch_id ?? ''));
 
@@ -70,6 +64,7 @@ export default function CashBalance({ data, filters, availableBranches, isAdmin 
     }
 
     const grandTotal = data.reduce((s, b) => s + b.total_revenue, 0);
+    const grandRefunds = data.reduce((s, b) => s + b.total_refunds, 0);
     const grandNetCash = data.reduce((s, b) => s + b.net_cash, 0);
 
     return (
@@ -115,7 +110,16 @@ export default function CashBalance({ data, filters, availableBranches, isAdmin 
 
                 {data.length > 0 && (
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                        <ReportKpi label="Total ingresos" icon={<TrendingUp className="size-4" />} tone="text-green-700 dark:text-green-300">
+                        <ReportKpi
+                            label="Total ingresos"
+                            icon={<TrendingUp className="size-4" />}
+                            tone="text-green-700 dark:text-green-300"
+                            hint={
+                                grandRefunds > 0
+                                    ? `Menos ${formatCOP(grandRefunds)} en devoluciones: ${formatCOP(grandTotal - grandRefunds)}`
+                                    : 'Ventas pagadas y abonos de crédito'
+                            }
+                        >
                             {formatCOP(grandTotal)}
                         </ReportKpi>
                         <ReportKpi label="Efectivo neto en caja" icon={<Vault className="size-4" />} tone="text-amber-700 dark:text-amber-300">
@@ -125,6 +129,13 @@ export default function CashBalance({ data, filters, availableBranches, isAdmin 
                             {data.length}
                         </ReportKpi>
                     </div>
+                )}
+
+                {data.length > 0 && (
+                    <IncomeNote>
+                        Suma las ventas pagadas del día y los abonos de crédito. Resta las devoluciones registradas ese día, igual que Finanzas. No
+                        incluye la base ni los ingresos y egresos de los turnos: para contar el cajón usa el cierre de caja.
+                    </IncomeNote>
                 )}
 
                 {data.length === 0 ? (
@@ -161,7 +172,7 @@ export default function CashBalance({ data, filters, availableBranches, isAdmin 
                                     <tbody className="divide-y divide-border/40">
                                         {branch.payment_rows.map((row) => (
                                             <tr key={row.payment_method}>
-                                                <td className="py-2">{paymentLabel(row.payment_method)}</td>
+                                                <td className="py-2">{paymentMethodLabel(row.payment_method)}</td>
                                                 <td className="py-2 text-center text-muted-foreground">{row.sale_count}</td>
                                                 <td className="py-2 text-right font-medium tabular-nums">{formatCOP(row.revenue)}</td>
                                             </tr>
@@ -169,11 +180,14 @@ export default function CashBalance({ data, filters, availableBranches, isAdmin 
                                     </tbody>
                                 </table>
 
-                                {branch.payment_rows.some((r) => r.payment_method === 'cash') && (
+                                {(branch.cash_received > 0 || branch.cash_refunds > 0) && (
                                     <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-800 dark:bg-amber-900/20">
                                         <div>
                                             <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">Efectivo neto en caja</p>
-                                            <p className="text-[11px] text-amber-600 dark:text-amber-400">Cobrado − cambio entregado</p>
+                                            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                                                {formatCOP(branch.cash_received)} recibido − {formatCOP(branch.cash_change)} cambio
+                                                {branch.cash_refunds > 0 && <> − {formatCOP(branch.cash_refunds)} devuelto</>}
+                                            </p>
                                         </div>
                                         <span className="text-base font-bold text-amber-700 tabular-nums dark:text-amber-300">
                                             {formatCOP(branch.net_cash)}
@@ -185,7 +199,8 @@ export default function CashBalance({ data, filters, availableBranches, isAdmin 
                                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                         <RotateCcw className="size-3.5 text-red-400" aria-hidden="true" />
                                         <span>
-                                            {branch.return_count} {branch.return_count === 1 ? 'devolución registrada' : 'devoluciones registradas'}
+                                            {branch.return_count} {branch.return_count === 1 ? 'devolución registrada' : 'devoluciones registradas'}{' '}
+                                            por {formatCOP(branch.total_refunds)}
                                         </span>
                                     </div>
                                 )}

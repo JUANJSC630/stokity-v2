@@ -226,4 +226,27 @@ describe('VariablePriceDialog', () => {
 
         expect(onChange).toHaveBeenCalledWith(35000);
     });
+
+    it('confirms with Enter', () => {
+        const onConfirm = vi.fn();
+        render(<VariablePriceDialog productName="Arreglo" value={20000} onChange={vi.fn()} onConfirm={onConfirm} onCancel={vi.fn()} />);
+
+        fireEvent.submit(screen.getByRole('textbox', { name: 'Precio del servicio' }).closest('form') as HTMLFormElement);
+
+        expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a negative price instead of dropping the sign', () => {
+        const onChange = vi.fn();
+        render(<VariablePriceDialog productName="Arreglo" value={0} onChange={onChange} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+        const price = screen.getByRole('textbox', { name: 'Precio del servicio' });
+
+        // Typed key by key, as a person does.
+        fireEvent.change(price, { target: { value: '-' } });
+        fireEvent.change(price, { target: { value: `${(price as HTMLInputElement).value}500` } });
+
+        expect(price).toHaveValue('-500');
+        expect(onChange).toHaveBeenLastCalledWith(0);
+        expect(screen.getByRole('alert')).toHaveTextContent('El precio no puede ser negativo.');
+    });
 });
