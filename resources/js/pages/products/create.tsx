@@ -166,8 +166,13 @@ export default function Create({
     // Manejar envío del formulario
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!salePriceTouched) {
+        const allowsZeroPrice = form.data.type === 'servicio' && form.data.variable_price;
+        if (!allowsZeroPrice && !salePriceTouched) {
             form.setError('sale_price', 'El precio de venta es obligatorio.');
+            return;
+        }
+        if (!allowsZeroPrice && !(Number(form.data.sale_price) > 0)) {
+            form.setError('sale_price', 'El precio de venta debe ser mayor que 0.');
             return;
         }
         if (form.data.tax === '') {

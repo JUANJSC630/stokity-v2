@@ -18,6 +18,11 @@ use Illuminate\Validation\Rule;
 class ProductRequest extends FormRequest
 {
     /**
+     * Largest price the decimal(10,2) price columns can hold.
+     */
+    public const MAX_PRICE = 99999999.99;
+
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -71,8 +76,8 @@ class ProductRequest extends FormRequest
             'description' => 'nullable|string',
             'type' => 'sometimes|in:producto,servicio',
             'variable_price' => 'boolean',
-            'purchase_price' => 'nullable|numeric|min:0',
-            'sale_price' => 'required|numeric|min:0',
+            'purchase_price' => 'nullable|numeric|min:0|max:'.self::MAX_PRICE,
+            'sale_price' => ['required', 'numeric', $this->allowsZeroSalePrice() ? 'min:0' : 'gt:0', 'max:'.self::MAX_PRICE],
             'discount_percent' => 'nullable|numeric|min:0|max:99.99',
             'discount_ends_on' => 'nullable|date',
             'commission_percent' => 'nullable|numeric|min:0|max:100',
@@ -123,10 +128,23 @@ class ProductRequest extends FormRequest
         return [
             'suppliers' => 'array',
             'suppliers.*.supplier_id' => ['required', TenantExists::in('suppliers')->where('branch_id', $branchId)],
-            'suppliers.*.purchase_price' => 'nullable|numeric|min:0',
+            'suppliers.*.purchase_price' => 'nullable|numeric|min:0|max:'.self::MAX_PRICE,
             'suppliers.*.supplier_code' => 'nullable|string|max:100',
             'suppliers.*.is_default' => 'boolean',
         ];
+    }
+
+    /**
+     * Only a variable-price service may keep a base price of 0: the seller
+     * types the real price on every sale.
+     */
+    private function allowsZeroSalePrice(): bool
+    {
+        $product = $this->route('product');
+        $type = $this->input('type', $product->type ?? 'producto');
+        $variablePrice = $this->has('variable_price') ? $this->boolean('variable_price') : (bool) $product?->variable_price;
+
+        return $type === 'servicio' && $variablePrice;
     }
 
     private function savesSuppliers(): bool
@@ -192,6 +210,10 @@ class ProductRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'sale_price.gt' => 'El precio de venta debe ser mayor que 0.',
+            'sale_price.max' => 'El precio de venta no puede superar $99.999.999.',
+            'purchase_price.max' => 'El precio de compra no puede superar $99.999.999.',
+            'suppliers.*.purchase_price.max' => 'El precio del proveedor no puede superar $99.999.999.',
             'code.max' => 'El código no puede tener más de 50 caracteres.',
             'tag_ids.max' => 'Un producto puede tener hasta '.ProductTag::MAX_PER_PRODUCT.' etiquetas.',
             ...app(PresentationService::class)->messages(),

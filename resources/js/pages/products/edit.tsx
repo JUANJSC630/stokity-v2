@@ -139,6 +139,11 @@ export default function EditProduct({
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        const allowsZeroPrice = isService && form.data.variable_price;
+        if (!allowsZeroPrice && !(Number(form.data.sale_price) > 0)) {
+            form.setError('sale_price', 'El precio de venta debe ser mayor que 0.');
+            return;
+        }
         form.post(`/products/${product.id}`, { forceFormData: true });
     };
 
@@ -347,7 +352,10 @@ export default function EditProduct({
                                             : 'Precio fijo aplicado en el POS.'
                                         : 'Precio al que se vende al cliente.'
                                 }
-                                onChange={(v) => form.setData('sale_price', v)}
+                                onChange={(v) => {
+                                    form.setData('sale_price', v);
+                                    form.clearErrors('sale_price');
+                                }}
                             />
                             <TaxField
                                 value={form.data.tax}
