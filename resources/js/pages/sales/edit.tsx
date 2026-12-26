@@ -6,6 +6,7 @@ import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
@@ -68,6 +69,7 @@ function unformatCOP(value: string) {
 export default function Edit({ sale, branches, clients, sellers }: Props) {
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const onBrand = useOnBrandColor();
+    const { can } = usePermissions();
 
     // Prevenir scroll del mouse en inputs de tipo número
     useEffect(() => {
@@ -205,6 +207,7 @@ export default function Edit({ sale, branches, clients, sellers }: Props) {
                             onValueChange={(value) => form.setData('seller_id', value)}
                             options={sellers}
                             placeholder="Seleccione vendedor"
+                            disabled={!can('sales.assign_seller')}
                         />
                     </LabeledField>
 

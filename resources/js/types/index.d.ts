@@ -298,6 +298,8 @@ export interface Sale {
     code: string;
     client_id: number;
     seller_id: number;
+    /** Name of who wrote the quote, when somebody else charged it (sale detail). */
+    quoted_by?: string | null;
     tax: number;
     discount_type: 'none' | 'percentage' | 'fixed';
     discount_value: number;

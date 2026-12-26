@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     Link: 'a',
     useForm: () => form,
-    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' } } })),
+    usePage: vi.fn(() => ({ props: { business: { brand_color: '#C4686F' }, auth: { permissions: [] } } })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/components/PaymentMethodSelect', () => ({ default: () => <div data-testid="payment-method" /> }));
@@ -79,6 +79,18 @@ beforeEach(() => {
 });
 
 describe('Sales edit', () => {
+    it('lets only a user who can assign sellers change whose sale it is', () => {
+        const { unmount } = render(<Edit {...props} />);
+        expect(screen.getByRole('combobox', { name: /Vendedor/ })).toBeDisabled();
+        unmount();
+
+        vi.mocked(usePage).mockReturnValue({
+            props: { business: { brand_color: '#C4686F' }, auth: { permissions: ['sales.assign_seller'] } },
+        } as never);
+        render(<Edit {...props} />);
+        expect(screen.getByRole('combobox', { name: /Vendedor/ })).toBeEnabled();
+    });
+
     it('shows the sale code, the live total and the amounts as pesos', () => {
         render(<Edit {...props} />);
 

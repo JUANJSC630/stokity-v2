@@ -296,6 +296,12 @@ describe('Sales show', () => {
         expect(toast.error).not.toHaveBeenCalled();
     });
 
+    it('names who wrote the quote when somebody else charged it', () => {
+        renderShow({ quoted_by: 'Juan' });
+
+        expect(screen.getByText('Cotizada por').parentElement).toHaveTextContent('Juan');
+    });
+
     it('survives a sale without products or client', () => {
         renderShow({ saleProducts: [], client: null, client_id: 0, seller: null, notes: null });
 

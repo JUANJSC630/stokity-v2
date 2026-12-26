@@ -184,6 +184,9 @@ class DefaultRoleProvisioner
      * the same reason as clients.wholesale.manage: admin-only per product
      * decision, not tied to a pre-existing gate.
      *
+     * sales.assign_seller is excluded: whose sale it is decides commissions
+     * and the cash count, so only the administrator reassigns it.
+     *
      * sales.view_audit is excluded too, same reasoning as sales.update/
      * sales.delete right above it: only whoever can edit/cancel a sale
      * should see the trail of who did that and when.
@@ -197,7 +200,7 @@ class DefaultRoleProvisioner
             'settings.business.view', 'settings.business.update', 'settings.ticket.update',
             'settings.appearance.update', 'settings.printer.manage',
             'settings.roles.manage', 'settings.modules.manage',
-            'sales.view_deleted', 'sales.update', 'sales.delete', 'sales.view_audit', 'reports.branches.view',
+            'sales.view_deleted', 'sales.update', 'sales.delete', 'sales.view_audit', 'sales.assign_seller', 'reports.branches.view',
             // What each seller earns is the administrator's to see (and to share from the role editor).
             'commissions.view', 'commissions.view_own',
             'cash_sessions.view_all',
