@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { toDateInput } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { AlertTriangle, ChevronDown, Download, ExternalLink } from 'lucide-react';
@@ -63,7 +64,7 @@ export function LowStockProducts({ products }: LowStockProductsProps) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `stock-bajo-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `stock-bajo-${toDateInput()}.csv`;
         a.click();
         URL.revokeObjectURL(url);
     }, [products]);

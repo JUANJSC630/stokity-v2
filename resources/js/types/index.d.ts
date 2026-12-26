@@ -6,6 +6,8 @@ export interface Auth {
     // Empty for guests and for the platform super-admin, who has no tenant
     // context/roles — see IdentifyTenant and HandleInertiaRequests.
     permissions: string[];
+    // The tenant role as it is named in Configuración → Roles; null without one (guests, super-admin, unmigrated users).
+    roleName?: string | null;
 }
 
 export interface BreadcrumbItem {
@@ -296,6 +298,8 @@ export interface Sale {
     code: string;
     client_id: number;
     seller_id: number;
+    /** Name of who wrote the quote, when somebody else charged it (sale detail). */
+    quoted_by?: string | null;
     tax: number;
     discount_type: 'none' | 'percentage' | 'fixed';
     discount_value: number;
@@ -492,12 +496,12 @@ export interface CreditPayment {
     credit_sale_id: number;
     amount: number;
     payment_method: string;
-    registered_by: number;
+    /** Loaded with its relation, which replaces the id under the same key. */
+    registered_by: { id: number; name: string } | null;
     cash_movement_id: number | null;
     payment_date: string;
     notes: string | null;
     created_at: string;
-    registered_by_user?: { id: number; name: string } | null;
 }
 
 export interface ExpenseCategory {

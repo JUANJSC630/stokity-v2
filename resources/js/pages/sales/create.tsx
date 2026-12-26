@@ -12,6 +12,7 @@ import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct, searchProductsByCode } from '@/lib/barcode-scanner';
 import { formatCurrency } from '@/lib/format';
+import { saleTotals } from '@/lib/sale-totals';
 import { cn } from '@/lib/utils';
 import { type Branch, type BreadcrumbItem, type Client, type User } from '@/types';
 import type { Product } from '@/types/product';
@@ -265,26 +266,17 @@ export default function Create({ branches, clients }: Props) {
     }
 
     function recalculateTotals(discountType = form.data.discount_type, discountVal = form.data.discount_value) {
-        const net = saleProducts.reduce((sum, sp) => sum + sp.subtotal, 0);
-
-        // Calcular impuesto por producto
-        const tax = saleProducts.reduce((sum, sp) => {
-            const productTax = sp.product.tax || 0;
-            return sum + sp.subtotal * (productTax / 100);
-        }, 0);
-
-        const gross = net + tax;
-        const dVal = parseFloat(discountVal) || 0;
-        const discountAmount =
-            discountType === 'percentage' ? Math.round(gross * (dVal / 100) * 100) / 100 : discountType === 'fixed' ? Math.min(dVal, gross) : 0;
-
-        const total = Math.max(0, gross - discountAmount);
+        const { net, tax, discount, total } = saleTotals(
+            saleProducts.map((sp) => ({ subtotal: sp.subtotal, tax: sp.product.tax })),
+            discountType,
+            discountVal,
+        );
 
         form.setData((prev) => ({
             ...prev,
             net: net.toFixed(2),
             tax: tax.toFixed(2),
-            discount_amount: discountAmount.toFixed(2),
+            discount_amount: discount.toFixed(2),
             total: total.toFixed(2),
         }));
 

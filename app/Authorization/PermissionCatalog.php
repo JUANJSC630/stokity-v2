@@ -284,6 +284,8 @@ class PermissionCatalog
             'sales.update' => ['module' => 'sales', 'label' => 'Editar ventas', 'requires' => ['sales.view']],
             'sales.delete' => ['module' => 'sales', 'label' => 'Eliminar ventas', 'requires' => ['sales.view']],
             'sales.manage_pending' => ['module' => 'sales', 'label' => 'Completar/editar ventas pendientes', 'requires' => ['sales.create']],
+            'sales.delete_quotes' => ['module' => 'sales', 'label' => 'Eliminar cotizaciones de otros usuarios', 'requires' => ['sales.manage_pending']],
+            'sales.assign_seller' => ['module' => 'sales', 'label' => 'Registrar ventas a nombre de otro vendedor', 'requires' => ['sales.create']],
             'sales.view_deleted' => ['module' => 'sales', 'label' => 'Ver ventas eliminadas', 'requires' => ['sales.delete']],
             'sales.refund' => ['module' => 'sales', 'label' => 'Registrar devoluciones', 'requires' => ['sales.view']],
             'sales.view_profit' => ['module' => 'sales', 'label' => 'Ver utilidad de la venta', 'type' => 'field', 'requires' => ['sales.view']],

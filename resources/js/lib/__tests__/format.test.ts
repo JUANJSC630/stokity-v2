@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { formatCurrency, formatDate, formatDateOnly, formatDateTime, formatRelativeTime, formatTime } from '../format';
+import { describe, expect, it, vi } from 'vitest';
+import { formatCurrency, formatDate, formatDateOnly, formatDateTime, formatRelativeTime, formatTime, toDateInput, toDateTimeInput } from '../format';
 
 describe('formatDate', () => {
     it('formats an ISO string', () => {
@@ -140,5 +140,21 @@ describe('formatDateOnly', () => {
         expect(formatDateOnly(null)).toBe('—');
         expect(formatDateOnly(undefined)).toBe('—');
         expect(formatDateOnly('hoy')).toBe('—');
+    });
+});
+
+describe('values of date fields', () => {
+    it('gives the day and time of Bogotá', () => {
+        expect(toDateInput('2026-12-24T17:59:27Z')).toBe('2026-12-24');
+        expect(toDateTimeInput('2026-12-24T17:59:27Z')).toBe('2026-12-24T12:59');
+        expect(toDateTimeInput('2026-12-24T05:00:00Z')).toBe('2026-12-24T00:00');
+    });
+
+    it('stays on the same day after 7 p. m., when it is already tomorrow in UTC', () => {
+        vi.useFakeTimers({ now: new Date('2026-12-25T01:30:00Z') });
+
+        expect(toDateInput()).toBe('2026-12-24');
+
+        vi.useRealTimers();
     });
 });

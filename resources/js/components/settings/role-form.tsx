@@ -84,7 +84,10 @@ export function RoleForm({
                 </LabeledField>
             </FormPanel>
 
-            <SettingsSection title="Permisos" description="Marca lo que este rol puede hacer. Al elegir un permiso se activan los que necesita.">
+            <SettingsSection
+                title="Permisos"
+                description="Marca lo que este rol puede hacer. Al elegir un permiso se marcan los que necesita, y siguen marcados mientras los necesite."
+            >
                 <PermissionMatrix permissionsByModule={permissionsByModule} selected={selected} onChange={onSelectedChange} disabled={processing} />
                 <InputError message={errors.permissions} className="mt-2" />
             </SettingsSection>

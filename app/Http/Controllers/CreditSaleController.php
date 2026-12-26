@@ -14,6 +14,7 @@ use App\Services\Credit\CreditService;
 use App\Services\SalePricingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class CreditSaleController extends Controller
@@ -148,6 +149,10 @@ class CreditSaleController extends Controller
             'items.*.subtotal' => 'required|numeric|min:0',
         ]);
 
+        if ($validated['type'] === CreditSale::TYPE_HOLD && (float) ($validated['initial_payment'] ?? 0) > 0) {
+            return back()->withErrors(['initial_payment' => 'Un crédito reservado no recibe abono inicial. Elige «Separado» si el cliente deja dinero.']);
+        }
+
         $priced = $this->pricing->priceLines(
             $user,
             array_map(fn ($item) => ['id' => $item['product_id'], 'quantity' => $item['quantity'], 'price' => $item['unit_price']], $validated['items']),
@@ -162,27 +167,32 @@ class CreditSaleController extends Controller
         ], $priced['lines']);
 
         try {
-            $credit = $this->creditService->create($validated, $validated['items'], $user);
+            // Together, so a first abono that is refused does not leave the credit created without it
+            $credit = DB::transaction(function () use ($validated, $user) {
+                $credit = $this->creditService->create($validated, $validated['items'], $user);
 
-            // Register initial payment if provided
-            if (! empty($validated['initial_payment']) && $validated['initial_payment'] > 0) {
-                $activePaymentMethods = PaymentMethod::where('is_active', true)->pluck('code')->toArray();
-                $method = $validated['initial_payment_method'] ?? 'efectivo';
+                // Register initial payment if provided
+                if (! empty($validated['initial_payment']) && $validated['initial_payment'] > 0) {
+                    $activePaymentMethods = PaymentMethod::where('is_active', true)->pluck('code')->toArray();
+                    $method = $validated['initial_payment_method'] ?? 'efectivo';
 
-                if (! in_array($method, $activePaymentMethods)) {
-                    $method = $activePaymentMethods[0] ?? 'efectivo';
+                    if (! in_array($method, $activePaymentMethods)) {
+                        $method = $activePaymentMethods[0] ?? 'efectivo';
+                    }
+
+                    $this->paymentService->register(
+                        credit: $credit,
+                        amount: $validated['initial_payment'],
+                        paymentMethod: $method,
+                        user: $user,
+                        notes: 'Abono inicial',
+                    );
+
+                    $credit->refresh();
                 }
 
-                $this->paymentService->register(
-                    credit: $credit,
-                    amount: $validated['initial_payment'],
-                    paymentMethod: $method,
-                    user: $user,
-                    notes: 'Abono inicial',
-                );
-
-                $credit->refresh();
-            }
+                return $credit;
+            });
 
             return redirect()->route('credits.show', $credit)
                 ->with('success', 'Crédito registrado exitosamente.');
@@ -216,6 +226,7 @@ class CreditSaleController extends Controller
         return Inertia::render('credits/show', [
             'credit' => $credit,
             'paymentMethods' => $paymentMethods,
+            'hasOpenCashSession' => CashSession::getOpenForUser($user->id, $credit->branch_id) !== null,
             'canCancel' => $user->can('credits.cancel'),
             'canUpdateInstallments' => $user->can('credits.update')
                 && $credit->type === CreditSale::TYPE_INSTALLMENTS

@@ -55,6 +55,21 @@ describe('PendingQuotesSheet', () => {
         expect(props.onDelete).toHaveBeenCalledWith(props.quotes[0]);
     });
 
+    it('says whose each quote is and only offers to delete the ones the user may delete', () => {
+        sheet({
+            quotes: [
+                quote(1, { created_by: 'Juan', is_own: false, can_delete: false }),
+                quote(2, { created_by: 'Kelly', is_own: true, can_delete: true }),
+            ],
+        });
+
+        const [other, own] = screen.getAllByRole('listitem');
+        expect(other).toHaveTextContent('De Juan');
+        expect(within(other).queryByRole('button', { name: /Eliminar/ })).not.toBeInTheDocument();
+        expect(own).toHaveTextContent('Tuya');
+        expect(within(own).getByRole('button', { name: /Eliminar/ })).toBeInTheDocument();
+    });
+
     it('shows a loading hint instead of the list', () => {
         sheet({ loading: true });
 

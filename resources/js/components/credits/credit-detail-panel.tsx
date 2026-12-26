@@ -1,6 +1,7 @@
 import { paymentMethodLabel } from '@/components/sales/sale-status';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type CreditSale } from '@/types';
@@ -19,6 +20,8 @@ interface CreditDetailPanelProps {
     credit: CreditSale;
     canCancel: boolean;
     canUpdateInstallments: boolean;
+    /** Whether the user has a drawer open in the branch of the credit, so a cash abono is counted in it. */
+    hasOpenCashSession: boolean;
     /** The page shows a single credit (h1); inside a master-detail it is a section (h2). */
     headingLevel?: 1 | 2;
 }
@@ -45,8 +48,9 @@ function Section({ title, icon, children, className }: { title: string; icon: Re
 }
 
 /** Everything about one credit: balance and plan, facts, products and the abono history, with its actions. */
-export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, headingLevel = 1 }: CreditDetailPanelProps) {
+export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, hasOpenCashSession, headingLevel = 1 }: CreditDetailPanelProps) {
     const onBrand = useOnBrandColor();
+    const { can } = usePermissions();
     const [paymentOpen, setPaymentOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
     const [editPlanOpen, setEditPlanOpen] = useState(false);
@@ -71,7 +75,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, he
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
-                    {isActive && (
+                    {isActive && can('credits.register_payment') && (
                         <button
                             type="button"
                             onClick={() => setPaymentOpen(true)}
@@ -172,7 +176,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, he
                                     <p className="mt-0.5 text-xs text-muted-foreground">
                                         {format(new Date(payment.payment_date), 'd MMM yyyy, h:mm a', { locale: es })}
                                         {' — '}
-                                        {payment.registered_by_user?.name ?? 'Usuario'}
+                                        {payment.registered_by?.name ?? 'Usuario eliminado'}
                                     </p>
                                     {payment.notes && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground italic">{payment.notes}</p>}
                                 </li>
@@ -207,7 +211,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, he
                 </Section>
             </div>
 
-            <AbonoDialog open={paymentOpen} onClose={() => setPaymentOpen(false)} credit={credit} />
+            <AbonoDialog open={paymentOpen} onClose={() => setPaymentOpen(false)} credit={credit} hasOpenCashSession={hasOpenCashSession} />
             <CancelCreditDialog open={cancelOpen} onClose={() => setCancelOpen(false)} credit={credit} />
             {canUpdateInstallments && <EditPlanDialog open={editPlanOpen} onClose={() => setEditPlanOpen(false)} credit={credit} />}
         </div>
