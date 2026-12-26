@@ -324,13 +324,15 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
 
                 {countsIncome ? (
                     <IncomeNote>
-                        Ingresos Totales suma las ventas completadas y los abonos de crédito; una venta a crédito no suma por sí sola. No resta las
-                        devoluciones{refunded > 0 ? ` del período (${formatCurrency(refunded)})` : ''}: los ingresos después de devoluciones están en
-                        Finanzas.
+                        Ingresos Totales suma las ventas completadas (también las que luego se devolvieron) y los abonos de crédito; una venta a
+                        crédito no suma por sí sola. No resta las devoluciones{refunded > 0 ? ` del período (${formatCurrency(refunded)})` : ''}:
+                        Ingresos Totales menos devoluciones es lo que muestra Finanzas como ingresos netos.
                     </IncomeNote>
                 ) : (
                     <IncomeNote>
-                        Con estos filtros se cuentan solo las ventas, también las que fueron a crédito, sin sumar abonos ni restar devoluciones.
+                        Con estos filtros se cuentan solo las ventas, también las que fueron a crédito, sin sumar abonos ni restar devoluciones. Una
+                        venta devuelta por completo figura como cancelada si filtras por ese estado, y como completada (ingreso de su día) en el
+                        reporte sin filtros.
                     </IncomeNote>
                 )}
 

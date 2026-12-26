@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\DateRangeRequest;
 use App\Models\Branch;
 use App\Models\CreditPayment;
 use App\Models\Expense;
@@ -12,7 +13,6 @@ use App\Models\SaleReturn;
 use App\Services\Credit\CreditPaymentIncome;
 use App\Services\SaleRefunds;
 use App\Tenancy\TenantManager;
-use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +23,7 @@ class FinanceController extends Controller
 {
     private const INCOME_ENTRIES_LIMIT = 100;
 
-    public function summary(Request $request): Response
+    public function summary(DateRangeRequest $request): Response
     {
         $user = Auth::user();
         // Scopes raw DB::table() queries below, which bypass the BelongsToTenant scope.
@@ -282,7 +282,7 @@ class FinanceController extends Controller
     /**
      * @return array{0: Carbon, 1: Carbon, 2: string}
      */
-    private function resolvePeriod(Request $request): array
+    private function resolvePeriod(DateRangeRequest $request): array
     {
         $tz = 'America/Bogota';
 

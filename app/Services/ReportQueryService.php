@@ -11,10 +11,21 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ReportQueryService
 {
     private const CACHE_TTL = 900; // 15 minutes
+
+    /** @var array<int|string, int> */
+    private static array $scheduledBumps = [];
+
+    /** The version read for the tenant of this request, so each cached figure of a page does not ask the cache again. */
+    private ?string $versionOfRequest = null;
+
+    private ?string $versionMemoStamp = null;
+
+    private static int $bumps = 0;
 
     /**
      * Current tenant id, used to scope raw DB::table() queries (which bypass the
@@ -31,7 +42,72 @@ class ReportQueryService
      */
     private function cacheKey(string $name, array $filters): string
     {
-        return 'report_'.($this->tenantId() ?? 'none')."_{$name}_".md5(serialize($filters));
+        $tenant = $this->tenantId();
+
+        return 'report_'.($tenant ?? 'none').'_v'.$this->versionForThisRequest($tenant)."_{$name}_".md5(serialize($filters));
+    }
+
+    /**
+     * Read once per request (and per bump), not once per cached figure of the page.
+     */
+    private function versionForThisRequest(int|string|null $tenant): string
+    {
+        $stamp = spl_object_id(request()).':'.self::$bumps.':'.($tenant ?? 'none');
+
+        if ($this->versionMemoStamp !== $stamp || $this->versionOfRequest === null) {
+            $this->versionOfRequest = self::cacheVersion($tenant);
+            $this->versionMemoStamp = $stamp;
+        }
+
+        return $this->versionOfRequest;
+    }
+
+    /**
+     * The version a tenant's report caches were built under. Bumping it (see bumpCacheVersion) leaves every
+     * cached figure of that tenant behind at once, so a sale, return or abono shows in the next report.
+     */
+    public static function cacheVersion(int|string|null $tenantId): string
+    {
+        return (string) Cache::get(self::versionKey($tenantId), '0');
+    }
+
+    public static function bumpCacheVersion(int|string|null $tenantId): void
+    {
+        Cache::forever(self::versionKey($tenantId), (string) Str::uuid());
+        self::$bumps++;
+    }
+
+    /**
+     * Bumps the version once the running transaction commits, however many models of the tenant were saved in it.
+     */
+    public static function bumpCacheVersionAfterCommit(int|string|null $tenantId): void
+    {
+        $key = $tenantId ?? 'none';
+
+        if (isset(self::$scheduledBumps[$key])) {
+            return;
+        }
+
+        self::$scheduledBumps[$key] = DB::transactionLevel();
+
+        DB::afterCommit(static function () use ($tenantId, $key): void {
+            unset(self::$scheduledBumps[$key]);
+            self::bumpCacheVersion($tenantId);
+        });
+    }
+
+    /**
+     * A rolled back transaction drops the bumps scheduled at a deeper level than the one left, so those can be
+     * scheduled again; the bumps of the transactions still open stay.
+     */
+    public static function forgetScheduledBumps(int $openLevel = -1): void
+    {
+        self::$scheduledBumps = array_filter(self::$scheduledBumps, static fn (int $level): bool => $level <= $openLevel);
+    }
+
+    private static function versionKey(int|string|null $tenantId): string
+    {
+        return 'report_version_'.($tenantId ?? 'none');
     }
 
     /**
@@ -143,7 +219,7 @@ class ReportQueryService
             $results = DB::table('sales')
                 ->join('sale_products', 'sales.id', '=', 'sale_products.sale_id')
                 ->join('products', 'sale_products.product_id', '=', 'products.id')
-                ->where('sales.status', 'completed')
+                ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
                 ->whereNull('sales.deleted_at')
                 ->when($this->tenantId(), fn ($q, $tid) => $q
                     ->where('sales.tenant_id', $tid)
@@ -314,13 +390,16 @@ class ReportQueryService
     }
 
     /**
-     * Sales grouped by time period (day/week/month/year).
+     * Sales grouped by time period (day/week/month/year). A sale returned in full counts as completed, as in the
+     * summary, unless the status filter asks for another status (cancelled, pending, credit_pending), where it
+     * keeps its own; with $leaveCreditSalesOut the sales of a credit are left out too (their abonos are the income),
+     * which is how the general report's rows add up to its headline.
      */
-    public function getSalesByPeriod(array $filters, string $groupBy = 'day'): \Illuminate\Support\Collection
+    public function getSalesByPeriod(array $filters, string $groupBy = 'day', bool $leaveCreditSalesOut = false): \Illuminate\Support\Collection
     {
-        $cacheKey = $this->cacheKey('sales_by_period', $filters).'_'.$groupBy;
+        $cacheKey = $this->cacheKey('sales_by_period', $filters).'_'.$groupBy.($leaveCreditSalesOut ? '_nocredit' : '');
 
-        return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters, $groupBy): \Illuminate\Support\Collection {
+        return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters, $groupBy, $leaveCreditSalesOut): \Illuminate\Support\Collection {
             $query = DB::table('sales')
                 ->whereNull('sales.deleted_at');
 
@@ -351,20 +430,29 @@ class ReportQueryService
 
             $query->whereIn('sales.status', ['completed', 'cancelled', 'credit_pending']);
 
+            $foldsReturned = in_array($filters['status'] ?: 'completed', ['completed', 'all'], true);
+            $bucket = $foldsReturned
+                ? "CASE WHEN sales.status = 'cancelled' AND EXISTS (SELECT 1 FROM sale_returns WHERE sale_returns.sale_id = sales.id) THEN 'completed' ELSE sales.status END"
+                : 'sales.status';
+
+            if ($leaveCreditSalesOut && $this->countsCreditIncome($filters)) {
+                $query->whereRaw("NOT (sales.credit_sale_id IS NOT NULL AND {$bucket} = 'completed')");
+            }
+
             $dateFormat = $this->getDateFormat($groupBy);
 
             return $query->select([
                 DB::raw("DATE_FORMAT(sales.date, '{$dateFormat}') as period"),
-                'sales.status',
+                DB::raw("{$bucket} as bucket"),
                 DB::raw('COUNT(*) as total_sales'),
                 DB::raw('COALESCE(SUM(sales.total), 0) as total_amount'),
                 DB::raw('COALESCE(SUM(sales.net), 0) as net_amount'),
                 DB::raw('COALESCE(SUM(sales.tax), 0) as tax_amount'),
                 DB::raw('COALESCE(AVG(sales.total), 0) as average_sale'),
             ])
-                ->groupBy('period', 'sales.status')
+                ->groupBy('period', 'bucket')
                 ->orderBy('period')
-                ->orderBy('sales.status')
+                ->orderBy('bucket')
                 ->get()
                 ->groupBy('period')
                 ->map(function ($periodGroup) {
@@ -389,7 +477,7 @@ class ReportQueryService
                     ];
 
                     foreach ($periodGroup as $item) {
-                        $status = $item->status;
+                        $status = $item->bucket;
                         $result[$status] = [
                             'total_sales' => (int) $item->total_sales,
                             'total_amount' => (float) $item->total_amount,
@@ -425,6 +513,25 @@ class ReportQueryService
     }
 
     /**
+     * The headline figures of the general report, taken from the very summary the screen shows (credit
+     * sales left out, their abonos added as income) so the screen, the CSV and the PDF never disagree.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{total_sales: int, total_amount: float, average_sale: float, credit_payments: float}
+     */
+    public function summaryTotals(array $filters): array
+    {
+        $current = $this->getSalesSummary($filters)['current'];
+
+        return [
+            'total_sales' => $current['total_sales'],
+            'total_amount' => $current['total_amount'],
+            'average_sale' => $current['average_sale'],
+            'credit_payments' => $current['credit_payments'],
+        ];
+    }
+
+    /**
      * Products grouped by category with sales aggregates.
      */
     public function getProductsByCategory(array $filters): \Illuminate\Support\Collection
@@ -436,7 +543,7 @@ class ReportQueryService
                 ->join('sale_products', 'sales.id', '=', 'sale_products.sale_id')
                 ->join('products', 'sale_products.product_id', '=', 'products.id')
                 ->join('categories', 'products.category_id', '=', 'categories.id')
-                ->where('sales.status', 'completed')
+                ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
                 ->whereNull('sales.deleted_at')
                 ->when($this->tenantId(), fn ($q, $tid) => $q
                     ->where('sales.tenant_id', $tid)
@@ -911,7 +1018,7 @@ class ReportQueryService
      */
     private function countsCreditIncome(array $filters): bool
     {
-        return ($filters['status'] ?? 'completed') === 'completed'
+        return ($filters['status'] ?: 'completed') === 'completed'
             && empty($filters['seller_id'])
             && empty($filters['category_id']);
     }
@@ -1033,10 +1140,12 @@ class ReportQueryService
                     ->where('products.category_id', $filters['category_id']);
             });
         }
-        if ($filters['status'] && $filters['status'] !== 'all') {
-            $query->where('sales.status', $filters['status']);
-        } elseif (! $filters['status']) {
-            $query->where('sales.status', 'completed');
+        $status = $filters['status'] ?: 'completed';
+
+        if ($status === 'completed') {
+            SaleRefunds::onlyCountedSales($query);
+        } elseif ($status !== 'all') {
+            $query->where('sales.status', $status);
         }
     }
 

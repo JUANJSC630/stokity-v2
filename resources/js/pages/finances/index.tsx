@@ -1,6 +1,7 @@
 import { useConfirm } from '@/components/confirm-dialog';
 import { ExpenseFormDialog, RegisterMonthlyExpensesDialog } from '@/components/finance/expense-dialogs';
 import { ColorDot, ExpenseCards, ExpenseTable, PeriodChips, ProfitSplit, type PeriodOption } from '@/components/finance/finance-parts';
+import { DateRangeErrors } from '@/components/reports/report-parts';
 import { INPUT_CLASS, SELECT_TRIGGER, Section } from '@/components/sales/form-fields';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -248,6 +249,7 @@ export default function FinancesIndex({
                     </div>
                 </div>
 
+                <DateRangeErrors />
                 {localPeriod === 'custom' && (
                     <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-border/60 bg-card p-4">
                         <div className="min-w-36 flex-1 space-y-1.5 sm:flex-none">

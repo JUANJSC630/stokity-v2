@@ -15,7 +15,8 @@ export async function downloadFile(url: string): Promise<void> {
         let message = 'Error al generar el archivo';
         try {
             const json = await response.json();
-            message = json.error ?? message;
+            const firstValidationError = json.errors ? (Object.values(json.errors).flat()[0] as string | undefined) : undefined;
+            message = json.error ?? firstValidationError ?? json.message ?? message;
         } catch {
             // response no es JSON — dejar mensaje genérico
         }

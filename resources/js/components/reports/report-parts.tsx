@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { cn } from '@/lib/utils';
+import { usePage } from '@inertiajs/react';
 import { Download, FileSpreadsheet, Info, ListFilter, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
@@ -90,6 +91,7 @@ export function ReportFilterPanel({
                     </span>
                 </button>
             )}
+            <DateRangeErrors />
             {(isWide || open) && (
                 <>
                     <div id="report-filter-fields" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -119,6 +121,24 @@ export function DateField({ id, label, value, onChange }: { id: string; label: s
                 {label}
             </label>
             <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} className={INPUT_CLASS} />
+        </div>
+    );
+}
+
+/** What the server said about the dates of the last request (a final date before the first, a date it cannot read). */
+export function DateRangeErrors() {
+    const { errors } = usePage<{ errors?: Record<string, string> }>().props;
+    const messages = [errors?.date_from, errors?.date_to].filter(Boolean);
+
+    if (messages.length === 0) {
+        return null;
+    }
+
+    return (
+        <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {messages.map((message) => (
+                <p key={message}>{message}</p>
+            ))}
         </div>
     );
 }
@@ -206,8 +226,9 @@ export function IncomeNote({ children }: { children: ReactNode }) {
 export function SoldAmountNote() {
     return (
         <IncomeNote>
-            Cuenta lo vendido: ventas completadas, incluidas las que fueron a crédito. No suma los abonos ni resta las devoluciones. El dinero que
-            realmente entró está en Finanzas y en Balance de Caja.
+            Cuenta lo vendido: ventas completadas, incluidas las que fueron a crédito y las que luego se devolvieron por completo. No suma los abonos
+            ni resta las devoluciones, por eso puede diferir del Reporte Principal (que deja fuera las ventas a crédito y suma sus abonos). El dinero
+            que realmente entró está en Finanzas y en Balance de Caja.
         </IncomeNote>
     );
 }
