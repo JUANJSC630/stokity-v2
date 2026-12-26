@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { usePermissions } from '@/hooks/use-permissions';
 import { usePolling } from '@/hooks/use-polling';
 import { usePrinter } from '@/hooks/use-printer';
 import { useSound } from '@/hooks/use-sound';
@@ -120,6 +121,7 @@ export default function PosIndex({
     const { confirm, dialog } = useConfirm();
     const { auth } = usePage<SharedData>().props;
     const { moduleEnabled } = useModules();
+    const { can } = usePermissions();
     const onBrand = useOnBrandColor();
 
     // Polling: refresh clients, session state and pending sales count every 60 seconds
@@ -1377,7 +1379,7 @@ export default function PosIndex({
                                             <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
                                             <span className="truncate">{activePendingId ? 'Actualizar cotización' : 'Guardar cotización'}</span>
                                         </button>
-                                        {moduleEnabled('credits') && (
+                                        {moduleEnabled('credits') && can('credits.create') && (
                                             <button
                                                 type="button"
                                                 onClick={() => {

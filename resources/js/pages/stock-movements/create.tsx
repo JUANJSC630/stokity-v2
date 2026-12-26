@@ -1,8 +1,8 @@
 import { StickyActions } from '@/components/admin/sticky-actions';
+import { LotFields, LotWarningDialog } from '@/components/batches/lot-fields';
 import { FormPanel, INPUT_CLASS, LabeledField, SELECT_TRIGGER } from '@/components/sales/form-fields';
-import { ScanButton } from '@/components/scanner/scan-button';
 import { MovementTypePicker, ProductPicker, QuantityField, StockPreview } from '@/components/stock/movement-form-fields';
-import { MovementTypePill, signedQuantity, type MovementType } from '@/components/stock/stock-meta';
+import { MovementTypePill, exceedsStock, signedQuantity, type MovementType } from '@/components/stock/stock-meta';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -44,6 +44,8 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
     const [selectedProductData, setSelectedProductData] = useState<Product | null>(selectedProduct || null);
     const [movementType, setMovementType] = useState<MovementType>((selectedType as MovementType) || 'ingreso');
 
+    const [lotWarning, setLotWarning] = useState<string | null>(null);
+
     useEffect(() => {
         const preventWheel = (e: WheelEvent) => {
             if (e.target instanceof HTMLInputElement && e.target.type === 'number') e.preventDefault();
@@ -52,7 +54,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
         return () => document.removeEventListener('wheel', preventWheel);
     }, []);
 
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, transform, post, processing, errors } = useForm({
         product_id: selectedProduct?.id?.toString() || '',
         type: ((selectedType as MovementType) || 'ingreso') as MovementType,
         quantity: '',
@@ -68,6 +70,19 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
     });
 
     useScrollToError(errors);
+
+    // Without lots there is nothing to confirm, and the request stays the same.
+    const save = () => {
+        if (!capturesLots) return post('/stock-movements');
+        post('/stock-movements', { onError: (failed) => setLotWarning((failed as Record<string, string>).lot_warning ?? null) });
+    };
+
+    const saveConfirmedLot = () => {
+        setLotWarning(null);
+        transform((current) => ({ ...current, confirm_lot: true }));
+        save();
+        transform((current) => current);
+    };
 
     const selectProduct = (product: Product) => {
         setSelectedProductData(product);
@@ -100,10 +115,17 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
 
     const quantityHelp = selectedProductData ? `Stock actual: ${(selectedProductData.stock ?? 0).toLocaleString()}` : '';
     const hasQuantity = data.quantity !== '' && !Number.isNaN(Number(data.quantity));
+    const stock = selectedProductData?.stock ?? 0;
+    const overStock = selectedProductData !== null && hasQuantity && exceedsStock(movementType, stock, Number(data.quantity));
+    const overStockError =
+        stock > 0
+            ? `No puedes retirar ${data.quantity} unidades: solo hay ${stock} en stock.`
+            : 'No puedes retirar unidades: el producto no tiene stock.';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Nuevo Movimiento de Stock" />
+            <LotWarningDialog warning={lotWarning} onCancel={() => setLotWarning(null)} onConfirm={saveConfirmedLot} />
 
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 lg:p-6">
                 <div className="flex items-start gap-3">
@@ -124,7 +146,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                 <form
                     onSubmit={(e) => {
                         e.preventDefault();
-                        post('/stock-movements');
+                        save();
                     }}
                     className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]"
                 >
@@ -219,7 +241,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                 onChange={(value) => setData('quantity', value)}
                                 min={movementType === 'adjustment' ? 0 : 1}
                                 hint={quantityHelp}
-                                error={errors.quantity}
+                                error={overStock ? overStockError : errors.quantity}
                             />
 
                             {showUnitCost && (
@@ -248,40 +270,12 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                             )}
 
                             {capturesLots && movementType === 'ingreso' && (
-                                <>
-                                    <LabeledField id="batch_number" label="Lote" error={errors.batch_number}>
-                                        <div className="flex items-center gap-2">
-                                            <input
-                                                id="batch_number"
-                                                maxLength={64}
-                                                value={data.batch_number ?? ''}
-                                                onChange={(e) => setData('batch_number', e.target.value)}
-                                                placeholder="Ej: A45"
-                                                className={INPUT_CLASS}
-                                            />
-                                            <ScanButton
-                                                mode="single"
-                                                title="Leer el lote"
-                                                label="Leer el número de lote con la cámara"
-                                                onDetect={(code) => {
-                                                    setData('batch_number', code.slice(0, 64));
-                                                    return { kind: 'ok', text: code };
-                                                }}
-                                            />
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">Déjalo vacío si la mercancía no trae lote.</p>
-                                    </LabeledField>
-                                    <LabeledField id="expires_at" label="Vence" error={errors.expires_at}>
-                                        <input
-                                            id="expires_at"
-                                            type="date"
-                                            value={data.expires_at ?? ''}
-                                            onChange={(e) => setData('expires_at', e.target.value)}
-                                            className={INPUT_CLASS}
-                                        />
-                                        <p className="text-xs text-muted-foreground">Fecha de vencimiento del lote, si la tiene.</p>
-                                    </LabeledField>
-                                </>
+                                <LotFields
+                                    batchNumber={data.batch_number ?? ''}
+                                    expiresAt={data.expires_at ?? ''}
+                                    onChange={setData}
+                                    errors={errors}
+                                />
                             )}
                         </FormPanel>
 
@@ -345,7 +339,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                 <span className="text-lg font-bold tabular-nums">{signedQuantity(movementType, Number(unitsQuantity))}</span>
                             )}
                         </div>
-                        {selectedProductData && (
+                        {selectedProductData && !overStock && (
                             <StockPreview type={movementType} current={selectedProductData.stock ?? 0} quantity={unitsQuantity} />
                         )}
                     </aside>
@@ -357,7 +351,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                             </Button>
                             <button
                                 type="submit"
-                                disabled={processing}
+                                disabled={processing || overStock}
                                 className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >

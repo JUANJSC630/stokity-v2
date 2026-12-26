@@ -302,3 +302,17 @@ it('a newly created custom role can be assigned to a user through the user form'
             ->and($created->can('users.view'))->toBeFalse();
     });
 });
+
+it('saves every permission of a cashier role picked with its dependencies', function () {
+    $permissions = [
+        'pos.access', 'products.view', 'clients.view', 'clients.create', 'sales.view', 'sales.create',
+        'payment_methods.view', 'cash_sessions.view', 'cash_sessions.open', 'cash_sessions.close',
+    ];
+
+    $this->actingAs($this->admin)->post(route('settings.roles.store'), [
+        'name' => 'Cajero mostrador', 'data_scope' => 'branch', 'permissions' => $permissions,
+    ])->assertSessionHasNoErrors();
+
+    $saved = Role::where('tenant_id', $this->tenant->id)->where('name', 'Cajero mostrador')->first()->permissions->pluck('name');
+    expect($saved->sort()->values()->all())->toBe(collect($permissions)->sort()->values()->all());
+});
