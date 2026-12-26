@@ -13,7 +13,14 @@ import PosIndex from '../index';
 const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
     moduleConfig: {} as Record<string, boolean>,
-    permissions: ['credits.create', 'sales.manage_pending', 'cash_sessions.open', 'cash_sessions.movements', 'cash_sessions.close'] as string[],
+    permissions: [
+        'credits.create',
+        'pos.apply_discount',
+        'sales.manage_pending',
+        'cash_sessions.open',
+        'cash_sessions.movements',
+        'cash_sessions.close',
+    ] as string[],
     play: vi.fn(),
     printer: {} as Record<string, unknown>,
     userId: 7,
@@ -182,6 +189,7 @@ function renderPos(overrides: Partial<React.ComponentProps<typeof PosIndex>> = {
             pendingSalesCount={0}
             currentSession={openSession as never}
             requireCashSession={false}
+            discountCap={100}
             {...overrides}
         />,
     );
@@ -244,7 +252,14 @@ beforeEach(() => {
     sessionStorage.clear();
     page.flash = {};
     page.moduleConfig = {};
-    page.permissions = ['credits.create', 'sales.manage_pending', 'cash_sessions.open', 'cash_sessions.movements', 'cash_sessions.close'];
+    page.permissions = [
+        'credits.create',
+        'pos.apply_discount',
+        'sales.manage_pending',
+        'cash_sessions.open',
+        'cash_sessions.movements',
+        'cash_sessions.close',
+    ];
     page.printer = {};
     page.userId = 7;
     window.history.replaceState({}, '', '/pos');
@@ -466,7 +481,7 @@ describe('POS: discounts', () => {
         expect(screen.getByText(/− \$\s4\.500/)).toBeInTheDocument();
     });
 
-    it('caps a fixed discount at the gross amount so the total never goes negative', async () => {
+    it('does not accept a fixed discount above the sale: it explains why and does not let it be charged', async () => {
         await withCollar();
 
         fireEvent.change(discountSelect(), { target: { value: 'fixed' } });
@@ -475,9 +490,9 @@ describe('POS: discounts', () => {
             .find((i) => (i as HTMLInputElement).type === 'text' && !(i as HTMLInputElement).value) as HTMLInputElement;
         fireEvent.change(amount, { target: { value: '999999' } });
 
-        expect(submitButton()).toHaveTextContent(/^Cobrar/);
-        expect(normalize(submitButton().textContent)).not.toContain('$ 999');
-        expect(screen.getByText(/− \$\s45\.000/)).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('no puede ser mayor al total de la venta');
+        expect(submitButton()).toBeDisabled();
+        expect(screen.queryByText(/− \$/)).not.toBeInTheDocument();
     });
 
     it('applies the wholesale percentage of the selected client and clears it for the others', async () => {
@@ -1249,5 +1264,162 @@ describe('POS: controlled products', () => {
 
         expect(screen.queryByLabelText('N.º de fórmula')).not.toBeInTheDocument();
         expect(lastPost().data).not.toHaveProperty('dispensing');
+    });
+});
+
+describe('POS: discount caps by role', () => {
+    const percentInput = () => screen.getAllByPlaceholderText('0').find((i) => (i as HTMLInputElement).type === 'number') as HTMLInputElement;
+    const fixedInput = () =>
+        screen
+            .getAllByPlaceholderText('0')
+            .find((i) => (i as HTMLInputElement).type === 'text' && !(i as HTMLInputElement).value) as HTMLInputElement;
+
+    async function withCollar(cap: number) {
+        renderPos({ discountCap: cap });
+        await addProduct('co', 'Collar de perlas Luna');
+    }
+
+    function typePercent(value: string) {
+        fireEvent.change(discountSelect(), { target: { value: 'percentage' } });
+        fireEvent.change(percentInput(), { target: { value } });
+    }
+
+    it('limits the box to the cap that came from the server and says it', async () => {
+        await withCollar(10);
+        fireEvent.change(discountSelect(), { target: { value: 'percentage' } });
+
+        expect(percentInput()).toHaveAttribute('max', '10');
+        expect(screen.getByText('Máximo 10%')).toBeInTheDocument();
+    });
+
+    it('does not repeat the numbers: a cap of 30 is read from the prop', async () => {
+        await withCollar(30);
+        fireEvent.change(discountSelect(), { target: { value: 'percentage' } });
+
+        expect(percentInput()).toHaveAttribute('max', '30');
+        expect(screen.getByText('Máximo 30%')).toBeInTheDocument();
+    });
+
+    it('lets a seller charge the cap and nothing shows in red', async () => {
+        await withCollar(10);
+        typePercent('10');
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(submitButton()).toBeEnabled();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 40.500');
+    });
+
+    it('warns in line above the cap, hides the saving and blocks the charge and the quote', async () => {
+        await withCollar(10);
+        typePercent('11');
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Tu rol permite descuentos de hasta 10%');
+        expect(screen.getByRole('alert')).toHaveTextContent('pide que haga la venta alguien con un tope más alto');
+        expect(screen.queryByText(/− \$/)).not.toBeInTheDocument();
+        expect(submitButton()).toBeDisabled();
+        expect(screen.getByRole('button', { name: /Guardar cotización/ })).toBeDisabled();
+
+        fireEvent.keyDown(window, { key: 'F9' });
+        expect(router.post).not.toHaveBeenCalled();
+    });
+
+    it('measures a fixed discount by the share of the sale and says how much that is', async () => {
+        await withCollar(10);
+        fireEvent.change(discountSelect(), { target: { value: 'fixed' } });
+        fireEvent.change(fixedInput(), { target: { value: '5000' } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent('hasta 10% ($4.500 en esta venta)');
+        expect(screen.getByText('Máximo 10% de la venta')).toBeInTheDocument();
+    });
+
+    it('clears the warning as soon as the discount is lowered', async () => {
+        await withCollar(10);
+        typePercent('50');
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+
+        fireEvent.change(percentInput(), { target: { value: '5' } });
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(submitButton()).toBeEnabled();
+    });
+
+    it('never offers more than 100% and refuses a sale left at $0 even without a cap', async () => {
+        await withCollar(100);
+        typePercent('150');
+        expect(screen.getByRole('alert')).toHaveTextContent('El descuento no puede ser mayor al 100%.');
+        expect(screen.queryByText(/− \$/)).not.toBeInTheDocument();
+
+        fireEvent.change(percentInput(), { target: { value: '100' } });
+        expect(screen.getByRole('alert')).toHaveTextContent('deja la venta en $0');
+        expect(submitButton()).toBeDisabled();
+
+        fireEvent.change(percentInput(), { target: { value: '60' } });
+        expect(submitButton()).toBeEnabled();
+    });
+
+    it('does not cap the wholesale rate of the client, only what the cashier types over it', async () => {
+        await withCollar(10);
+        fireEvent.change(clientSelect(), { target: { value: '2' } });
+
+        expect(screen.getByText('Cliente mayorista · 15% aplicado')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(submitButton()).toBeEnabled();
+
+        fireEvent.change(percentInput(), { target: { value: '16' } });
+        expect(screen.getByRole('alert')).toHaveTextContent('hasta 10%');
+    });
+
+    it('hides every discount control from a role without the permission and does not apply the wholesale rate for it', async () => {
+        page.permissions = ['sales.manage_pending'];
+        await withCollar(0);
+
+        expect(screen.queryByText('Descuento:')).not.toBeInTheDocument();
+        expect(screen.queryByRole('combobox', { name: 'Tipo de descuento' })).not.toBeInTheDocument();
+
+        fireEvent.change(clientSelect(), { target: { value: '2' } });
+        expect(screen.queryByText(/Cliente mayorista/)).not.toBeInTheDocument();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 45.000');
+
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+        fireEvent.click(submitButton());
+        expect(lastPost().data).toMatchObject({ discount_type: 'none', discount_value: '0' });
+    });
+
+    it('lets a seller charge the discount a quote already carried but not raise it', async () => {
+        page.permissions = ['sales.manage_pending', 'pos.apply_discount'];
+        renderPos({ discountCap: 10 });
+        fireEvent.click(await screen.findByRole('button', { name: /Cotizaciones/ }));
+        fireEvent.click(await screen.findByRole('button', { name: /Cargar|Ana Pérez/ }));
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(submitButton()).toBeEnabled();
+
+        fireEvent.change(percentInput(), { target: { value: '12' } });
+        expect(screen.getByRole('alert')).toHaveTextContent('hasta 10%');
+    });
+});
+
+describe('POS: a warning of an earlier attempt does not stay on screen', () => {
+    it('dismisses every toast before charging again and when the sale is registered', async () => {
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByRole('button', { name: 'método-transferencia' }));
+
+        fireEvent.click(submitButton());
+        act(() => {
+            lastPost().options.onError?.({ discount_value: 'El descuento no puede ser mayor al 100%.' });
+            lastPost().options.onFinish?.();
+        });
+        expect(toast.error).toHaveBeenCalledWith('El descuento no puede ser mayor al 100%.');
+        vi.mocked(toast.dismiss).mockClear();
+        vi.mocked(toast.success).mockClear();
+
+        fireEvent.click(submitButton());
+        expect(toast.dismiss).toHaveBeenCalledWith();
+
+        await act(async () => lastPost().options.onSuccess?.({ props: { flash: { last_sale_id: 80, last_sale_code: 'V-80' } } }));
+        const dismissed = vi.mocked(toast.dismiss).mock.invocationCallOrder;
+        const registered = vi.mocked(toast.success).mock.invocationCallOrder[0];
+        expect(dismissed[dismissed.length - 1]).toBeLessThan(registered);
     });
 });

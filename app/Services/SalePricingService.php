@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Client;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\DiscountCap;
 use App\Support\DiscountSpread;
 use App\Support\PaymentMethodGroup;
 use App\Support\PriceLimit;
@@ -71,29 +73,81 @@ class SalePricingService
     }
 
     /**
+     * Whether the discount may be given: the user must hold a discount permission, stay within his cap and leave
+     * something to charge. A discount that is the wholesale rate of the client, or the one a quote already carried,
+     * is not his to decide, so the cap does not apply to it.
+     *
+     * @param  array{lines: list<array{id: int, quantity: int, price: float, subtotal: float}>, net: float, errors: array<string, string>}  $priced
      * @return array<string, string>
      */
-    public function discountErrors(User $user, string $type, float $value, ?Sale $existing = null): array
+    public function discountErrors(User $user, array $priced, string $type, float $value, ?Sale $existing = null, ?int $clientId = null): array
     {
         if ($type === 'none' || $value <= 0) {
             return [];
         }
 
-        $errors = [];
-
         if ($type === 'percentage' && $value > 100) {
-            $errors['discount_value'] = 'El descuento no puede ser mayor al 100%.';
+            return ['discount_value' => 'El descuento no puede ser mayor al 100%.'];
         }
 
         $isUnchangedQuoteDiscount = $existing
             && $existing->discount_type === $type
             && round((float) $existing->discount_value, 2) === round($value, 2);
+        $cap = DiscountCap::percentFor($user);
 
-        if (! $isUnchangedQuoteDiscount && ! $user->can('pos.apply_discount')) {
-            $errors['discount_type'] = 'No tienes permiso para aplicar descuentos.';
+        if (! $isUnchangedQuoteDiscount && $cap <= 0) {
+            return ['discount_type' => 'No tienes permiso para aplicar descuentos.'];
         }
 
-        return $errors;
+        if ($priced['errors'] !== [] || $priced['lines'] === []) {
+            return [];
+        }
+
+        $gross = $this->grossOf($priced['lines']);
+
+        if ($type === 'fixed' && round($value, 2) > round($gross, 2)) {
+            return ['discount_value' => 'El descuento ($'.number_format($value, 0, ',', '.').') no puede ser mayor al total de la venta ($'.number_format($gross, 0, ',', '.').').'];
+        }
+
+        $isExempt = $isUnchangedQuoteDiscount || $this->isWholesaleRate($type, $value, $clientId);
+        $discountPercent = $gross > 0 ? ($type === 'fixed' ? $value / $gross * 100 : $value) : 0;
+
+        if (! $isExempt && round($discountPercent, 2) > $cap) {
+            $limit = $type === 'fixed' ? ' ($'.number_format(floor($gross * $cap / 100), 0, ',', '.').' en esta venta)' : '';
+
+            return ['discount_value' => 'Tu rol permite descuentos de hasta '.DiscountCap::display($cap).$limit.'. Para uno mayor, pide que haga la venta alguien con un tope más alto.'];
+        }
+
+        if ($this->totals($priced['lines'], $type, $value)['total'] <= 0) {
+            return ['discount_value' => 'El descuento deja la venta en $0. Baja el descuento: una venta con descuento siempre debe cobrar algo.'];
+        }
+
+        return [];
+    }
+
+    /**
+     * What the lines come to with their IVA, before any discount.
+     *
+     * @param  list<array{id: int, quantity: int, price: float, subtotal: float}>  $pricedLines
+     */
+    private function grossOf(array $pricedLines): float
+    {
+        $taxRates = Product::query()->whereIn('id', collect($pricedLines)->pluck('id'))->pluck('tax', 'id');
+
+        return round((float) collect($pricedLines)->sum(fn (array $line): float => $line['subtotal'] * (1 + ((float) ($taxRates[$line['id']] ?? 0)) / 100)), 2);
+    }
+
+    private function isWholesaleRate(string $type, float $value, ?int $clientId): bool
+    {
+        if ($type !== 'percentage' || $clientId === null) {
+            return false;
+        }
+
+        $client = Client::query()->find($clientId);
+
+        return $client !== null
+            && $client->is_wholesale
+            && abs((float) $client->wholesale_discount_pct - $value) < 0.005;
     }
 
     /**
@@ -212,6 +266,12 @@ class SalePricingService
         }
 
         $catalogPrice = $product->effectivePrice();
+
+        if ($catalogPrice <= 0) {
+            $error = "{$product->name} no tiene precio de venta, así que no se puede cobrar. Asígnale un precio en el catálogo.";
+
+            return $requested;
+        }
 
         if (abs($requested - $catalogPrice) < self::PRICE_TOLERANCE) {
             return $catalogPrice;

@@ -106,6 +106,7 @@ function renderPos() {
             pendingSalesCount={0}
             currentSession={session as never}
             requireCashSession={false}
+            discountCap={100}
         />,
     );
 }

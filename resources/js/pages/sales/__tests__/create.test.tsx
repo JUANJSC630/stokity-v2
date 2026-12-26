@@ -7,12 +7,16 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Create from '../create';
 
 vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
+const page = vi.hoisted(() => ({ permissions: ['pos.apply_discount'] as string[] }));
+
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     router: { post: vi.fn(), reload: vi.fn() },
     Head: () => null,
     Link: 'a',
-    usePage: vi.fn(() => ({ props: { auth: { user: { id: 7, branch_id: 1 } }, business: { brand_color: '#C4686F' } } })),
+    usePage: vi.fn(() => ({
+        props: { auth: { user: { id: 7, branch_id: 1 }, permissions: page.permissions }, business: { brand_color: '#C4686F' } },
+    })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('@/components/clients', () => ({ CardCreateClient: () => <div>crear-cliente</div> }));
@@ -43,6 +47,7 @@ const props = {
         { id: 3, name: 'María Gómez' },
     ],
     sellers: [],
+    discountCap: 10,
 } as unknown as ComponentProps<typeof Create>;
 
 beforeAll(() => {
@@ -71,6 +76,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    page.permissions = ['pos.apply_discount'];
     vi.stubGlobal(
         'fetch',
         vi.fn(async () => ({ ok: true, json: async () => products })),
@@ -135,6 +141,27 @@ describe('Sales create', () => {
 
         await waitFor(() => expect(totalOf()).toContain('$ 40.500'));
         expect(screen.getAllByText(/− \$ 4\.500/).length).toBeGreaterThan(0);
+    });
+
+    it('limits the discount to the cap of the role and does not send a sale over it', async () => {
+        render(<Create {...props} />);
+        await addFromSearch('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByRole('button', { name: 'Porcentaje %' }));
+
+        expect(screen.getByLabelText('Porcentaje de descuento')).toHaveAttribute('max', '10');
+        fireEvent.change(screen.getByLabelText('Porcentaje de descuento'), { target: { value: '25' } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Tu rol permite descuentos de hasta 10%');
+        fireEvent.submit(screen.getByRole('button', { name: 'Registrar venta' }).closest('form') as HTMLFormElement);
+        expect(router.post).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('hasta 10%'), { id: 'sale-discount' });
+    });
+
+    it('shows no discount section to a role without the permission', () => {
+        page.permissions = [];
+        render(<Create {...props} />);
+
+        expect(screen.queryByRole('button', { name: 'Porcentaje %' })).not.toBeInTheDocument();
     });
 
     it('refuses to register a sale without products', () => {

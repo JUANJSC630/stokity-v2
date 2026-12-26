@@ -3,6 +3,7 @@
 namespace App\Authorization;
 
 use App\Models\Tenant;
+use App\Support\DiscountCap;
 
 /**
  * Single source of truth for every permission in the system. The permission
@@ -228,7 +229,9 @@ class PermissionCatalog
                 'module' => 'pos', 'label' => 'Usar el punto de venta',
                 'requires' => ['products.view', 'sales.create', 'payment_methods.view', 'clients.view'],
             ],
-            'pos.apply_discount' => ['module' => 'pos', 'label' => 'Aplicar descuentos en el POS', 'requires' => ['pos.access']],
+            'pos.apply_discount' => ['module' => 'pos', 'label' => 'Aplicar descuentos en el POS (hasta '.DiscountCap::display(DiscountCap::configured('base')).')', 'requires' => ['pos.access']],
+            'pos.discount_extended' => ['module' => 'pos', 'label' => 'Aplicar descuentos de hasta '.DiscountCap::display(DiscountCap::configured('extended')), 'requires' => ['pos.apply_discount']],
+            'pos.discount_unlimited' => ['module' => 'pos', 'label' => 'Aplicar descuentos sin tope (nunca deja la venta en $0)', 'requires' => ['pos.discount_extended']],
             'pos.open_drawer' => ['module' => 'pos', 'label' => 'Abrir el cajón sin una venta'],
             'pos.sell_variable_price' => ['module' => 'pos', 'label' => 'Vender a precio variable', 'requires' => ['pos.access']],
         ];
