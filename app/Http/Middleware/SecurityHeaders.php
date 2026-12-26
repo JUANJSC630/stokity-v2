@@ -42,9 +42,8 @@ class SecurityHeaders
     }
 
     /**
-     * Behind Railway's proxy the app itself speaks plain http, and Laravel resets
-     * its trusted proxies, so isSecure() is false. The forwarded scheme is enough
-     * to decide this header: spoofing it over plain http only yields an HSTS header
+     * Behind Railway's proxy the app itself speaks plain http, and only production
+     * trusts the forwarded scheme (TrustRailwayProxy). It is enough to decide this header: spoofing it over plain http only yields an HSTS header
      * that browsers ignore on http responses.
      */
     private function arrivedOverHttps(Request $request): bool
