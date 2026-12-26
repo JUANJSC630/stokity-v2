@@ -98,11 +98,6 @@ class SaleReturnController extends Controller
 
                 $createdReturnId = $saleReturn->id;
 
-                $saleSubtotal = $sale->saleProducts->sum('subtotal');
-                $discountFactor = ($saleSubtotal > 0 && $sale->discount_amount > 0)
-                    ? min($sale->discount_amount / $saleSubtotal, 1.0)
-                    : 0;
-
                 foreach ($request->products as $item) {
                     $saleProduct = $sale->saleProducts->where('product_id', $item['product_id'])->first();
                     if (! $saleProduct) {
@@ -118,12 +113,14 @@ class SaleReturnController extends Controller
                         throw new \RuntimeException('Cantidad a devolver supera la cantidad vendida.');
                     }
 
+                    $refund = $refunds[(int) $item['product_id']] ?? '0.00';
                     SaleReturnProduct::create([
                         'sale_return_id' => $saleReturn->id,
                         'product_id' => $item['product_id'],
                         'quantity' => $item['quantity'],
-                        'effective_price' => round($saleProduct->price * (1 - $discountFactor), 2),
-                        'refund_amount' => $refunds[(int) $item['product_id']] ?? '0.00',
+                        // What the customer gets back for each unit, with IVA and discount.
+                        'effective_price' => round((float) $refund / (int) $item['quantity'], 2),
+                        'refund_amount' => $refund,
                     ]);
 
                     // Lock row to prevent concurrent stock corruption (same pattern as SaleController)

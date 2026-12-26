@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\DiscountSpread;
 use App\Support\PaymentMethodGroup;
 use Illuminate\Validation\ValidationException;
 
@@ -119,13 +120,45 @@ class SalePricingService
     }
 
     /**
+     * What the sale adds up to: net − discount_amount + tax = total, always. A discount comes off before the IVA, so
+     * it lowers the IVA too, and leaves the total in whole pesos; a sale without one is not rounded.
+     *
      * @param  list<array{id: int, quantity: int, price: float, subtotal: float}>  $pricedLines
+     * @return array{net: float, tax: float, discount_amount: float, total: float}
      */
-    public function totalTax(array $pricedLines): float
+    public function totals(array $pricedLines, string $discountType, float $discountValue): array
     {
         $taxRates = Product::query()->whereIn('id', collect($pricedLines)->pluck('id'))->pluck('tax', 'id');
+        $net = round((float) collect($pricedLines)->sum('subtotal'), 2);
+        $tax = (float) collect($pricedLines)->sum(fn ($line) => $line['subtotal'] * (($taxRates[$line['id']] ?? 0) / 100));
+        $gross = $net + $tax;
+        $discount = match ($discountType) {
+            'percentage' => round($gross * ($discountValue / 100), 2),
+            'fixed' => min($discountValue, $gross),
+            default => 0,
+        };
 
-        return (float) collect($pricedLines)->sum(fn ($line) => $line['subtotal'] * (($taxRates[$line['id']] ?? 0) / 100));
+        if ($discount <= 0) {
+            return ['net' => $net, 'tax' => $tax, 'discount_amount' => 0.0, 'total' => $gross];
+        }
+
+        $exact = max(0, round($gross - $discount, 2));
+        $total = round($exact) > $gross ? floor($exact) : round($exact);
+
+        $lines = array_map(function (array $line) use ($taxRates): array {
+            $rate = (float) ($taxRates[$line['id']] ?? 0);
+            $baseCents = (int) round($line['subtotal'] * 100);
+
+            return ['base_cents' => $baseCents, 'rate' => $rate, 'gross_cents' => $baseCents + DiscountSpread::taxCents($baseCents, $rate)];
+        }, $pricedLines);
+        $taxCents = array_sum(array_column(DiscountSpread::over($lines, (int) round($total * 100)), 'tax_cents'));
+
+        return [
+            'net' => $net,
+            'tax' => $taxCents / 100,
+            'discount_amount' => round($net + $taxCents / 100 - $total, 2),
+            'total' => $total,
+        ];
     }
 
     /**

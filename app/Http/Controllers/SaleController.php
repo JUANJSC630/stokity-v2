@@ -162,27 +162,20 @@ class SaleController extends Controller
         $validated['seller_id'] = $this->sellerFor($user, $validated['seller_id'] ?? null);
         $validated['date'] = now();
         $validated['products'] = $priced['lines'];
-        $validated['net'] = $priced['net'];
 
-        // Verificar stock disponible y calcular impuesto por producto
-        $stockCheck = $this->validateStockAndTax($validated['products']);
-        if (! empty($stockCheck['errors'])) {
-            return back()->withErrors($stockCheck['errors'])->withInput();
+        // Verificar stock disponible
+        $stockErrors = $this->stockErrors($validated['products']);
+        if ($stockErrors !== []) {
+            return back()->withErrors($stockErrors)->withInput();
         }
-        $totalTax = $stockCheck['totalTax'];
 
-        // Calcular descuento server-side
-        $gross = $validated['net'] + $totalTax;
-        $discountAmount = $this->calculateDiscount($validated['discount_type'], $validated['discount_value'], $gross);
+        $validated = [...$validated, ...$this->pricing->totals($validated['products'], $validated['discount_type'], (float) $validated['discount_value'])];
 
         // Generate unique sale code: timestamp + random (with retry on collision)
         do {
             $code = now()->format('YmdHis').rand(1000, 9999);
         } while (Sale::withTrashed()->where('code', $code)->exists());
         $validated['code'] = $code;
-        $validated['tax'] = $totalTax;
-        $validated['discount_amount'] = $discountAmount;
-        $validated['total'] = max(0, $gross - $discountAmount);
 
         // For pending sales, replace null payment fields with safe defaults
         if ($isPending) {
@@ -369,7 +362,6 @@ class SaleController extends Controller
             ...$this->pricing->discountErrors($user, $validated['discount_type'] ?? 'none', (float) ($validated['discount_value'] ?? 0), $sale),
         ]);
         $products = $priced['lines'];
-        $validated['net'] = $priced['net'];
 
         $purchasePrices = Product::whereIn('id', collect($products)->pluck('id'))
             ->pluck('purchase_price', 'id');
@@ -381,23 +373,19 @@ class SaleController extends Controller
             return back()->withErrors(['session' => 'Debes abrir la caja antes de registrar una venta.']);
         }
 
-        // Verificar stock y recalcular tax/total server-side (prevent frontend manipulation)
-        $stockCheck = $this->validateStockAndTax($products);
-        if (! empty($stockCheck['errors'])) {
-            return back()->withErrors($stockCheck['errors']);
+        $stockErrors = $this->stockErrors($products);
+        if ($stockErrors !== []) {
+            return back()->withErrors($stockErrors);
         }
-        $totalTax = $stockCheck['totalTax'];
 
-        // Recalculate discount and total server-side
+        // Recalculate discount, tax and total server-side (prevent frontend manipulation)
         $discountType = $validated['discount_type'] ?? 'none';
-        $discountValue = $validated['discount_value'] ?? 0;
-        $gross = $validated['net'] + $totalTax;
-        $discountAmount = $this->calculateDiscount($discountType, $discountValue, $gross);
-        $serverTotal = max(0, $gross - $discountAmount);
-        $payment = $this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $serverTotal);
+        $discountValue = (float) ($validated['discount_value'] ?? 0);
+        $totals = $this->pricing->totals($products, $discountType, $discountValue);
+        $payment = $this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $totals['total']);
 
         try {
-            $wasCompleted = DB::transaction(function () use ($sale, $user, $validated, $payment, $products, $purchasePrices, $openSession, $totalTax, $discountType, $discountValue, $discountAmount, $serverTotal): bool {
+            $wasCompleted = DB::transaction(function () use ($sale, $user, $validated, $payment, $products, $purchasePrices, $openSession, $totals, $discountType, $discountValue): bool {
                 $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
 
                 if ($sale->status !== 'pending') {
@@ -410,12 +398,9 @@ class SaleController extends Controller
                     'seller_id' => $user->id,
                     'payment_method' => $validated['payment_method'],
                     ...$payment,
-                    'net' => $validated['net'],
-                    'tax' => $totalTax,
+                    ...$totals,
                     'discount_type' => $discountType,
                     'discount_value' => $discountValue,
-                    'discount_amount' => $discountAmount,
-                    'total' => $serverTotal,
                     'status' => 'completed',
                     'date' => now()->setTimezone('America/Bogota')->format('Y-m-d H:i'),
                     'session_id' => $openSession?->id,
@@ -515,14 +500,12 @@ class SaleController extends Controller
             ...$this->pricing->discountErrors($user, $discountType, $discountValue, $sale),
         ]);
 
-        $totalTax = $this->pricing->totalTax($priced['lines']);
-        $gross = $priced['net'] + $totalTax;
-        $discountAmount = $this->calculateDiscount($discountType, $discountValue, $gross);
+        $totals = $this->pricing->totals($priced['lines'], $discountType, $discountValue);
 
         $purchasePrices = Product::whereIn('id', collect($priced['lines'])->pluck('id'))
             ->pluck('purchase_price', 'id');
 
-        $wasUpdated = DB::transaction(function () use ($sale, $priced, $purchasePrices, $discountType, $discountValue, $totalTax, $discountAmount, $gross): bool {
+        $wasUpdated = DB::transaction(function () use ($sale, $priced, $purchasePrices, $discountType, $discountValue, $totals): bool {
             // Someone may have charged it meanwhile: its lines are then those of a sale and must not change.
             $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
             if ($sale->status !== 'pending') {
@@ -530,12 +513,9 @@ class SaleController extends Controller
             }
 
             $sale->update([
-                'net' => $priced['net'],
-                'tax' => $totalTax,
-                'total' => max(0, $gross - $discountAmount),
+                ...$totals,
                 'discount_type' => $discountType,
                 'discount_value' => $discountValue,
-                'discount_amount' => $discountAmount,
             ]);
 
             // Replace products
@@ -905,7 +885,8 @@ class SaleController extends Controller
                     'id' => $sp->product->id,
                     'name' => $sp->product->name,
                     'code' => $sp->product->code,
-                    'tax' => $sp->product->tax,
+                    // The rate it was sold with; the product may have another one by now.
+                    'tax' => $sp->tax_rate ?? $sp->product->tax,
                     'type' => $sp->product->type,
                 ] : null,
             ])->toArray(),
@@ -1176,15 +1157,14 @@ class SaleController extends Controller
     }
 
     /**
-     * Validate stock availability and calculate total tax for a set of products.
+     * What is missing in stock to sell a set of products.
      *
      * @param  array  $products  Array of ['id' => int, 'quantity' => int, 'subtotal' => float]
-     * @return array{errors: array, totalTax: float}
+     * @return array<string, string>
      */
-    private function validateStockAndTax(array $products): array
+    private function stockErrors(array $products): array
     {
         $errors = [];
-        $totalTax = 0;
 
         foreach ($products as $index => $prod) {
             $product = Product::find($prod['id']);
@@ -1202,23 +1182,8 @@ class SaleController extends Controller
                     .($available > 0 ? "solo hay {$available} disponible" : 'sin stock')
                     .($available < $product->stock ? ' (sin contar unidades vencidas)' : '');
             }
-
-            $productTax = $product->tax ?? 0;
-            $totalTax += $prod['subtotal'] * ($productTax / 100);
         }
 
-        return ['errors' => $errors, 'totalTax' => $totalTax];
-    }
-
-    /**
-     * Calculate the discount amount server-side to prevent frontend manipulation.
-     */
-    private function calculateDiscount(string $type, float $value, float $gross): float
-    {
-        return match ($type) {
-            'percentage' => round($gross * ($value / 100), 2),
-            'fixed' => min($value, $gross),
-            default => 0,
-        };
+        return $errors;
     }
 }
