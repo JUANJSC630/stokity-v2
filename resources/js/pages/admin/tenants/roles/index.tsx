@@ -1,5 +1,6 @@
 import { BACK_BUTTON, DANGER_BUTTON, OUTLINE_ACTION, PILL, SECONDARY_BUTTON } from '@/components/admin/styles';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TableScroll } from '@/components/ui/table-scroll';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
@@ -131,58 +132,60 @@ export default function AdminTenantRolesIndex({ tenant, roles }: { tenant: { id:
                                 <ShieldCheck className="h-4 w-4 text-muted-foreground" />
                                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{roles.length} rol(es)</p>
                             </div>
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-b border-border/60 text-left text-[11px] text-muted-foreground uppercase">
-                                        <th className="px-6 py-2.5 font-medium">Rol</th>
-                                        <th className="px-3 py-2.5 font-medium">Alcance</th>
-                                        <th className="px-3 py-2.5 font-medium">Permisos</th>
-                                        <th className="px-3 py-2.5 font-medium">Usuarios</th>
-                                        <th className="px-6 py-2.5 text-right font-medium">Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border/40">
-                                    {roles.map((role) => (
-                                        <tr key={role.id} className="transition-colors hover:bg-muted/30">
-                                            <td className="px-6 py-3">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-medium">{role.name}</span>
-                                                    {role.is_system && <span className={PILL}>del sistema</span>}
-                                                </div>
-                                                {role.description && <p className="mt-0.5 text-xs text-muted-foreground">{role.description}</p>}
-                                            </td>
-                                            <td className="px-3 py-3 text-muted-foreground">{DATA_SCOPE_LABELS[role.data_scope]}</td>
-                                            <td className="px-3 py-3 text-muted-foreground tabular-nums">{role.permissions_count}</td>
-                                            <td className="px-3 py-3 text-muted-foreground">
-                                                <span className="inline-flex items-center gap-1 tabular-nums">
-                                                    <Users className="h-3.5 w-3.5" />
-                                                    {role.users_count}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-3">
-                                                <div className="flex justify-end gap-2">
-                                                    <Link
-                                                        href={`/admin/tenants/${tenant.id}/roles/${role.id}/edit`}
-                                                        aria-label={`Editar rol ${role.name}`}
-                                                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                                    >
-                                                        <Pencil className="h-3.5 w-3.5" />
-                                                    </Link>
-                                                    {!role.is_system && (
-                                                        <button
-                                                            aria-label={`Eliminar rol ${role.name}`}
-                                                            onClick={() => setRoleToDelete(role)}
-                                                            className={DELETE_ICON_BUTTON}
-                                                        >
-                                                            <Trash2 className="h-3.5 w-3.5" />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </td>
+                            <TableScroll>
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b border-border/60 text-left text-[11px] text-muted-foreground uppercase">
+                                            <th className="px-6 py-2.5 font-medium">Rol</th>
+                                            <th className="px-3 py-2.5 font-medium">Alcance</th>
+                                            <th className="px-3 py-2.5 font-medium">Permisos</th>
+                                            <th className="px-3 py-2.5 font-medium">Usuarios</th>
+                                            <th className="px-6 py-2.5 text-right font-medium">Acciones</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-border/40">
+                                        {roles.map((role) => (
+                                            <tr key={role.id} className="transition-colors hover:bg-muted/30">
+                                                <td className="px-6 py-3">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="font-medium">{role.name}</span>
+                                                        {role.is_system && <span className={PILL}>del sistema</span>}
+                                                    </div>
+                                                    {role.description && <p className="mt-0.5 text-xs text-muted-foreground">{role.description}</p>}
+                                                </td>
+                                                <td className="px-3 py-3 text-muted-foreground">{DATA_SCOPE_LABELS[role.data_scope]}</td>
+                                                <td className="px-3 py-3 text-muted-foreground tabular-nums">{role.permissions_count}</td>
+                                                <td className="px-3 py-3 text-muted-foreground">
+                                                    <span className="inline-flex items-center gap-1 tabular-nums">
+                                                        <Users className="h-3.5 w-3.5" />
+                                                        {role.users_count}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-3">
+                                                    <div className="flex justify-end gap-2">
+                                                        <Link
+                                                            href={`/admin/tenants/${tenant.id}/roles/${role.id}/edit`}
+                                                            aria-label={`Editar rol ${role.name}`}
+                                                            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                        >
+                                                            <Pencil className="h-3.5 w-3.5" />
+                                                        </Link>
+                                                        {!role.is_system && (
+                                                            <button
+                                                                aria-label={`Eliminar rol ${role.name}`}
+                                                                onClick={() => setRoleToDelete(role)}
+                                                                className={DELETE_ICON_BUTTON}
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </TableScroll>
                         </div>
                     </>
                 )}

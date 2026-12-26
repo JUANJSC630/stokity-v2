@@ -1,12 +1,13 @@
 import SaleReturnTicket from '@/components/SaleReturnTicket';
 import { ElectronicInvoiceNotice, type ElectronicInvoice } from '@/components/sales/electronic-invoice';
-import { CREDIT_LINKED_MESSAGE, isCreditLinked, paymentMethodLabel, SaleStatusMarker, SaleStatusPill } from '@/components/sales/sale-status';
+import { CREDIT_LINKED_MESSAGE, isCreditLinked, SaleStatusMarker, SaleStatusPill } from '@/components/sales/sale-status';
 import SaleReturnForm from '@/components/sales/SaleReturnForm';
 import SaleTicket from '@/components/SaleTicket';
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import { usePermissions } from '@/hooks/use-permissions';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
@@ -149,6 +150,7 @@ export default function Show({
     const { can } = usePermissions();
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const creditLinked = isCreditLinked(sale);
+    const paymentMethodLabel = usePaymentMethodLabel();
     // What goes on the ticket only once the DIAN validated it: a ticket never claims a document that does not exist.
     const validatedInvoice = electronicInvoice?.status === 'validated' ? electronicInvoice : null;
     const validatedNoteOf = (returnId: number) => {
@@ -341,15 +343,17 @@ export default function Show({
                             <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                             Ver factura
                         </button>
-                        <button
-                            onClick={() => setShowReturnForm(true)}
-                            disabled={remainingSaleProducts.length === 0 || creditLinked}
-                            title={creditLinked ? 'Esta venta es de un crédito: las devoluciones se manejan desde Créditos.' : undefined}
-                            className={ACTION}
-                        >
-                            <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                            Devolución
-                        </button>
+                        {can('sales.refund') && (
+                            <button
+                                onClick={() => setShowReturnForm(true)}
+                                disabled={remainingSaleProducts.length === 0 || creditLinked}
+                                title={creditLinked ? 'Esta venta es de un crédito: las devoluciones se manejan desde Créditos.' : undefined}
+                                className={ACTION}
+                            >
+                                <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                                Devolución
+                            </button>
+                        )}
                         {sale.id &&
                             (can('sales.update') && !creditLinked ? (
                                 <Link href={route('sales.edit', sale.id)} className={ACTION}>
@@ -426,7 +430,7 @@ export default function Show({
                     <div className="flex min-w-0 flex-col gap-5">
                         {/* Products */}
                         <Panel title="Productos">
-                            <div className="hidden border-t border-border/60 md:block">
+                            <div className="hidden overflow-x-auto border-t border-border/60 md:block">
                                 <table className="w-full">
                                     <thead>
                                         <tr className="border-b border-border/40 bg-muted/20 text-[11px] tracking-wide text-muted-foreground uppercase">

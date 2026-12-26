@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\BusinessSetting;
+use App\Models\PaymentMethod;
 use App\Models\Tenant;
 use App\Tenancy\TenantManager;
 use Illuminate\Foundation\Inspiring;
@@ -56,6 +57,7 @@ class HandleInertiaRequests extends Middleware
                 // no tenant context/roles — see IdentifyTenant) — the
                 // frontend's isSuperAdmin branch never consults this array.
                 'permissions' => fn () => $request->user()?->allPermissionNames() ?? [],
+                'roleName' => fn () => $request->user()?->roleName(),
             ],
             'ziggy' => fn (): array => [
                 ...(new Ziggy)->toArray(),
@@ -73,6 +75,8 @@ class HandleInertiaRequests extends Middleware
                 'plainApiKey' => fn () => $request->session()->get('plainApiKey'),
             ],
             'impersonating' => fn () => $this->impersonationInfo($request),
+            // Its own name for each payment method, retired ones included: old sales still show them.
+            'paymentMethodNames' => fn () => $this->tenants->check() ? PaymentMethod::withTrashed()->orderBy('deleted_at', 'desc')->pluck('name', 'code') : (object) [],
             'hasWebStore' => fn () => $this->tenants->get()?->hasWebStore() ?? false,
             ...$this->sharedFeatures(),
         ];

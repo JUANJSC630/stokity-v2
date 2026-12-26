@@ -22,11 +22,13 @@ const MODULE_LABELS: Record<string, string> = {
     clients: 'Clientes',
     sales: 'Ventas',
     credits: 'Créditos',
+    wholesale: 'Mayorista',
     suppliers: 'Proveedores',
     stock_movements: 'Movimientos de stock',
     batches: 'Lotes y vencimientos',
     controlled_drugs: 'Control especial',
     commissions: 'Comisiones',
+    einvoicing: 'Facturación electrónica',
     payment_methods: 'Métodos de pago',
     cash_sessions: 'Caja',
     finances: 'Finanzas',
@@ -45,20 +47,13 @@ function flatten(byModule: PermissionsByModule): Record<string, PermissionMeta> 
     return flat;
 }
 
-/** Every permission name currently selected that requires `name`, directly or transitively. */
-function dependentsOf(name: string, selected: Set<string>, catalog: Record<string, PermissionMeta>): string[] {
-    const dependents: string[] = [];
-    const visit = (target: string) => {
-        for (const candidate of selected) {
-            if (dependents.includes(candidate)) continue;
-            if ((catalog[candidate]?.requires ?? []).includes(target)) {
-                dependents.push(candidate);
-                visit(candidate);
-            }
-        }
-    };
-    visit(name);
-    return dependents;
+/** The selected permissions that list `name` among what they require. */
+function directDependentsOf(name: string, selected: Set<string>, catalog: Record<string, PermissionMeta>): string[] {
+    return [...selected].filter((candidate) => (catalog[candidate]?.requires ?? []).includes(name));
+}
+
+function labels(names: string[], catalog: Record<string, PermissionMeta>): string {
+    return names.map((name) => catalog[name]?.label ?? name).join(', ');
 }
 
 /** `name` plus every permission it requires, transitively. */
@@ -84,18 +79,34 @@ interface PermissionMatrixProps {
     disabled?: boolean;
 }
 
+/** What the matrix did on its own after the last click, shown next to the permission (or module) that was clicked. */
+interface Notice {
+    target: string;
+    text: string;
+}
+
 const DESKTOP_MIN_WIDTH = 768;
 
 interface ModuleSectionProps {
     module: string;
     perms: Record<string, PermissionMeta>;
     selected: Set<string>;
+    catalog: Record<string, PermissionMeta>;
+    notice: Notice | null;
     disabled?: boolean;
     onToggle: (name: string, checked: boolean) => void;
-    onToggleAll: (names: string[], checked: boolean) => void;
+    onToggleAll: (module: string, names: string[], checked: boolean) => void;
 }
 
-function ModuleSection({ module, perms, selected, disabled, onToggle, onToggleAll }: ModuleSectionProps) {
+function NoticeText({ children }: { children: string }) {
+    return (
+        <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">
+            {children}
+        </p>
+    );
+}
+
+function ModuleSection({ module, perms, selected, catalog, notice, disabled, onToggle, onToggleAll }: ModuleSectionProps) {
     const names = Object.keys(perms);
     const count = names.filter((name) => selected.has(name)).length;
     const allChecked = count === names.length;
@@ -123,11 +134,12 @@ function ModuleSection({ module, perms, selected, disabled, onToggle, onToggleAl
             </h3>
             {open && (
                 <div id={panelId} className="border-t px-3 pb-2">
-                    <div className="flex justify-end pt-1">
+                    <div className="flex items-center justify-end gap-3 pt-1">
+                        {notice?.target === module && <NoticeText>{notice.text}</NoticeText>}
                         <button
                             type="button"
                             disabled={disabled}
-                            onClick={() => onToggleAll(names, !allChecked)}
+                            onClick={() => onToggleAll(module, names, !allChecked)}
                             aria-label={`${allChecked ? 'Quitar todos los permisos de' : 'Seleccionar todos los permisos de'} ${label}`}
                             className="flex min-h-11 items-center px-1 text-xs font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline disabled:opacity-50 sm:min-h-8"
                         >
@@ -139,16 +151,25 @@ function ModuleSection({ module, perms, selected, disabled, onToggle, onToggleAl
                             const isChecked = selected.has(name);
                             const requires = meta.requires ?? [];
                             const missingDeps = requires.filter((dep) => !selected.has(dep));
+                            const neededBy = isChecked ? directDependentsOf(name, selected, catalog) : [];
+                            const hint =
+                                isChecked && missingDeps.length > 0
+                                    ? `Falta: ${labels(missingDeps, catalog)}. Se agrega al guardar.`
+                                    : neededBy.length > 0
+                                      ? `Lo necesita: ${labels(neededBy, catalog)}`
+                                      : null;
+                            const hintId = `permission-${name}-hint`;
 
                             return (
-                                <label key={name} className="flex min-h-11 items-start gap-3 py-2 text-sm sm:min-h-0 sm:gap-2 sm:py-1.5">
-                                    <Checkbox
-                                        checked={isChecked}
-                                        disabled={disabled}
-                                        onCheckedChange={(checked) => onToggle(name, checked === true)}
-                                        className="mt-0.5 size-5 sm:size-4"
-                                    />
-                                    <span className="flex flex-col">
+                                <div key={name} className="flex flex-col py-2 sm:py-1.5">
+                                    <label className="flex min-h-7 items-start gap-3 text-sm sm:min-h-0 sm:gap-2">
+                                        <Checkbox
+                                            checked={isChecked}
+                                            disabled={disabled}
+                                            onCheckedChange={(checked) => onToggle(name, checked === true)}
+                                            aria-describedby={hint ? hintId : undefined}
+                                            className="mt-0.5 size-5 sm:size-4"
+                                        />
                                         <span className="flex items-center gap-1.5">
                                             {meta.label}
                                             {meta.type === 'field' && (
@@ -162,11 +183,16 @@ function ModuleSection({ module, perms, selected, disabled, onToggle, onToggleAl
                                                 </Tooltip>
                                             )}
                                         </span>
-                                        {isChecked && missingDeps.length > 0 && (
-                                            <span className="text-xs text-muted-foreground">requiere: {missingDeps.join(', ')}</span>
+                                    </label>
+                                    <div className="pl-8 sm:pl-6">
+                                        {hint && (
+                                            <p id={hintId} className="text-xs text-muted-foreground">
+                                                {hint}
+                                            </p>
                                         )}
-                                    </span>
-                                </label>
+                                        {notice?.target === name && <NoticeText>{notice.text}</NoticeText>}
+                                    </div>
+                                </div>
                             );
                         })}
                     </div>
@@ -178,36 +204,52 @@ function ModuleSection({ module, perms, selected, disabled, onToggle, onToggleAl
 
 /**
  * Checkbox matrix grouped by module (collapsible, with a count and a select-all per module).
- * Checking a permission auto-checks everything it `requires`; unchecking one cascades to
- * uncheck anything that depends on it — a role can never end up holding a permission
- * without its prerequisites, matching what the backend enforces again as a safety net
- * (PermissionCatalog::expandWithDependencies()).
+ * Checking a permission also checks everything it `requires`, and says so; a permission that
+ * another checked one needs stays checked until that one goes — a role can never end up holding
+ * a permission without its prerequisites, nor lose one without the user knowing. The backend
+ * enforces the same again as a safety net (PermissionCatalog::expandWithDependencies()).
  */
 export function PermissionMatrix({ permissionsByModule, selected, onChange, disabled }: PermissionMatrixProps) {
     const catalog = flatten(permissionsByModule);
+    const [notice, setNotice] = useState<Notice | null>(null);
 
-    const toggle = (name: string, checked: boolean) => {
-        const next = new Set(selected);
-        if (checked) {
-            for (const p of withDependencies(name, catalog)) next.add(p);
-        } else {
-            next.delete(name);
-            for (const dependent of dependentsOf(name, selected, catalog)) next.delete(dependent);
-        }
-        onChange(next);
+    /** Checks the permissions with their prerequisites. */
+    const add = (target: string, names: string[]) => {
+        const wanted = new Set(names.flatMap((name) => withDependencies(name, catalog)));
+        const alongside = [...wanted].filter((name) => !names.includes(name) && !selected.has(name));
+        onChange(new Set([...selected, ...wanted]));
+        setNotice(alongside.length > 0 ? { target, text: `También se marcaron: ${labels(alongside, catalog)}.` } : null);
     };
 
-    const toggleAll = (names: string[], checked: boolean) => {
-        const next = new Set(selected);
-        for (const name of names) {
-            if (checked) {
-                for (const p of withDependencies(name, catalog)) next.add(p);
-            } else {
-                next.delete(name);
-                for (const dependent of dependentsOf(name, next, catalog)) next.delete(dependent);
-            }
+    const toggle = (name: string, checked: boolean) => {
+        if (checked) {
+            add(name, [name]);
+            return;
         }
-        onChange(next);
+
+        const neededBy = directDependentsOf(name, selected, catalog);
+        if (neededBy.length > 0) {
+            setNotice({ target: name, text: `Sigue marcado porque lo necesita: ${labels(neededBy, catalog)}. Quita eso primero.` });
+            return;
+        }
+
+        onChange(new Set([...selected].filter((current) => current !== name)));
+        setNotice(null);
+    };
+
+    const toggleAll = (module: string, names: string[], checked: boolean) => {
+        if (checked) {
+            add(module, names);
+            return;
+        }
+
+        const others = [...selected].filter((name) => !names.includes(name));
+        const needed = new Set(others.flatMap((name) => withDependencies(name, catalog)));
+        const kept = names.filter((name) => selected.has(name) && needed.has(name));
+        onChange(new Set([...others, ...kept]));
+        setNotice(
+            kept.length > 0 ? { target: module, text: `Siguen marcados porque otros permisos los necesitan: ${labels(kept, catalog)}.` } : null,
+        );
     };
 
     return (
@@ -218,6 +260,8 @@ export function PermissionMatrix({ permissionsByModule, selected, onChange, disa
                     module={module}
                     perms={perms}
                     selected={selected}
+                    catalog={catalog}
+                    notice={notice}
                     disabled={disabled}
                     onToggle={toggle}
                     onToggleAll={toggleAll}

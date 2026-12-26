@@ -1,6 +1,7 @@
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDateTime, formatRelativeTime } from '@/lib/format';
@@ -79,56 +80,58 @@ export default function WholesaleDeleted({ wholesaleSales, filters }: Props) {
                             <p className="font-semibold">No hay pedidos mayoristas eliminados</p>
                         </div>
                     ) : isWide ? (
-                        <table className="w-full text-sm">
-                            <caption className="sr-only">Pedidos mayoristas eliminados</caption>
-                            <thead>
-                                <tr className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
-                                    <th scope="col" className="px-6 py-3 font-medium">
-                                        Pedido
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Fecha del pedido
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 font-medium">
-                                        Eliminado el
-                                    </th>
-                                    <th scope="col" className="px-3 py-3 text-right font-medium">
-                                        Total
-                                    </th>
-                                    <th scope="col" className="w-16 px-6 py-3">
-                                        <span className="sr-only">Acciones</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border/40">
-                                {wholesaleSales.data.map((order) => (
-                                    <tr key={order.id} className="transition-colors hover:bg-muted/40">
-                                        <td className="px-6 py-3">
-                                            <p className="font-medium">{clientName(order)}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                <span className="line-through">{order.code}</span>
-                                            </p>
-                                        </td>
-                                        <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{formatDateTime(order.date)}</td>
-                                        <td className="px-3 py-3 whitespace-nowrap text-red-600 dark:text-red-400">
-                                            {formatDateTime(order.deleted_at)}
-                                        </td>
-                                        <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatCurrency(order.total)}</td>
-                                        <td className="px-6 py-3">
-                                            <div className="flex justify-end">
-                                                <Link
-                                                    href={route('wholesale.deleted.show', order.id)}
-                                                    aria-label="Ver detalle"
-                                                    className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                >
-                                                    <Eye className="size-4" aria-hidden="true" />
-                                                </Link>
-                                            </div>
-                                        </td>
+                        <TableScroll>
+                            <table className="w-full text-sm">
+                                <caption className="sr-only">Pedidos mayoristas eliminados</caption>
+                                <thead>
+                                    <tr className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                                        <th scope="col" className="px-6 py-3 font-medium">
+                                            Pedido
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Fecha del pedido
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 font-medium">
+                                            Eliminado el
+                                        </th>
+                                        <th scope="col" className="px-3 py-3 text-right font-medium">
+                                            Total
+                                        </th>
+                                        <th scope="col" className="w-16 px-6 py-3">
+                                            <span className="sr-only">Acciones</span>
+                                        </th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-border/40">
+                                    {wholesaleSales.data.map((order) => (
+                                        <tr key={order.id} className="transition-colors hover:bg-muted/40">
+                                            <td className="px-6 py-3">
+                                                <p className="font-medium">{clientName(order)}</p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    <span className="line-through">{order.code}</span>
+                                                </p>
+                                            </td>
+                                            <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{formatDateTime(order.date)}</td>
+                                            <td className="px-3 py-3 whitespace-nowrap text-red-600 dark:text-red-400">
+                                                {formatDateTime(order.deleted_at)}
+                                            </td>
+                                            <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatCurrency(order.total)}</td>
+                                            <td className="px-6 py-3">
+                                                <div className="flex justify-end">
+                                                    <Link
+                                                        href={route('wholesale.deleted.show', order.id)}
+                                                        aria-label="Ver detalle"
+                                                        className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                    >
+                                                        <Eye className="size-4" aria-hidden="true" />
+                                                    </Link>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </TableScroll>
                     ) : (
                         <ul aria-label={`${wholesaleSales.data.length} pedido(s) eliminado(s)`} className="divide-y divide-border/40">
                             {wholesaleSales.data.map((order, index) => (

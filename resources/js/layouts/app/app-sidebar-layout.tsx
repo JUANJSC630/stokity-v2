@@ -12,9 +12,10 @@ export default function AppSidebarLayout({
     children,
     breadcrumbs = [],
     headerActions,
-}: PropsWithChildren<{ breadcrumbs?: BreadcrumbItem[]; headerActions?: ReactNode }>) {
+    collapseSidebarOnTablet,
+}: PropsWithChildren<{ breadcrumbs?: BreadcrumbItem[]; headerActions?: ReactNode; collapseSidebarOnTablet?: boolean }>) {
     return (
-        <AppShell variant="sidebar">
+        <AppShell variant="sidebar" collapseOnTablet={collapseSidebarOnTablet}>
             <BrandColors />
             <AppSidebar />
             {/* Inside the content column, not a sibling of the sidebar: the

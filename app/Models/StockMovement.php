@@ -109,6 +109,16 @@ class StockMovement extends Model
     }
 
     /**
+     * What to tell the user when a withdrawal asks for more units than there are.
+     */
+    public static function notEnoughStockMessage(int $requested, int $available): string
+    {
+        return $available > 0
+            ? "No puedes retirar {$requested} unidades: solo hay {$available} en stock."
+            : 'No puedes retirar unidades: el producto no tiene stock.';
+    }
+
+    /**
      * Get the movement type label.
      */
     public function getTypeLabelAttribute(): string

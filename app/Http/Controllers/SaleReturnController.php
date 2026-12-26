@@ -14,10 +14,11 @@ use App\Services\Einvoicing\EinvoicingException;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
+use App\Support\LockedTransaction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SaleReturnController extends Controller
 {
@@ -53,7 +54,9 @@ class SaleReturnController extends Controller
 
         $createdReturnId = null;
         try {
-            DB::transaction(function () use ($request, $sale, $user, &$createdReturnId): void {
+            LockedTransaction::run(function () use ($request, $sale, $user, &$createdReturnId): void {
+                $createdReturnId = null;
+
                 // Lock the sale to serialize returns — prevents double stock replenishment
                 $sale = Sale::with('saleProducts')->lockForUpdate()->findOrFail($sale->id);
 
@@ -80,7 +83,7 @@ class SaleReturnController extends Controller
                     });
 
                 if ($recentDuplicate !== null) {
-                    return; // Silently skip — already processed
+                    throw new \RuntimeException('Esta devolución ya quedó registrada hace unos segundos. Si es otra unidad, espera medio minuto e inténtalo de nuevo.');
                 }
 
                 $refunds = $this->refunds->refundsFor(
@@ -169,7 +172,7 @@ class SaleReturnController extends Controller
                 }
             });
         } catch (\RuntimeException $e) {
-            return response()->json(['error' => $e->getMessage()], 422);
+            throw ValidationException::withMessages(['products' => $e->getMessage()]);
         }
 
         $response = back()->with('success', 'Devolución registrada correctamente.');

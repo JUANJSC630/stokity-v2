@@ -5,11 +5,13 @@ import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreditShow from '../show';
 
+const env = vi.hoisted(() => ({ permissions: [] as string[] }));
+
 vi.mock('@inertiajs/react', () => ({
     router: { post: vi.fn(), patch: vi.fn(), visit: vi.fn() },
     Head: () => null,
     Link: 'a',
-    usePage: vi.fn(() => ({ props: {} })),
+    usePage: vi.fn(() => ({ props: { auth: { permissions: env.permissions } } })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
@@ -59,19 +61,23 @@ const baseCredit = {
             amount: 50000,
             payment_method: 'cash',
             payment_date: '2026-10-02T10:00:00Z',
-            registered_by_user: { name: 'Carlos' },
+            registered_by: { id: 2, name: 'Carlos' },
             notes: 'Abono inicial',
         },
     ],
 };
 
-function renderShow(credit: Record<string, unknown> = {}, flags: { canCancel?: boolean; canUpdateInstallments?: boolean } = {}) {
+function renderShow(
+    credit: Record<string, unknown> = {},
+    flags: { canCancel?: boolean; canUpdateInstallments?: boolean; hasOpenCashSession?: boolean } = {},
+) {
     return render(
         <CreditShow
             credit={{ ...baseCredit, ...credit } as never}
             paymentMethods={[]}
             canCancel={flags.canCancel ?? true}
             canUpdateInstallments={flags.canUpdateInstallments ?? true}
+            hasOpenCashSession={flags.hasOpenCashSession ?? true}
         />,
     );
 }
@@ -88,7 +94,10 @@ beforeAll(() => {
     vi.stubGlobal('route', (name: string) => `/${name}`);
 });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+    vi.clearAllMocks();
+    env.permissions = ['credits.register_payment'];
+});
 
 describe('Credit detail', () => {
     it('shows the code, the status, the type, the progress and the key facts', () => {
@@ -112,12 +121,20 @@ describe('Credit detail', () => {
         expect(screen.getAllByText('Collar Luna').length).toBeGreaterThan(0);
         expect(screen.getByText('Historial de abonos (1)')).toBeInTheDocument();
         expect(screen.getByText('Abono inicial')).toBeInTheDocument();
+        expect(screen.getByText(/ — Carlos$/)).toBeInTheDocument();
     });
 
     it('says so when there are no abonos yet', () => {
         renderShow({ payments: [], amount_paid: 0, balance: 200000 });
 
         expect(screen.getByText('No hay abonos registrados aún')).toBeInTheDocument();
+    });
+
+    it('does not offer the abono without that permission', () => {
+        env.permissions = ['credits.view'];
+        renderShow();
+
+        expect(screen.queryByRole('button', { name: /Registrar abono/ })).not.toBeInTheDocument();
     });
 
     it('offers abono and cancel only on active or overdue credits, cancel only with permission', () => {
@@ -151,6 +168,18 @@ describe('Credit detail: abono dialog', () => {
 
         expect(text(dialog)).toContain('Saldo pendiente: $ 150.000');
         expect(within(dialog).getByRole('button', { name: /^Registrar/ })).toBeDisabled();
+    });
+
+    it('warns that cash will be in no closing when the drawer is closed, but not for other methods', () => {
+        const { unmount } = renderShow({}, { hasOpenCashSession: false });
+        fireEvent.click(screen.getByRole('button', { name: /Registrar abono/ }));
+        expect(screen.getByText(/este efectivo no entrará en ningún cierre/)).toBeInTheDocument();
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'método-transferencia' }));
+        expect(screen.queryByText(/este efectivo no entrará en ningún cierre/)).not.toBeInTheDocument();
+        unmount();
+
+        openAbono();
+        expect(screen.queryByText(/este efectivo no entrará en ningún cierre/)).not.toBeInTheDocument();
     });
 
     it('starts with the "efectivo" method that the form has always used', () => {

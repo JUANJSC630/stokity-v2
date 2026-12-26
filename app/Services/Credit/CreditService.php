@@ -12,6 +12,7 @@ use App\Services\Credit\Strategies\DeferredSaleStrategy;
 use App\Services\Credit\Strategies\ImmediateSaleStrategy;
 use App\Services\Einvoicing\EinvoicingException;
 use App\Services\Einvoicing\ElectronicInvoiceService;
+use App\Support\LockedTransaction;
 use Illuminate\Support\Facades\DB;
 
 class CreditService
@@ -43,7 +44,7 @@ class CreditService
     {
         $strategy = $this->resolveStrategy($data['type']);
 
-        return DB::transaction(function () use ($data, $items, $user, $strategy) {
+        return LockedTransaction::run(function () use ($data, $items, $user, $strategy) {
             // Validate stock availability
             $this->validateStock($items, $strategy->reservesStock());
 

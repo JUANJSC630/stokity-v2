@@ -1,6 +1,7 @@
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { ScanButton } from '@/components/scanner/scan-button';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
+import { TableScroll } from '@/components/ui/table-scroll';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDateTime, formatRelativeTime } from '@/lib/format';
 import { type BreadcrumbItem, type Sale } from '@/types';
@@ -175,54 +176,56 @@ export default function Deleted({ sales, filters }: PageProps) {
                                 ))}
                             </ul>
 
-                            <table className="hidden w-full text-sm md:table">
-                                <caption className="sr-only">Ventas eliminadas</caption>
-                                <thead>
-                                    <tr className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
-                                        <th scope="col" className="px-6 py-3 font-medium">
-                                            Venta
-                                        </th>
-                                        <th scope="col" className="px-3 py-3 font-medium">
-                                            Vendida el
-                                        </th>
-                                        <th scope="col" className="px-3 py-3 font-medium">
-                                            Eliminada el
-                                        </th>
-                                        <th scope="col" className="px-3 py-3 text-right font-medium">
-                                            Total
-                                        </th>
-                                        <th scope="col" className="w-16 px-6 py-3 text-right font-medium">
-                                            <span className="sr-only">Acciones</span>
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border/40">
-                                    {sales.data.map((sale) => (
-                                        <tr key={sale.id} className="transition-colors hover:bg-muted/40">
-                                            <td className="px-6 py-3">
-                                                <p className="font-medium">{clientName(sale)}</p>
-                                                <p className="text-xs text-muted-foreground line-through">{sale.code}</p>
-                                            </td>
-                                            <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{formatDateTime(sale.date)}</td>
-                                            <td className="px-3 py-3 whitespace-nowrap text-red-600 dark:text-red-400">
-                                                {formatDateTime(sale.deleted_at)}
-                                            </td>
-                                            <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatCurrency(sale.total)}</td>
-                                            <td className="px-6 py-3">
-                                                <div className="flex justify-end">
-                                                    <Link
-                                                        href={route('sales.deleted.show', sale.id)}
-                                                        aria-label={`Ver detalle de ${sale.code}`}
-                                                        className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                    >
-                                                        <Eye className="size-4" aria-hidden="true" />
-                                                    </Link>
-                                                </div>
-                                            </td>
+                            <TableScroll>
+                                <table className="hidden w-full text-sm md:table">
+                                    <caption className="sr-only">Ventas eliminadas</caption>
+                                    <thead>
+                                        <tr className="border-b border-border/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                                            <th scope="col" className="px-6 py-3 font-medium">
+                                                Venta
+                                            </th>
+                                            <th scope="col" className="px-3 py-3 font-medium">
+                                                Vendida el
+                                            </th>
+                                            <th scope="col" className="px-3 py-3 font-medium">
+                                                Eliminada el
+                                            </th>
+                                            <th scope="col" className="px-3 py-3 text-right font-medium">
+                                                Total
+                                            </th>
+                                            <th scope="col" className="w-16 px-6 py-3 text-right font-medium">
+                                                <span className="sr-only">Acciones</span>
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-border/40">
+                                        {sales.data.map((sale) => (
+                                            <tr key={sale.id} className="transition-colors hover:bg-muted/40">
+                                                <td className="px-6 py-3">
+                                                    <p className="font-medium">{clientName(sale)}</p>
+                                                    <p className="text-xs text-muted-foreground line-through">{sale.code}</p>
+                                                </td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{formatDateTime(sale.date)}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-red-600 dark:text-red-400">
+                                                    {formatDateTime(sale.deleted_at)}
+                                                </td>
+                                                <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatCurrency(sale.total)}</td>
+                                                <td className="px-6 py-3">
+                                                    <div className="flex justify-end">
+                                                        <Link
+                                                            href={route('sales.deleted.show', sale.id)}
+                                                            aria-label={`Ver detalle de ${sale.code}`}
+                                                            className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                        >
+                                                            <Eye className="size-4" aria-hidden="true" />
+                                                        </Link>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </TableScroll>
                         </>
                     )}
                     <PaginationFooter data={{ ...sales, resourceLabel: 'ventas' }} />

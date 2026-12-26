@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\FeatureModule;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\WordSearch;
 use App\Tenancy\TenantManager;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -22,6 +23,12 @@ class DrugInfoService
 {
     /** @var list<string> */
     public const FIELDS = ['active_ingredients', 'concentration', 'dosage_form', 'laboratory', 'sanitary_registration'];
+
+    /** @var list<list<string>> groups of names of the same active ingredient, in plain lower case */
+    private const SYNONYMS = [['acetaminofen', 'paracetamol']];
+
+    /** Fewer letters than this could be the start of many other names. */
+    private const SYNONYM_MIN_LETTERS = 5;
 
     private const SIMILAR_LIMIT = 10;
 
@@ -115,6 +122,30 @@ class DrugInfoService
     }
 
     /**
+     * The other names a searched word goes by: whoever asks for "paracetamol" wants the acetaminophen of the catalog.
+     *
+     * @return list<string>
+     */
+    public function synonyms(string $word): array
+    {
+        $word = $this->normalize($word);
+
+        if (! $this->enabled() || strlen($word) < self::SYNONYM_MIN_LETTERS) {
+            return [];
+        }
+
+        foreach (self::SYNONYMS as $names) {
+            foreach ($names as $name) {
+                if (str_starts_with($name, $word)) {
+                    return array_values(array_diff($names, [$name]));
+                }
+            }
+        }
+
+        return [];
+    }
+
+    /**
      * Adds "or its active ingredient matches" to a product search group.
      *
      * @param  Builder<Product>  $query
@@ -125,7 +156,7 @@ class DrugInfoService
             return;
         }
 
-        $query->orWhereHas('drugInfo', fn (Builder $info) => $info->where('active_ingredients', 'like', "%{$term}%"));
+        $query->orWhereHas('drugInfo', fn (Builder $info) => $info->where(fn (Builder $ingredients) => WordSearch::orContains($ingredients, 'active_ingredients', $term)));
     }
 
     /**

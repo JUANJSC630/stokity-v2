@@ -65,19 +65,19 @@ export function MoneyField({ id, label, value, onChange, hint, error, required }
 }
 
 interface TaxFieldProps {
-    value: number;
+    /** Empty until someone chooses it: a new product has no tax by default. */
+    value: number | '';
     error?: string;
-    onInput: (value: number) => void;
-    onToggle: () => void;
+    onInput: (value: number | '') => void;
     hint: string;
 }
 
-/** Tax percentage with a one-tap switch between 19% and 0%. */
-export function TaxField({ value, error, onInput, onToggle, hint }: TaxFieldProps) {
+/** Tax percentage, typed or chosen with one tap between 19% and 0%. */
+export function TaxField({ value, error, onInput, hint }: TaxFieldProps) {
     return (
         <LabeledField id="tax" label="Impuesto (%)" required error={error}>
-            <div className="flex items-center gap-2">
-                <div className="relative flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-24 flex-1">
                     <input
                         id="tax"
                         type="number"
@@ -85,27 +85,33 @@ export function TaxField({ value, error, onInput, onToggle, hint }: TaxFieldProp
                         step="0.01"
                         min="0"
                         max="100"
-                        placeholder="0"
+                        placeholder="Elige"
                         className={cn(INPUT_CLASS, 'pr-8')}
                         value={value}
-                        onChange={(event) => onInput(Number(event.target.value))}
+                        onChange={(event) => onInput(event.target.value === '' ? '' : Number(event.target.value))}
                         onFocus={(event) => event.target.select()}
                     />
                     <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground">%</span>
                 </div>
-                <button
-                    type="button"
-                    onClick={onToggle}
-                    title={value === 19 ? 'Poner IVA en 0%' : 'Poner IVA en 19%'}
-                    className={cn(
-                        'h-11 shrink-0 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:h-9',
-                        value === 19
-                            ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200'
-                            : 'border-border/60 bg-muted text-muted-foreground hover:bg-muted/70',
-                    )}
-                >
-                    {value === 19 ? 'Sin IVA (0%)' : 'IVA 19%'}
-                </button>
+                {[
+                    { rate: 19, label: 'IVA 19%' },
+                    { rate: 0, label: 'Sin IVA (0%)' },
+                ].map(({ rate, label }) => (
+                    <button
+                        key={rate}
+                        type="button"
+                        aria-pressed={value === rate}
+                        onClick={() => onInput(rate)}
+                        className={cn(
+                            'h-11 shrink-0 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:h-9',
+                            value === rate
+                                ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200'
+                                : 'border-border/60 bg-muted text-muted-foreground hover:bg-muted/70',
+                        )}
+                    >
+                        {label}
+                    </button>
+                ))}
             </div>
             <p className="text-xs text-muted-foreground">{hint}</p>
         </LabeledField>
@@ -186,7 +192,7 @@ export function NumberField({
 
 interface VatTreatmentFieldProps {
     value: '' | 'exempt' | 'excluded';
-    tax: number;
+    tax: number | '';
     onChange: (value: '' | 'exempt' | 'excluded') => void;
     error?: string;
 }
@@ -196,7 +202,7 @@ interface VatTreatmentFieldProps {
  * Empty means what the business decided once for all its products at 0 %. A product that pays IVA has nothing to choose.
  */
 export function VatTreatmentField({ value, tax, onChange, error }: VatTreatmentFieldProps) {
-    if (tax > 0) return null;
+    if (tax === '' || tax > 0) return null;
 
     return (
         <LabeledField id="vat_treatment" label="IVA 0: cómo se factura" error={error}>

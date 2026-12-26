@@ -1,6 +1,8 @@
 import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { OrderMarker, OrderStatusPill } from '@/components/wholesale/wholesale-meta';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
 import { type BreadcrumbItem, type WholesaleSale } from '@/types';
@@ -134,6 +136,7 @@ function DeleteModal({ open, onClose, wholesaleSale }: { open: boolean; onClose:
 }
 
 export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, deleted = false }: Props) {
+    const paymentMethodLabel = usePaymentMethodLabel();
     const [cancelOpen, setCancelOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const isCompleted = wholesaleSale.status === 'completed';
@@ -197,35 +200,37 @@ export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, del
                         <section className="overflow-hidden rounded-2xl border border-border/60 bg-card">
                             <h2 className="px-5 pt-4 pb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Detalle del pedido</h2>
 
-                            <table className="hidden w-full text-sm md:table">
-                                <caption className="sr-only">Artículos del pedido</caption>
-                                <thead>
-                                    <tr className="border-y border-border/40 bg-muted/30 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
-                                        <th scope="col" className="px-5 py-2.5 font-medium">
-                                            Descripción
-                                        </th>
-                                        <th scope="col" className="px-3 py-2.5 text-center font-medium">
-                                            Cantidad
-                                        </th>
-                                        <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                                            Precio unitario
-                                        </th>
-                                        <th scope="col" className="px-5 py-2.5 text-right font-medium">
-                                            Subtotal
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border/40">
-                                    {wholesaleSale.items.map((item) => (
-                                        <tr key={item.id}>
-                                            <td className="px-5 py-3">{item.description}</td>
-                                            <td className="px-3 py-3 text-center tabular-nums">{item.quantity}</td>
-                                            <td className="px-3 py-3 text-right tabular-nums">{formatCurrency(item.unit_price)}</td>
-                                            <td className="px-5 py-3 text-right font-semibold tabular-nums">{formatCurrency(item.subtotal)}</td>
+                            <TableScroll>
+                                <table className="hidden w-full text-sm md:table">
+                                    <caption className="sr-only">Artículos del pedido</caption>
+                                    <thead>
+                                        <tr className="border-y border-border/40 bg-muted/30 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                                            <th scope="col" className="px-5 py-2.5 font-medium">
+                                                Descripción
+                                            </th>
+                                            <th scope="col" className="px-3 py-2.5 text-center font-medium">
+                                                Cantidad
+                                            </th>
+                                            <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                                                Precio unitario
+                                            </th>
+                                            <th scope="col" className="px-5 py-2.5 text-right font-medium">
+                                                Subtotal
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-border/40">
+                                        {wholesaleSale.items.map((item) => (
+                                            <tr key={item.id}>
+                                                <td className="px-5 py-3">{item.description}</td>
+                                                <td className="px-3 py-3 text-center tabular-nums">{item.quantity}</td>
+                                                <td className="px-3 py-3 text-right tabular-nums">{formatCurrency(item.unit_price)}</td>
+                                                <td className="px-5 py-3 text-right font-semibold tabular-nums">{formatCurrency(item.subtotal)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </TableScroll>
 
                             <ul aria-label="Artículos del pedido" className="divide-y divide-border/40 border-t border-border/60 md:hidden">
                                 {wholesaleSale.items.map((item) => (
@@ -310,7 +315,7 @@ export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, del
                                 <Fact label="Sucursal">{wholesaleSale.branch?.name ?? '—'}</Fact>
                                 <Fact label="Fecha">{format(new Date(wholesaleSale.date), 'd MMM yyyy', { locale: es })}</Fact>
                                 <Fact label="Método de pago">
-                                    <span className="capitalize">{wholesaleSale.payment_method}</span>
+                                    <span>{paymentMethodLabel(wholesaleSale.payment_method)}</span>
                                 </Fact>
                             </dl>
                         </section>

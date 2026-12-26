@@ -25,6 +25,7 @@ use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
+use App\Support\LockedTransaction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -208,7 +209,7 @@ class SaleController extends Controller
         $saleId = null;
         $saleCode = null;
         try {
-            DB::transaction(function () use ($validated, $products, $isPending, $purchasePrices, $user, $prescription, &$saleId, &$saleCode) {
+            LockedTransaction::run(function () use ($validated, $products, $isPending, $purchasePrices, $user, $prescription, &$saleId, &$saleCode) {
                 $sale = Sale::create($validated);
                 $saleId = $sale->id;
                 $saleCode = $sale->code;
@@ -279,7 +280,7 @@ class SaleController extends Controller
                 ->with('success', 'Venta registrada exitosamente.');
         }
 
-        return redirect()->route('sales.index')->with('success', 'Venta creada exitosamente.');
+        return redirect()->route(Auth::user()->can('sales.view') ? 'sales.index' : 'sales.create')->with('success', 'Venta creada exitosamente.');
     }
 
     /**
@@ -356,6 +357,7 @@ class SaleController extends Controller
             'change_amount' => 'required|numeric',
             'net' => 'required|numeric|min:0',
             'total' => 'required|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
             'discount_type' => 'nullable|string|in:none,percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
             'products' => 'required|array|min:1',
@@ -403,7 +405,7 @@ class SaleController extends Controller
         $payment = $this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $totals['total']);
 
         try {
-            $wasCompleted = DB::transaction(function () use ($sale, $user, $clientId, $prescription, $validated, $payment, $products, $purchasePrices, $openSession, $totals, $discountType, $discountValue): bool {
+            $wasCompleted = LockedTransaction::run(function () use ($sale, $user, $clientId, $prescription, $validated, $payment, $products, $purchasePrices, $openSession, $totals, $discountType, $discountValue): bool {
                 $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
 
                 if ($sale->status !== 'pending') {
@@ -420,6 +422,7 @@ class SaleController extends Controller
                     ...$totals,
                     'discount_type' => $discountType,
                     'discount_value' => $discountValue,
+                    'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $sale->notes,
                     'status' => 'completed',
                     'date' => now()->setTimezone('America/Bogota')->format('Y-m-d H:i'),
                     'session_id' => $openSession?->id,
@@ -501,6 +504,7 @@ class SaleController extends Controller
             'total' => 'required|numeric|min:0',
             'discount_type' => 'nullable|string|in:none,percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
@@ -526,7 +530,7 @@ class SaleController extends Controller
         $purchasePrices = Product::whereIn('id', collect($priced['lines'])->pluck('id'))
             ->pluck('purchase_price', 'id');
 
-        $wasUpdated = DB::transaction(function () use ($sale, $priced, $purchasePrices, $discountType, $discountValue, $totals): bool {
+        $wasUpdated = DB::transaction(function () use ($sale, $validated, $priced, $purchasePrices, $discountType, $discountValue, $totals): bool {
             // Someone may have charged it meanwhile: its lines are then those of a sale and must not change.
             $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
             if ($sale->status !== 'pending') {
@@ -537,6 +541,7 @@ class SaleController extends Controller
                 ...$totals,
                 'discount_type' => $discountType,
                 'discount_value' => $discountValue,
+                'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $sale->notes,
             ]);
 
             // Replace products
@@ -614,10 +619,10 @@ class SaleController extends Controller
         return $requested !== null && $user->can('sales.assign_seller') ? (int) $requested : $user->id;
     }
 
-    /** A user's own quotes, or any of them for whoever can delete sales. */
+    /** A user's own quotes, or any of them for whoever can delete those of others or sales. */
     private function canDeleteQuote(User $user, Sale $quote): bool
     {
-        return $quote->isQuoteOf($user) || $user->can('sales.delete');
+        return $quote->isQuoteOf($user) || $user->can('sales.delete_quotes') || $user->can('sales.delete');
     }
 
     /** Tells who already charged the quote, so nobody rings it up again as a new sale. */

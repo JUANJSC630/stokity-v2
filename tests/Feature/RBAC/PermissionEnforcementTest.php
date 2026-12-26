@@ -63,7 +63,7 @@ it('Administrador can edit a completed sale', function () {
     $this->actingAs($admin)->get(route('sales.edit', $sale))->assertOk();
 });
 
-it('Encargado cannot view a cash session opened by someone else, but Administrador can', function () {
+it('Encargado cannot view a closed cash session of someone else, but Administrador can', function () {
     $manager = roleUser($this->tenant, $this->branch, 'encargado', DefaultRoleProvisioner::ENCARGADO);
     $admin = roleUser($this->tenant, $this->branch, 'administrador', DefaultRoleProvisioner::ADMINISTRADOR);
     $session = app(TenantManager::class)->runAs($this->tenant, function () {
@@ -71,7 +71,7 @@ it('Encargado cannot view a cash session opened by someone else, but Administrad
 
         return CashSession::create([
             'branch_id' => $this->branch->id, 'opened_by_user_id' => $someoneElse->id,
-            'status' => 'open', 'opening_amount' => 0, 'opened_at' => now(),
+            'status' => 'closed', 'opening_amount' => 0, 'opened_at' => now(), 'closed_at' => now(),
         ]);
     });
 
@@ -90,6 +90,7 @@ it('Encargado CAN still close a session opened by someone else — backed by cas
         ]);
     });
 
+    $this->actingAs($manager)->get(route('cash-sessions.show', $session))->assertOk();
     $this->actingAs($manager)->get(route('cash-sessions.close.form', $session))->assertOk();
 });
 
@@ -194,3 +195,15 @@ it('a custom role can be granted sales.update without touching any controller', 
 
     $this->actingAs($seniorManager)->get(route('sales.edit', $sale))->assertOk();
 });
+
+it('shows what a client owes only to who can see credits', function (array $permissions, ?array $expected) {
+    $user = customRoleUser($this->tenant, $this->branch, $permissions);
+    $client = app(TenantManager::class)->runAs($this->tenant, fn () => \App\Models\Client::factory()->create());
+
+    $this->actingAs($user)->get(route('clients.show', $client))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('credit', $expected));
+})->with([
+    'without credits.view' => [['clients.view'], null],
+    'with credits.view' => [['clients.view', 'credits.view'], ['balance' => 0, 'active' => 0]],
+]);

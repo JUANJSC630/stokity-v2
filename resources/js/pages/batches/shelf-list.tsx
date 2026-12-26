@@ -1,4 +1,5 @@
 import { actionLabel, BAND, daysLabel, formatDay, type ExpiryAction, type ExpiryBand } from '@/components/batches/expiry-meta';
+import { TableScroll } from '@/components/ui/table-scroll';
 import { cn } from '@/lib/utils';
 import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft, Printer } from 'lucide-react';
@@ -75,35 +76,37 @@ export default function ShelfList({ groups, today }: Props) {
                                 />
                                 {TITLES[group.band]} · {group.rows.length}
                             </h2>
-                            <table className="w-full border-collapse text-sm">
-                                <thead>
-                                    <tr className="border-b-2 border-zinc-900 text-left text-xs uppercase">
-                                        <th className="w-8 py-1.5" aria-label="Revisado"></th>
-                                        <th className="py-1.5">Producto</th>
-                                        <th className="py-1.5">Lote</th>
-                                        <th className="py-1.5">Vence</th>
-                                        <th className="py-1.5 text-right">Quedan</th>
-                                        <th className="py-1.5 pl-4">Qué hacer</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {group.rows.map((row) => (
-                                        <tr key={row.id} className="border-b border-zinc-200">
-                                            <td className="py-2">
-                                                <span className="inline-block size-4 rounded-sm border-2 border-zinc-900" aria-hidden="true" />
-                                            </td>
-                                            <td className="py-2 font-medium">{row.product}</td>
-                                            <td className="py-2 font-mono">{row.batch_number}</td>
-                                            <td className="py-2 whitespace-nowrap">
-                                                {row.expires_at ? formatDay(row.expires_at) : '—'}{' '}
-                                                <span className="text-zinc-500">({daysLabel(row.days)})</span>
-                                            </td>
-                                            <td className="py-2 text-right tabular-nums">{row.remaining}</td>
-                                            <td className="py-2 pl-4">{actionLabel(row.action).title}</td>
+                            <TableScroll className="print:overflow-visible">
+                                <table className="w-full border-collapse text-sm">
+                                    <thead>
+                                        <tr className="border-b-2 border-zinc-900 text-left text-xs uppercase">
+                                            <th className="w-8 py-1.5" aria-label="Revisado"></th>
+                                            <th className="py-1.5">Producto</th>
+                                            <th className="py-1.5">Lote</th>
+                                            <th className="py-1.5">Vence</th>
+                                            <th className="py-1.5 text-right">Quedan</th>
+                                            <th className="py-1.5 pl-4">Qué hacer</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        {group.rows.map((row) => (
+                                            <tr key={row.id} className="border-b border-zinc-200">
+                                                <td className="py-2">
+                                                    <span className="inline-block size-4 rounded-sm border-2 border-zinc-900" aria-hidden="true" />
+                                                </td>
+                                                <td className="py-2 font-medium">{row.product}</td>
+                                                <td className="py-2 font-mono">{row.batch_number}</td>
+                                                <td className="py-2 whitespace-nowrap">
+                                                    {row.expires_at ? formatDay(row.expires_at) : '—'}{' '}
+                                                    <span className="text-zinc-500">({daysLabel(row.days)})</span>
+                                                </td>
+                                                <td className="py-2 text-right tabular-nums">{row.remaining}</td>
+                                                <td className="py-2 pl-4">{actionLabel(row.action).title}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </TableScroll>
                         </section>
                     ))}
             </div>

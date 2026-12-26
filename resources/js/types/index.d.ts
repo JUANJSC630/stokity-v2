@@ -6,6 +6,8 @@ export interface Auth {
     // Empty for guests and for the platform super-admin, who has no tenant
     // context/roles — see IdentifyTenant and HandleInertiaRequests.
     permissions: string[];
+    // The tenant role as it is named in Configuración → Roles; null without one (guests, super-admin, unmigrated users).
+    roleName?: string | null;
 }
 
 export interface BreadcrumbItem {
@@ -104,6 +106,7 @@ export interface SharedData {
         temporaryPassword?: string | null;
     };
     impersonating: { active: boolean; tenantName: string | null };
+    paymentMethodNames?: Record<string, string>; // Name of each payment method of the business by its code
     hasWebStore: boolean; // Tenant has an active storefront API key — gates every web-store-only UI
     features?: string[]; // Optional catalog modules on for this tenant (App\Enums\FeatureModule) — absent when none
     [key: string]: unknown;
@@ -494,12 +497,12 @@ export interface CreditPayment {
     credit_sale_id: number;
     amount: number;
     payment_method: string;
-    registered_by: number;
+    /** Loaded with its relation, which replaces the id under the same key. */
+    registered_by: { id: number; name: string } | null;
     cash_movement_id: number | null;
     payment_date: string;
     notes: string | null;
     created_at: string;
-    registered_by_user?: { id: number; name: string } | null;
 }
 
 export interface ExpenseCategory {

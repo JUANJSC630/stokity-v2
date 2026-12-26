@@ -3,8 +3,9 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { cn } from '@/lib/utils';
-import type { FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 
+const PRICE = new Intl.NumberFormat('es-CO');
 const LABEL = 'mb-1 block text-xs font-medium';
 const TEXTAREA =
     'w-full rounded-lg border border-border/60 bg-background p-3 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:text-sm';
@@ -216,10 +217,67 @@ interface VariablePriceDialogProps {
     onCancel: () => void;
 }
 
-/** Asks for the price of a service whose price is agreed per sale. */
-export function VariablePriceDialog({ productName, value, onChange, onConfirm, onCancel }: VariablePriceDialogProps) {
+/** The typed price: CurrencyInput drops the minus sign, and "-500" must be refused rather than charged as 500. */
+function VariablePriceForm({ value, onChange, onConfirm, onCancel }: Omit<VariablePriceDialogProps, 'productName'>) {
     const onBrand = useOnBrandColor();
+    const [text, setText] = useState(value > 0 ? PRICE.format(value) : '');
+    const negative = text.startsWith('-');
 
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                onConfirm();
+            }}
+            className="space-y-4"
+        >
+            <div>
+                <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    autoFocus
+                    value={text}
+                    onFocus={(event) => event.target.select()}
+                    onChange={(event) => {
+                        const minus = event.target.value.trim().startsWith('-');
+                        const amount = Number(event.target.value.replace(/\D/g, ''));
+                        setText(`${minus ? '-' : ''}${amount > 0 ? PRICE.format(amount) : ''}`);
+                        onChange(minus ? 0 : amount);
+                    }}
+                    className={cn(INPUT_CLASS, 'w-full border')}
+                    aria-label="Precio del servicio"
+                    aria-invalid={negative}
+                    aria-describedby={negative ? 'variable-price-error' : undefined}
+                />
+                {negative && (
+                    <p id="variable-price-error" role="alert" className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
+                        El precio no puede ser negativo.
+                    </p>
+                )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+                <button
+                    type="button"
+                    onClick={onCancel}
+                    className="h-12 rounded-xl border border-border/60 text-sm font-medium text-muted-foreground hover:bg-muted"
+                >
+                    Cancelar
+                </button>
+                <button
+                    type="submit"
+                    className="h-12 rounded-xl bg-[var(--brand-primary)] text-sm font-bold hover:opacity-90"
+                    style={{ color: onBrand.hex }}
+                >
+                    Agregar
+                </button>
+            </div>
+        </form>
+    );
+}
+
+/** Asks for the price of a service whose price is agreed per sale. */
+export function VariablePriceDialog({ productName, onCancel, ...form }: VariablePriceDialogProps) {
     return (
         <Dialog open={productName !== null} onOpenChange={(next) => !next && onCancel()}>
             <DialogContent className="max-w-sm">
@@ -227,24 +285,7 @@ export function VariablePriceDialog({ productName, value, onChange, onConfirm, o
                     <DialogTitle>Precio del servicio</DialogTitle>
                     <DialogDescription>{productName}</DialogDescription>
                 </DialogHeader>
-                <CurrencyInput value={value} onChange={onChange} className={INPUT_CLASS} aria-label="Precio del servicio" autoFocus />
-                <div className="grid grid-cols-2 gap-2">
-                    <button
-                        type="button"
-                        onClick={onCancel}
-                        className="h-12 rounded-xl border border-border/60 text-sm font-medium text-muted-foreground hover:bg-muted"
-                    >
-                        Cancelar
-                    </button>
-                    <button
-                        type="button"
-                        onClick={onConfirm}
-                        className="h-12 rounded-xl bg-[var(--brand-primary)] text-sm font-bold hover:opacity-90"
-                        style={{ color: onBrand.hex }}
-                    >
-                        Agregar
-                    </button>
-                </div>
+                <VariablePriceForm key={productName} onCancel={onCancel} {...form} />
             </DialogContent>
         </Dialog>
     );
