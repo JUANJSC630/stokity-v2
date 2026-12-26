@@ -270,6 +270,10 @@ class ProductController extends Controller
         // Cargar relaciones
         $product->load(['category', 'branch']);
 
+        if (! $user->can('products.view_purchase_price')) {
+            $product->makeHidden(['purchase_price']);
+        }
+
         $props = ['product' => $product];
 
         if ($this->drugInfo->enabled()) {

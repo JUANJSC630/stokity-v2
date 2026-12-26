@@ -183,8 +183,9 @@ export const tenantNavGroups: NavGroup[] = [
                 title: 'Métodos de Pago',
                 href: '/payment-methods',
                 icon: CreditCard,
-                // payment_methods.view is held by every role (POS needs it) —
-                // .create is what actually gates routes/payment-methods.php.
+                // payment_methods.view is held by every role (POS needs it): it
+                // opens the page read-only, but only whoever manages the methods
+                // needs it in the menu.
                 permission: 'payment_methods.create',
             },
             {
