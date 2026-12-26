@@ -87,6 +87,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
     const latest = useRef({ search, filters });
     const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lastSentSearch = useRef((filters.search ?? '').trim());
+    const inFlight = useRef<string[]>([]);
 
     useEffect(() => {
         latest.current = { search, filters };
@@ -103,7 +104,11 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
         (next: Partial<Props['filters']>) => {
             cancelPending();
             const query = { ...latest.current.filters, search: latest.current.search.trim() || null, ...next };
-            lastSentSearch.current = (query.search ?? '').trim();
+            const sent = (query.search ?? '').trim();
+            if (sent !== lastSentSearch.current) {
+                inFlight.current.push(sent.toLowerCase());
+            }
+            lastSentSearch.current = sent;
             router.get('/batches/expiring', Object.fromEntries(Object.entries(query).filter(([, value]) => value !== null && value !== '')), {
                 preserveState: true,
                 preserveScroll: true,
@@ -123,12 +128,22 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
     }, [search, visit, cancelPending]);
 
     // The server's filters changed without this box asking (clear filters, back button): show them.
+    // The answer to one of our own requests, or any answer while the user has text not sent yet, is left alone.
     useEffect(() => {
         const incoming = (filters.search ?? '').trim();
+        const answered = inFlight.current.indexOf(incoming.toLowerCase());
+        if (answered >= 0) {
+            inFlight.current.splice(0, answered + 1);
+            return;
+        }
         if (incoming.toLowerCase() === lastSentSearch.current.toLowerCase()) {
             return;
         }
+        if (latest.current.search.trim() !== lastSentSearch.current) {
+            return;
+        }
         cancelPending();
+        inFlight.current = [];
         lastSentSearch.current = incoming;
         setSearch(incoming);
     }, [filters.search, cancelPending]);

@@ -136,6 +136,25 @@ describe('Vencimientos search', () => {
         expect(router.get).not.toHaveBeenCalled();
     });
 
+    it('keeps what is being typed when a late answer to an earlier request arrives', () => {
+        const withSearch = (value: string | null) => ({ ...baseProps.filters, search: value });
+        const { rerender } = render(<Page {...baseProps} />);
+
+        type('A');
+        act(() => void vi.advanceTimersByTime(300));
+        type('AB');
+        act(() => void vi.advanceTimersByTime(300));
+        type('ABC');
+
+        rerender(<Page {...baseProps} filters={withSearch('A')} />);
+        expect(screen.getByLabelText('Buscar producto o lote')).toHaveValue('ABC');
+        rerender(<Page {...baseProps} filters={withSearch('AB')} />);
+        expect(screen.getByLabelText('Buscar producto o lote')).toHaveValue('ABC');
+
+        act(() => void vi.advanceTimersByTime(300));
+        expect(router.get).toHaveBeenCalledTimes(3);
+    });
+
     it('does not search again for the text that is already applied', () => {
         render(<Page {...baseProps} filters={{ ...baseProps.filters, search: 'A4B' }} />);
 

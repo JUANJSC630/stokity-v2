@@ -37,7 +37,7 @@ class LotIntake
         return [
             'batch_number' => ['nullable', 'string', 'max:64'],
             'expires_at' => [
-                Rule::requiredIf(fn () => $recordsLot && $this->expiryRequired() && $this->hasValidLotNumber($request)),
+                Rule::requiredIf(fn () => $recordsLot && $this->expiryRequired() && $this->hasValidLotNumber($request) && ! $this->isLegacyDatelessLot($request)),
                 'nullable', 'date', 'after_or_equal:2000-01-01',
             ],
             'confirm_lot' => ['nullable', 'boolean'],
@@ -60,6 +60,19 @@ class LotIntake
     public function recordsOpeningLot(mixed $type, mixed $stock): bool
     {
         return strtolower(trim((string) $type)) !== 'servicio' && is_numeric($stock) && (float) $stock >= 1;
+    }
+
+    /**
+     * Units may still be added to a lot that was created without a date before
+     * the date became mandatory; no date is invented for it.
+     */
+    private function isLegacyDatelessLot(Request $request): bool
+    {
+        return $request->filled('product_id') && ProductBatch::query()
+            ->where('product_id', $request->input('product_id'))
+            ->where('batch_number', trim((string) $request->input('batch_number')))
+            ->whereNull('expires_at')
+            ->exists();
     }
 
     private function hasValidLotNumber(Request $request): bool

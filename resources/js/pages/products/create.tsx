@@ -48,7 +48,7 @@ interface CreateProductProps {
 
 /** The lot fields only exist for a product that starts with units; a service never has them. */
 const lotFieldsShown = (capturesLots: boolean, type: string, stock: string | number): boolean =>
-    capturesLots && type !== 'servicio' && Number(stock) > 0;
+    capturesLots && type !== 'servicio' && Number(stock) >= 1;
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Inicio', href: '/dashboard' },

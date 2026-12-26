@@ -277,6 +277,17 @@ describe('New product', () => {
         expect(env.post.mock.calls[1][2]).not.toHaveProperty('confirm_lot');
     });
 
+    it('asks for the lot only from one whole unit of opening stock, like the server', () => {
+        env.features = ['batches'];
+        renderCreate();
+
+        typeInto('stock', '0.5');
+        expect(document.getElementById('batch_number')).toBeNull();
+
+        typeInto('stock', '1');
+        expect(document.getElementById('batch_number')).not.toBeNull();
+    });
+
     it('refuses to save until the sale price has been entered, and says so', () => {
         renderCreate();
         typeInto('name', 'Bolso');

@@ -180,6 +180,41 @@ describe('the expiry date of a lot in a business that manages medicines', functi
         intakeCreateProduct($world, ['code' => 'AMX-501', 'batch_number' => 'P2'])->assertSessionHasErrors('expires_at');
     });
 
+    it('adds units to a lot made before the date was mandatory, without inventing a date, but refuses a new lot without one', function () {
+        $world = intakeWorld('Legado', PHARMACY_FEATURES);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => ProductBatch::factory()->create([
+            'product_id' => $world['product']->id, 'batch_number' => 'A1', 'expires_at' => null, 'quantity_received' => 5, 'quantity_remaining' => 5,
+        ]));
+
+        intakeMove($world, ['batch_number' => 'A1'])->assertSessionHasNoErrors();
+        $lot = ProductBatch::allTenants()->sole();
+        expect($lot->quantity_received)->toBe(15)->and($lot->expires_at)->toBeNull();
+
+        intakeMove($world, ['batch_number' => 'B2'])->assertSessionHasErrors('expires_at');
+        expect(ProductBatch::allTenants()->count())->toBe(1);
+    });
+
+    it('does not ask for the date when no lot will be recorded in a stock movement', function () {
+        $world = intakeWorld('MovSinLote', PHARMACY_FEATURES);
+        $service = app(TenantManager::class)->runAs($world['tenant'], fn () => Product::factory()->create([
+            'type' => 'servicio', 'branch_id' => $world['admin']->branch_id, 'category_id' => $world['category']->id, 'stock' => 0,
+        ]));
+
+        intakeMove($world, ['product_id' => $service->id, 'batch_number' => 'A1'])->assertSessionDoesntHaveErrors('expires_at');
+        intakeMove($world, ['quantity' => 0, 'batch_number' => 'A1'])->assertSessionHasErrors('quantity')->assertSessionDoesntHaveErrors('expires_at');
+        expect(ProductBatch::allTenants()->count())->toBe(0);
+    });
+
+    it('takes the lot number the way the form shows it: trimmed, and spaces alone are no lot', function () {
+        $world = intakeWorld('Recorte', PHARMACY_FEATURES);
+
+        intakeMove($world, ['batch_number' => '   '])->assertSessionHasNoErrors();
+        expect(ProductBatch::allTenants()->count())->toBe(0);
+
+        intakeMove($world, ['batch_number' => '  A1  ', 'expires_at' => '2027-06-30'])->assertSessionHasNoErrors();
+        expect(ProductBatch::allTenants()->sole()->batch_number)->toBe('A1');
+    });
+
     it('only complains about the lot number when it is too long, not also about the date', function () {
         $world = intakeWorld('LoteLargo', PHARMACY_FEATURES);
 

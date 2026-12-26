@@ -308,10 +308,6 @@ class BatchLedger
      */
     private function receive(Product $product, int $quantity, BatchIntent $intent, StockMovement $movement): void
     {
-        if ($intent->expiresAt === null && $this->expiryRequired()) {
-            throw ValidationException::withMessages(['expires_at' => trans('validation.required', ['attribute' => 'fecha de vencimiento'])]);
-        }
-
         $lot = ProductBatch::query()
             ->where('product_id', $product->id)
             ->where('batch_number', $intent->batchNumber)
@@ -327,6 +323,10 @@ class BatchLedger
             $lot->increment('quantity_received', $quantity);
             $lot->increment('quantity_remaining', $quantity);
         } else {
+            if ($intent->expiresAt === null && $this->expiryRequired()) {
+                throw ValidationException::withMessages(['expires_at' => trans('validation.required', ['attribute' => 'fecha de vencimiento'])]);
+            }
+
             $lot = ProductBatch::create([
                 'product_id' => $product->id,
                 'batch_number' => $intent->batchNumber,
