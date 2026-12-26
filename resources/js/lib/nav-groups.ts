@@ -27,6 +27,7 @@ import {
     Users,
     Users2,
     Vault,
+    Wallet,
 } from 'lucide-react';
 
 // Tenant navigation, grouped by task. Permissions and modules still gate every
@@ -224,6 +225,11 @@ export const tenantNavGroups: NavGroup[] = [
                         title: 'Balance de Caja',
                         href: '/reports/cash-balance',
                         icon: Vault,
+                    },
+                    {
+                        title: 'Efectivo fuera de caja',
+                        href: '/reports/cash-outside',
+                        icon: Wallet,
                     },
                     {
                         title: 'Devoluciones',

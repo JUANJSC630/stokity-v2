@@ -821,6 +821,55 @@ describe('POS: cash register', () => {
         expect(router.post).not.toHaveBeenCalled();
     });
 
+    const withdraw = (amount: string) => {
+        fireEvent.click(within(screen.getByTestId('header-actions')).getByRole('button', { name: /^Caja ·/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Egreso de efectivo' }));
+        fireEvent.change(screen.getByLabelText('Monto *'), { target: { value: amount } });
+        fireEvent.change(screen.getByLabelText('Concepto *'), { target: { value: 'Pago proveedor' } });
+        fireEvent.submit(screen.getByRole('button', { name: 'Registrar' }).closest('form') as HTMLFormElement);
+    };
+    const lastPost = () => vi.mocked(router.post).mock.calls.at(-1) as unknown as [string, Record<string, unknown>, Record<string, CallableFunction>];
+
+    it('asks to confirm a withdrawal above the cash in the drawer and sends it again confirmed', async () => {
+        renderPos();
+        withdraw('80000');
+        expect(lastPost()[1]).toMatchObject({ type: 'cash_out', confirm_over_expected: false });
+
+        act(() => void lastPost()[2].onError({ over_expected: 'En esta caja debería haber $70.000 y vas a retirar $80.000.' }));
+        expect(await screen.findByText(/debería haber \$70\.000/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar egreso' }));
+
+        await waitFor(() => expect(router.post).toHaveBeenCalledTimes(2));
+        expect(lastPost()[1]).toMatchObject({ amount: '80000', confirm_over_expected: true });
+    });
+
+    it('does not send the withdrawal again when it is not confirmed', async () => {
+        renderPos();
+        withdraw('80000');
+        act(() => void lastPost()[2].onError({ over_expected: 'Hay menos.' }));
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+
+        await waitFor(() => expect(screen.queryByText('Hay menos.')).not.toBeInTheDocument());
+        expect(router.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps saying that cash is in no closing while the drawer is closed, only where it is optional', () => {
+        const notice = /el efectivo que cobres no entrará en ningún cierre/;
+        const { unmount } = renderPos({ currentSession: null });
+        expect(screen.getByText(notice)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir mi caja' }));
+        expect(screen.getByRole('dialog', { name: 'Abrir caja' })).toBeInTheDocument();
+        unmount();
+
+        const { unmount: strict } = renderPos({ currentSession: null, requireCashSession: true });
+        expect(screen.queryByText(notice)).not.toBeInTheDocument();
+        strict();
+
+        renderPos();
+        expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    });
+
     it('shows when the open cash register started and offers to close it', () => {
         renderPos();
 

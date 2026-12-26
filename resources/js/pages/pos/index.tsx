@@ -1,4 +1,5 @@
 import { sellableStock } from '@/components/batches/expiry-meta';
+import { ClosedDrawerNotice } from '@/components/cash/closed-drawer-notice';
 import { useConfirm } from '@/components/confirm-dialog';
 import PaymentMethodSelect from '@/components/PaymentMethodSelect';
 import { CartLine } from '@/components/pos/cart-line';
@@ -424,11 +425,21 @@ export default function PosIndex({
 
     function handleAddMovement(e: React.FormEvent) {
         e.preventDefault();
+        submitMovement();
+    }
+
+    function submitMovement(confirmOverExpected = false) {
         if (!currentSession) return;
         setSubmittingSession(true);
         router.post(
             route('cash-sessions.movements.store', currentSession.id),
-            { type: movementType, amount: movementAmount, concept: movementConcept, notes: movementNotes },
+            {
+                type: movementType,
+                amount: movementAmount,
+                concept: movementConcept,
+                notes: movementNotes,
+                confirm_over_expected: confirmOverExpected,
+            },
             {
                 onSuccess: () => {
                     setShowMovementModal(false);
@@ -437,7 +448,16 @@ export default function PosIndex({
                     setMovementNotes('');
                     toast.success(movementType === 'cash_in' ? 'Ingreso registrado' : 'Egreso registrado');
                 },
-                onError: (errors) => {
+                onError: async (errors) => {
+                    if (errors.over_expected) {
+                        const accepted = await confirm({
+                            title: '¿Retirar más de lo que hay en la caja?',
+                            description: errors.over_expected,
+                            confirmLabel: 'Registrar egreso',
+                        });
+                        if (accepted) submitMovement(true);
+                        return;
+                    }
                     Object.values(errors).forEach((msg) => toast.error(String(msg)));
                 },
                 onFinish: () => setSubmittingSession(false),
@@ -1090,6 +1110,23 @@ export default function PosIndex({
                     </div>
                 )}
 
+                {!currentSession && !requireCashSession && (
+                    <ClosedDrawerNotice
+                        className="border-b border-amber-200 dark:border-amber-800"
+                        action={
+                            <button
+                                type="button"
+                                onClick={() => setShowOpenSessionModal(true)}
+                                className="h-9 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
+                            >
+                                Abrir mi caja
+                            </button>
+                        }
+                    >
+                        Tu caja está cerrada: el efectivo que cobres no entrará en ningún cierre.
+                    </ClosedDrawerNotice>
+                )}
+
                 {/* ── Panels (LEFT + RIGHT) — stacked on mobile, side-by-side on desktop ── */}
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
                     {/* ── LEFT: Search + Results ── */}
@@ -1428,6 +1465,7 @@ export default function PosIndex({
                 type={creditType}
                 onSelectType={(key) => {
                     setCreditType(key);
+                    if (key === 'hold') setCreditInitialPayment(0);
                     if (key === 'installments') {
                         const d = new Date();
                         d.setMonth(d.getMonth() + creditInstallments);
