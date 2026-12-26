@@ -6,9 +6,11 @@ use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Sale;
 use App\Models\SaleProduct;
-use App\Models\SaleReturn;
 use App\Services\ReportExportService;
 use App\Services\ReportQueryService;
+use App\Services\SaleRefunds;
+use App\Support\PaymentMethodGroup;
+use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -61,17 +63,9 @@ class ReportController extends Controller
 
         $salesData = $this->queries->getSalesByPeriod($filters, $groupBy);
 
-        $totalSales = $salesData->sum('total_sales');
-        $totalAmount = $salesData->sum('total_amount');
-        $averageSale = $totalSales > 0 ? $totalAmount / $totalSales : 0;
-
         return Inertia::render('reports/sales-detail', [
             'salesData' => $salesData->toArray(),
-            'salesSummary' => [
-                'total_sales' => $totalSales,
-                'total_amount' => $totalAmount,
-                'average_sale' => $averageSale,
-            ],
+            'salesSummary' => $this->queries->completedTotals($salesData),
             'filters' => $filters,
             'groupBy' => $groupBy,
             'branches' => Branch::where('status', true)->get(),
@@ -119,6 +113,7 @@ class ReportController extends Controller
             'sellers_performance' => $this->queries->getSellersPerformance($filters),
             'sellers_comparison' => $this->queries->getSellersComparison($filters),
             'sellers_by_branch' => $this->queries->getSellersByBranch($filters),
+            'previous_period' => collect($this->queries->getPreviousPeriod($filters))->only(['date_from', 'date_to']),
         ];
 
         $user = Auth::user();
@@ -255,12 +250,14 @@ class ReportController extends Controller
 
         $branchFilter = ! $user->isRestrictedToOwnBranch() ? $request->get('branch_id') : $user->branch_id;
 
-        // Ventas completadas del día (sin las ventas a crédito: su dinero entra por los abonos), agrupadas por sucursal y método de pago
+        // Ventas del día que trajeron dinero (sin las ventas a crédito: su dinero entra por los abonos), agrupadas por
+        // sucursal y método de pago. Una venta devuelta entera también cuenta: sus devoluciones se restan aparte.
+        // Las ventas viejas sin monto recibido cuentan por su total.
         $salesQuery = Sale::query()
-            ->where('status', 'completed')
+            ->tap(fn ($q) => SaleRefunds::onlyCountedSales($q))
             ->whereNull('credit_sale_id')
             ->whereDate('date', $date)
-            ->selectRaw('branch_id, payment_method, COUNT(*) as sale_count, SUM(total) as revenue, SUM(amount_paid) as total_received, SUM(change_amount) as total_change')
+            ->selectRaw('branch_id, payment_method, COUNT(*) as sale_count, SUM(total) as revenue, SUM(CASE WHEN amount_paid > 0 THEN amount_paid ELSE total END) as total_received, SUM(change_amount) as total_change')
             ->groupBy('branch_id', 'payment_method');
 
         if ($branchFilter) {
@@ -290,47 +287,49 @@ class ReportController extends Controller
 
         $salesRows = $salesRows->values();
 
-        // Devoluciones del día por sucursal
-        $returnsByBranch = SaleReturn::whereHas('sale', function ($q) use ($date, $branchFilter) {
-            $q->whereDate('date', $date)->where('status', 'completed');
-            if ($branchFilter) {
-                $q->where('branch_id', $branchFilter);
-            }
-        })
-            ->join('sales', 'sale_returns.sale_id', '=', 'sales.id')
-            ->selectRaw('sales.branch_id, COUNT(*) as return_count')
-            ->groupBy('sales.branch_id')
+        // Devoluciones registradas ese día, sea cual sea la fecha de su venta, por sucursal y método de pago
+        $refundRows = app(SaleRefunds::class)
+            ->refundsBetween($date.' 00:00:00', $date.' 23:59:59', $branchFilter ? (int) $branchFilter : null, app(TenantManager::class)->id())
+            ->selectRaw('s.branch_id, s.payment_method, COUNT(DISTINCT sr.id) as return_count, SUM(srp.refund_amount) as total')
+            ->groupBy('s.branch_id', 's.payment_method')
             ->get()
-            ->keyBy('branch_id');
+            ->groupBy('branch_id');
 
-        $branchIds = $salesRows->pluck('branch_id')->merge($returnsByBranch->keys())->unique();
+        $branchIds = $salesRows->pluck('branch_id')->merge($refundRows->keys())->unique()->values();
         $branches = \App\Models\Branch::whereIn('id', $branchIds)->get()->keyBy('id');
 
         $availableBranches = ! $user->isRestrictedToOwnBranch() ? Branch::where('status', true)->get(['id', 'name']) : collect();
 
-        $grouped = $salesRows->groupBy('branch_id')->map(function ($rows, $branchId) use ($branches, $returnsByBranch) {
-            $branch = $branches->get($branchId);
-            $returnCount = $returnsByBranch->get($branchId)?->return_count ?? 0;
+        $grouped = $branchIds->map(function ($branchId) use ($branches, $salesRows, $refundRows) {
+            $rows = $salesRows->where('branch_id', $branchId);
+            $refunds = $refundRows->get($branchId) ?? collect();
+            $isCash = fn ($row) => PaymentMethodGroup::of((string) $row->payment_method) === PaymentMethodGroup::CASH;
 
-            $paymentMethods = $rows->map(fn ($r) => [
-                'payment_method' => $r->payment_method,
-                'sale_count' => (int) $r->sale_count,
-                'revenue' => (float) $r->revenue,
-                'total_received' => (float) $r->total_received,
-                'total_change' => (float) $r->total_change,
-            ])->values();
-
-            $cashRow = $rows->firstWhere('payment_method', 'cash');
-            $netCash = $cashRow ? (float) $cashRow->revenue - (float) $cashRow->total_change : 0;
-            $totalRevenue = $rows->sum('revenue');
+            $cashRows = $rows->filter($isCash);
+            $cashReceived = (float) $cashRows->sum('total_received');
+            $cashChange = (float) $cashRows->sum('total_change');
+            $cashRefunds = (float) $refunds->filter($isCash)->sum('total');
+            $totalRevenue = (float) $rows->sum('revenue');
+            $totalRefunds = (float) $refunds->sum('total');
 
             return [
                 'branch_id' => $branchId,
-                'branch_name' => $branch?->name ?? "Sucursal #{$branchId}",
-                'return_count' => (int) $returnCount,
-                'payment_rows' => $paymentMethods,
-                'net_cash' => $netCash,
-                'total_revenue' => (float) $totalRevenue,
+                'branch_name' => $branches->get($branchId)?->name ?? "Sucursal #{$branchId}",
+                'return_count' => (int) $refunds->sum('return_count'),
+                'payment_rows' => $rows->map(fn ($r) => [
+                    'payment_method' => $r->payment_method,
+                    'sale_count' => (int) $r->sale_count,
+                    'revenue' => (float) $r->revenue,
+                    'total_received' => (float) $r->total_received,
+                    'total_change' => (float) $r->total_change,
+                ])->values(),
+                'cash_received' => $cashReceived,
+                'cash_change' => $cashChange,
+                'cash_refunds' => $cashRefunds,
+                'net_cash' => round($cashReceived - $cashChange - $cashRefunds, 2),
+                'total_revenue' => $totalRevenue,
+                'total_refunds' => $totalRefunds,
+                'net_revenue' => round($totalRevenue - $totalRefunds, 2),
             ];
         })->values();
 
@@ -359,7 +358,9 @@ class ReportController extends Controller
         $returnsData = $this->queries->getReturnsByProduct($filters);
         $paymentMethods = $this->queries->getPaymentMethodsSummary($filters);
 
-        $html = $this->exports->generatePdfHtml($filters, $salesData, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods);
+        $totals = $this->queries->completedTotals($salesData);
+
+        $html = $this->exports->generatePdfHtml($filters, $salesData, $totals, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods);
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadHtml($html);
         $pdf->setPaper('A4', 'landscape');
@@ -380,9 +381,11 @@ class ReportController extends Controller
         $returnsData = $this->queries->getReturnsByProduct($filters);
         $paymentMethods = $this->queries->getPaymentMethodsSummary($filters);
 
+        $totals = $this->queries->completedTotals($salesData);
+
         return $this->exports->streamGeneralCsv(
             'reporte-ventas-'.now()->format('Y-m-d-H-i-s').'.csv',
-            $filters, $salesData, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods,
+            $filters, $salesData, $totals, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods,
         );
     }
 
@@ -395,11 +398,9 @@ class ReportController extends Controller
         $groupBy = $request->get('group_by', 'day');
         $salesData = $this->queries->getSalesByPeriod($filters, $groupBy);
 
-        $totalSales = $salesData->sum('total_sales');
-        $totalAmount = $salesData->sum('total_amount');
-        $averageSale = $totalSales > 0 ? $totalAmount / $totalSales : 0;
+        $totals = $this->queries->completedTotals($salesData);
 
-        $html = $this->exports->generateSalesDetailPdfHtml($filters, $salesData, $totalSales, $totalAmount, $averageSale, $groupBy);
+        $html = $this->exports->generateSalesDetailPdfHtml($filters, $salesData, $totals, $groupBy);
 
         $pdf = \PDF::loadHTML($html);
         $pdf->setPaper('a4', 'landscape');
@@ -416,13 +417,11 @@ class ReportController extends Controller
         $groupBy = $request->get('group_by', 'day');
         $salesData = $this->queries->getSalesByPeriod($filters, $groupBy);
 
-        $totalSales = $salesData->sum('total_sales');
-        $totalAmount = $salesData->sum('total_amount');
-        $averageSale = $totalSales > 0 ? $totalAmount / $totalSales : 0;
+        $totals = $this->queries->completedTotals($salesData);
 
         return $this->exports->streamSalesDetailCsv(
             'reporte-detalle-ventas-'.now()->format('Y-m-d-H-i-s').'.csv',
-            $filters, $salesData, $totalSales, $totalAmount, $averageSale, $groupBy,
+            $filters, $salesData, $totals, $groupBy,
         );
     }
 

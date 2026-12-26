@@ -75,16 +75,12 @@ class ReportExportService
     //  General report (index) — PDF & CSV
     // ────────────────────────────────────────────────────────────────────
 
-    public function generatePdfHtml(array $filters, $salesData, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods): string
+    public function generatePdfHtml(array $filters, $salesData, array $totals, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods): string
     {
-        $totalSales = collect($salesData)->sum('total_sales');
-        $totalAmount = collect($salesData)->sum('total_amount');
-        $avgSale = $totalSales > 0 ? $totalAmount / $totalSales : 0;
-
         $html = $this->pdfHeader('REPORTE DE VENTAS - STOKITY V2');
 
         // Executive summary
-        $html .= $this->executiveSummary($totalSales, $totalAmount, $avgSale);
+        $html .= $this->executiveSummary($totals);
 
         // Applied filters
         $html .= $this->filtersSection($filters);
@@ -149,19 +145,15 @@ class ReportExportService
         return $html;
     }
 
-    public function streamGeneralCsv(string $filename, array $filters, $salesData, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods): StreamedResponse
+    public function streamGeneralCsv(string $filename, array $filters, $salesData, array $totals, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods): StreamedResponse
     {
-        return $this->streamCsv($filename, function ($h) use ($filters, $salesData, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods) {
-            $totalSales = collect($salesData)->sum('total_sales');
-            $totalAmount = collect($salesData)->sum('total_amount');
-            $avgSale = $totalSales > 0 ? $totalAmount / $totalSales : 0;
-
+        return $this->streamCsv($filename, function ($h) use ($filters, $salesData, $totals, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods) {
             $this->writeRow($h, ['Reporte', 'Ventas General']);
             $this->writeRow($h, ['Generado', now()->format('d/m/Y H:i:s')]);
             $this->writeRow($h, ['Usuario', auth()->user()->name]);
             $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
             $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
-            $this->writeRow($h, ['Total ventas', $totalSales, 'Monto total', round($totalAmount, 2), 'Promedio', round($avgSale, 2)]);
+            $this->writeRow($h, ['Ventas completadas', $totals['total_sales'], 'Monto total', round($totals['total_amount'], 2), 'Promedio', round($totals['average_sale'], 2)]);
             $this->writeRow($h, []);
 
             if (count($salesData) > 0) {
@@ -233,10 +225,10 @@ class ReportExportService
     //  Sales detail — PDF & CSV
     // ────────────────────────────────────────────────────────────────────
 
-    public function generateSalesDetailPdfHtml(array $filters, $salesData, $totalSales, $totalAmount, $averageSale, string $groupBy): string
+    public function generateSalesDetailPdfHtml(array $filters, $salesData, array $totals, string $groupBy): string
     {
         $html = $this->pdfHeader('REPORTE DETALLADO DE VENTAS - STOKITY V2');
-        $html .= $this->executiveSummary($totalSales, $totalAmount, $averageSale);
+        $html .= $this->executiveSummary($totals);
         $html .= $this->filtersSection($filters);
 
         if (count($salesData) > 0) {
@@ -248,15 +240,15 @@ class ReportExportService
         return $html;
     }
 
-    public function streamSalesDetailCsv(string $filename, array $filters, $salesData, $totalSales, $totalAmount, $averageSale, string $groupBy): StreamedResponse
+    public function streamSalesDetailCsv(string $filename, array $filters, $salesData, array $totals, string $groupBy): StreamedResponse
     {
-        return $this->streamCsv($filename, function ($h) use ($filters, $salesData, $totalSales, $totalAmount, $averageSale) {
+        return $this->streamCsv($filename, function ($h) use ($filters, $salesData, $totals) {
             $this->writeRow($h, ['Reporte', 'Detalle de Ventas']);
             $this->writeRow($h, ['Generado', now()->format('d/m/Y H:i:s')]);
             $this->writeRow($h, ['Usuario', auth()->user()->name]);
             $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
             $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
-            $this->writeRow($h, ['Total ventas', $totalSales, 'Monto total', round($totalAmount, 2), 'Promedio', round($averageSale, 2)]);
+            $this->writeRow($h, ['Ventas completadas', $totals['total_sales'], 'Monto total', round($totals['total_amount'], 2), 'Promedio', round($totals['average_sale'], 2)]);
             $this->writeRow($h, []);
 
             $this->writeRow($h, [
@@ -284,10 +276,11 @@ class ReportExportService
     public function generateProductsPdfHtml(array $filters, $productsData, $topProducts, $productsByCategory, $lowStockProducts): string
     {
         $html = $this->pdfHeader('REPORTE DE PRODUCTOS - STOKITY V2');
+        $html .= $this->filtersSection($filters);
 
         if (count($topProducts) > 0) {
             $html .= '<div class="section"><h3>TOP PRODUCTOS</h3>
-                <table><thead><tr><th>Producto</th><th>Ventas</th><th>Monto</th></tr></thead><tbody>';
+                <table><thead><tr><th>Producto</th><th>Unidades vendidas</th><th>Monto</th></tr></thead><tbody>';
             foreach ($topProducts as $product) {
                 $html .= '<tr><td>'.e($product->name).'</td><td>'.$product->total_quantity.'</td><td>$ '.number_format($product->total_amount, 2, ',', '.').'</td></tr>';
             }
@@ -301,15 +294,17 @@ class ReportExportService
 
     public function streamProductsCsv(string $filename, array $filters, $productsData, $topProducts, $productsByCategory, $lowStockProducts): StreamedResponse
     {
-        return $this->streamCsv($filename, function ($h) use ($topProducts) {
+        return $this->streamCsv($filename, function ($h) use ($filters, $topProducts) {
             $this->writeRow($h, ['REPORTE DE PRODUCTOS - STOKITY V2']);
             $this->writeRow($h, ['Fecha de generación: '.now()->format('d/m/Y H:i:s')]);
             $this->writeRow($h, ['Usuario: '.auth()->user()->name]);
+            $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
+            $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
             $this->writeRow($h, []);
 
             if (count($topProducts) > 0) {
                 $this->writeRow($h, ['TOP PRODUCTOS']);
-                $this->writeRow($h, ['Producto', 'Ventas', 'Monto']);
+                $this->writeRow($h, ['Producto', 'Unidades vendidas', 'Monto']);
                 foreach ($topProducts as $product) {
                     $this->writeRow($h, [$product->name, $product->total_quantity, '$ '.number_format($product->total_amount, 2, ',', '.')]);
                 }
@@ -327,6 +322,7 @@ class ReportExportService
     public function generateSellersPdfHtml(array $filters, $sellersData, $sellersComparison, $sellersByBranch): string
     {
         $html = $this->pdfHeader('REPORTE DE VENDEDORES - STOKITY V2');
+        $html .= $this->filtersSection($filters);
 
         if (count($sellersData) > 0) {
             $html .= '<div class="section"><h3>RENDIMIENTO DE VENDEDORES</h3>
@@ -366,6 +362,7 @@ class ReportExportService
     public function generateBranchesPdfHtml(array $filters, $branchesData, $branchesComparison, $branchesByRegion): string
     {
         $html = $this->pdfHeader('REPORTE DE SUCURSALES - STOKITY V2');
+        $html .= $this->filtersSection($filters);
 
         if (count($branchesData) > 0) {
             $html .= '<div class="section"><h3>RENDIMIENTO DE SUCURSALES</h3>
@@ -405,6 +402,7 @@ class ReportExportService
     public function generateReturnsPdfHtml(array $filters, $returnsData, $returnsByProduct, $returnsByReason, $returnsTrend): string
     {
         $html = $this->pdfHeader('REPORTE DE DEVOLUCIONES - STOKITY V2');
+        $html .= $this->filtersSection($filters);
 
         // Summary
         $html .= '<div class="section"><h3>RESUMEN DE DEVOLUCIONES</h3>
@@ -432,10 +430,12 @@ class ReportExportService
 
     public function streamReturnsCsv(string $filename, array $filters, $returnsData, $returnsByProduct, $returnsByReason, $returnsTrend): StreamedResponse
     {
-        return $this->streamCsv($filename, function ($h) use ($returnsData, $returnsByProduct) {
+        return $this->streamCsv($filename, function ($h) use ($filters, $returnsData, $returnsByProduct) {
             $this->writeRow($h, ['REPORTE DE DEVOLUCIONES - STOKITY V2']);
             $this->writeRow($h, ['Fecha de generación: '.now()->format('d/m/Y H:i:s')]);
             $this->writeRow($h, ['Usuario: '.auth()->user()->name]);
+            $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
+            $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
             $this->writeRow($h, []);
 
             $this->writeRow($h, ['RESUMEN DE DEVOLUCIONES']);
@@ -505,13 +505,16 @@ class ReportExportService
         </div></body></html>';
     }
 
-    private function executiveSummary(int|float $totalSales, float $totalAmount, float $avgSale): string
+    /**
+     * @param  array{total_sales: int, total_amount: float, average_sale: float}  $totals
+     */
+    private function executiveSummary(array $totals): string
     {
         return '<div class="summary"><h2>RESUMEN EJECUTIVO</h2>
             <div class="summary-grid">
-                <div class="summary-item"><strong>'.number_format($totalSales).'</strong><span>Total de Ventas</span></div>
-                <div class="summary-item"><strong>$ '.number_format($totalAmount, 2, ',', '.').'</strong><span>Monto Total</span></div>
-                <div class="summary-item"><strong>$ '.number_format($avgSale, 2, ',', '.').'</strong><span>Promedio por Venta</span></div>
+                <div class="summary-item"><strong>'.number_format($totals['total_sales'], 0, ',', '.').'</strong><span>Ventas Completadas</span></div>
+                <div class="summary-item"><strong>$ '.number_format($totals['total_amount'], 2, ',', '.').'</strong><span>Monto Total</span></div>
+                <div class="summary-item"><strong>$ '.number_format($totals['average_sale'], 2, ',', '.').'</strong><span>Promedio por Venta</span></div>
             </div></div>';
     }
 
