@@ -18,8 +18,8 @@ use Inertia\Testing\AssertableInertia;
 /**
  * M4 of PLAN-MODULOS-DROGUERIA (reduced scope): the optional
  * "controlled_drugs" module only marks products that need a prescription or
- * are controlled, and warns about them — it never blocks a sale. With the
- * module off nothing changes: no field, no prop, no query, nothing saved.
+ * are controlled, and warns about them. What a controlled product asks for to
+ * be sold is in ControlledDispensingTest. With the module off nothing changes: no field, no prop, no query, nothing saved.
  */
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -221,9 +221,9 @@ describe('module on', function () {
             ->and($names('cualquier-cosa'))->toBe(['Amoxicilina', 'Clonazepam', 'Crema dental']);
     });
 
-    it('never blocks the sale of a marked product', function () {
+    it('never blocks the sale of a product that only needs a prescription', function () {
         $world = controlWorld('Droguería Venta');
-        $product = controlProduct($world, 'Clonazepam 2 mg', ['requires_prescription' => true, 'is_controlled' => true]);
+        $product = controlProduct($world, 'Clonazepam 2 mg', ['requires_prescription' => true, 'is_controlled' => false]);
         $client = app(TenantManager::class)->runAs($world['tenant'], function () {
             BusinessSetting::getSettings()->update(['require_cash_session' => false]);
 

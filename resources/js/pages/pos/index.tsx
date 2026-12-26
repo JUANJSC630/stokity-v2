@@ -8,6 +8,7 @@ import { CashMovementDialog, OpenSessionDialog, VariablePriceDialog } from '@/co
 import { CashSessionWidget } from '@/components/pos/cash-session-widget';
 import { CashTender } from '@/components/pos/cash-tender';
 import { ClientPicker } from '@/components/pos/client-picker';
+import { ControlledDispensingFields } from '@/components/pos/controlled-dispensing-fields';
 import { CreditSaleDialog } from '@/components/pos/credit-sale-dialog';
 import { MobileTabs } from '@/components/pos/mobile-tabs';
 import { PendingQuotesSheet } from '@/components/pos/pending-quotes-sheet';
@@ -21,6 +22,7 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PRESCRIPTION_FIELD_ID, useControlledDispensing } from '@/hooks/use-controlled-dispensing';
 import { useModules } from '@/hooks/use-modules';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -39,7 +41,7 @@ import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-produc
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
 import { saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
-import { type Branch, type BreadcrumbItem, type CashSession, type Client, type SharedData } from '@/types';
+import { type Branch, type BreadcrumbItem, type CashSession, type Client, type ProductControlFlags, type SharedData } from '@/types';
 import type { Product } from '@/types/product';
 import { Head, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, ClipboardList, HandCoins, ShoppingCart, Trash2, X } from 'lucide-react';
@@ -69,6 +71,7 @@ interface PendingProduct {
     tax: number;
     stock: number;
     image_url: string | null;
+    control?: ProductControlFlags | null;
 }
 
 interface PendingSale {
@@ -264,6 +267,8 @@ export default function PosIndex({
     // discount still matches the selected client's wholesale default — the
     // cashier changing type/value away from it (a one-off non-wholesale
     // sale) makes the badge disappear, without needing separate state.
+    const dispensing = useControlledDispensing(cart);
+    const identifiedClient = clientId !== defaultClientId;
     const selectedClient = sortedClients.find((c) => String(c.id) === clientId);
     const wholesaleSuggestion = resolveWholesaleDiscount(selectedClient);
     const wholesaleDiscountActive =
@@ -495,6 +500,15 @@ export default function PosIndex({
     });
 
     // --- Cash session handlers ---
+    const blockOnMissingPrescription = () => {
+        const missing = dispensing.missing(identifiedClient);
+        if (missing === null) return false;
+        toast.error(missing);
+        setMobileTab('cart');
+        if (identifiedClient) setTimeout(() => document.getElementById(PRESCRIPTION_FIELD_ID)?.focus(), 0);
+        return true;
+    };
+
     function handleOpenSession(e: React.FormEvent) {
         e.preventDefault();
         setSubmittingSession(true);
@@ -581,6 +595,7 @@ export default function PosIndex({
             toast.error('El monto recibido es menor al total');
             return;
         }
+        if (blockOnMissingPrescription()) return;
 
         const saleChange = paymentMethod === 'cash' ? change : 0;
 
@@ -622,6 +637,7 @@ export default function PosIndex({
             setNotes('');
             handleClientChange(defaultClientId);
             setFormKey((k) => k + 1);
+            dispensing.reset();
             setActivePendingId(null);
             setPendingCount((c) => Math.max(0, activePendingId ? c - 1 : c));
             setMobileTab('search');
@@ -685,6 +701,8 @@ export default function PosIndex({
                     discount_type: discountType,
                     discount_value: discountValue,
                     notes,
+                    ...dispensing.payload,
+                    ...(dispensing.needed ? { client_id: clientId } : {}),
                     products: cart.map((i) => ({
                         id: i.product.id,
                         quantity: i.quantity,
@@ -715,6 +733,7 @@ export default function PosIndex({
                 discount_type: discountType,
                 discount_value: discountValue,
                 notes,
+                ...dispensing.payload,
                 products: cart.map((i) => ({
                     id: i.product.id,
                     quantity: i.quantity,
@@ -741,6 +760,7 @@ export default function PosIndex({
         requireCashSession,
         hasInvalidQuantity,
         notes,
+        dispensing,
     ]);
 
     // --- Camera scanner ---
@@ -932,6 +952,7 @@ export default function PosIndex({
                 tax: Number(p.tax),
                 stock: Number(p.stock),
                 image_url: p.image_url ?? undefined,
+                control: p.control,
             } as Product,
             quantity: Number(p.quantity),
             subtotal: Number(p.subtotal),
@@ -1094,6 +1115,7 @@ export default function PosIndex({
             toast.error('Selecciona un cliente para registrar un crédito');
             return;
         }
+        if (blockOnMissingPrescription()) return;
 
         if (!startSubmit()) return;
         router.post(
@@ -1107,6 +1129,7 @@ export default function PosIndex({
                 initial_payment: creditInitialPayment > 0 ? creditInitialPayment : null,
                 initial_payment_method: creditInitialPayment > 0 ? creditInitialMethod : null,
                 notes: creditNotes || null,
+                ...dispensing.payload,
                 items: cart.map((i) => ({
                     product_id: i.product.id,
                     quantity: i.quantity,
@@ -1295,7 +1318,7 @@ export default function PosIndex({
                                 clients={sortedClients}
                                 value={clientId}
                                 onChange={handleClientChange}
-                                disabled={!!activePendingId}
+                                disabled={!!activePendingId && !dispensing.needed}
                                 inputRef={clientRef}
                             />
 
@@ -1390,6 +1413,7 @@ export default function PosIndex({
 
                             {/* Bottom panel: discount + totals + payment + submit */}
                             <div className="border-t border-border/60 bg-muted/30 md:flex-shrink-0">
+                                <ControlledDispensingFields dispensing={dispensing} identifiedClient={identifiedClient} />
                                 {cart.length > 0 && (
                                     <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2.5">
                                         <Label className="text-sm text-muted-foreground">Descuento:</Label>
@@ -1538,6 +1562,7 @@ export default function PosIndex({
                                                         toast.error('Selecciona un cliente para registrar un crédito');
                                                         return;
                                                     }
+                                                    if (blockOnMissingPrescription()) return;
                                                     setShowCreditModal(true);
                                                 }}
                                                 disabled={submitting || cart.length === 0}

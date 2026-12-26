@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\Batches\BatchIntent;
+use App\Services\ControlledDispensingService;
 use App\Services\StockMovementService;
 
 /**
@@ -44,6 +45,12 @@ class DeferredSaleStrategy implements CreditStrategyInterface
 
     public function handleCompletion(CreditSale $credit, User $user): void
     {
+        // It was put aside before the product was marked: a payment cannot ask for the prescription.
+        app(ControlledDispensingService::class)->refuse(
+            $credit->items->pluck('product_id')->all(),
+            'este abono completaría la entrega sin fórmula médica. Cancela el separado y véndelo desde el punto de venta.',
+        );
+
         // Generate sale code
         do {
             $code = now()->format('YmdHis').rand(1000, 9999);

@@ -19,6 +19,7 @@ import {
     Receipt,
     RotateCcw,
     ScanLine,
+    ShieldAlert,
     ShieldCheck,
     Tags,
     TrendingUp,
@@ -121,6 +122,14 @@ export const tenantNavGroups: NavGroup[] = [
                 permission: 'batches.view',
                 // Optional catalog module option — fails closed (useModules).
                 module: 'batches.expiry_alerts',
+            },
+            {
+                title: 'Control especial',
+                href: '/controlled-drugs/register',
+                icon: ShieldAlert,
+                permission: 'controlled_drugs.view_register',
+                // Optional catalog module — fails closed (useModules).
+                module: 'controlled_drugs',
             },
             {
                 title: 'Proveedores',

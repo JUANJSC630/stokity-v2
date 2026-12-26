@@ -203,6 +203,8 @@ class DefaultRoleProvisioner
             'sales.view_deleted', 'sales.update', 'sales.delete', 'sales.view_audit', 'sales.assign_seller', 'reports.branches.view',
             // What each seller earns is the administrator's to see (and to share from the role editor).
             'commissions.view', 'commissions.view_own',
+            // Who received controlled products is health data: the administrator decides who else sees it.
+            'controlled_drugs.view_register',
             'cash_sessions.view_all',
             'dashboard.branch_sales.view',
             'clients.wholesale.manage',

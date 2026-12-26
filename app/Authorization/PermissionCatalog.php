@@ -54,6 +54,7 @@ class PermissionCatalog
             self::suppliers(),
             self::stockMovements(),
             self::batches(),
+            self::controlledDrugs(),
             self::commissions(),
             self::einvoicing(),
             self::paymentMethods(),
@@ -462,6 +463,19 @@ class PermissionCatalog
             'batches.view' => ['module' => 'batches', 'label' => 'Ver lotes y vencimientos', 'requires' => ['products.view'], 'feature' => 'batches'],
             'batches.manage' => ['module' => 'batches', 'label' => 'Registrar y corregir lotes', 'requires' => ['batches.view', 'stock_movements.create'], 'feature' => 'batches'],
             'batches.write_off' => ['module' => 'batches', 'label' => 'Dar de baja lotes (vencidos o dañados)', 'requires' => ['batches.view'], 'feature' => 'batches.write_off'],
+        ];
+    }
+
+    /**
+     * Optional "controlled_drugs" module. Selling asks for nothing beyond the POS: this is only for looking up and
+     * exporting who received what, which is health data. Hidden and denied while the tenant has the module off.
+     *
+     * @return array<string, array{module: string, label: string, requires?: list<string>, feature: string}>
+     */
+    private static function controlledDrugs(): array
+    {
+        return [
+            'controlled_drugs.view_register' => ['module' => 'controlled_drugs', 'label' => 'Ver y exportar el registro de control especial', 'feature' => 'controlled_drugs'],
         ];
     }
 

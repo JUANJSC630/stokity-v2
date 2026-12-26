@@ -26,6 +26,7 @@ const MODULE_LABELS: Record<string, string> = {
     suppliers: 'Proveedores',
     stock_movements: 'Movimientos de stock',
     batches: 'Lotes y vencimientos',
+    controlled_drugs: 'Control especial',
     commissions: 'Comisiones',
     einvoicing: 'Facturación electrónica',
     payment_methods: 'Métodos de pago',

@@ -18,6 +18,8 @@ use App\Models\User;
 use App\Rules\TenantExists;
 use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
+use App\Services\ControlledDispensingService;
+use App\Services\ControlledDrugService;
 use App\Services\Einvoicing\EinvoicingException;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SalePricingService;
@@ -38,6 +40,7 @@ class SaleController extends Controller
         private StockMovementService $stockMovements,
         private SalePricingService $pricing,
         private BatchLedger $batches,
+        private ControlledDispensingService $dispensings,
     ) {}
 
     /**
@@ -163,6 +166,7 @@ class SaleController extends Controller
         $validated['seller_id'] = $this->sellerFor($user, $validated['seller_id'] ?? null);
         $validated['date'] = now();
         $validated['products'] = $priced['lines'];
+        $prescription = $isPending ? null : $this->dispensings->prescriptionFor($request, array_column($validated['products'], 'id'), (int) $validated['client_id']);
 
         // Verificar stock disponible
         $stockErrors = $this->stockErrors($validated['products']);
@@ -205,7 +209,7 @@ class SaleController extends Controller
         $saleId = null;
         $saleCode = null;
         try {
-            LockedTransaction::run(function () use ($validated, $products, $isPending, $purchasePrices, &$saleId, &$saleCode) {
+            LockedTransaction::run(function () use ($validated, $products, $isPending, $purchasePrices, $user, $prescription, &$saleId, &$saleCode) {
                 $sale = Sale::create($validated);
                 $saleId = $sale->id;
                 $saleCode = $sale->code;
@@ -254,6 +258,10 @@ class SaleController extends Controller
                         }
                     }
                 }
+
+                if (! $isPending) {
+                    $this->dispensings->record($sale, $prescription, $user);
+                }
             });
         } catch (\RuntimeException $e) {
             return back()->withErrors(['stock' => $e->getMessage()])->withInput();
@@ -289,6 +297,11 @@ class SaleController extends Controller
             $query->where('branch_id', $user->branch_id);
         }
 
+        $showsControl = app(ControlledDrugService::class)->enabled();
+        if ($showsControl) {
+            $query->with('saleProducts.product.'.ControlledDrugService::RELATION);
+        }
+
         $sales = $query->orderBy('created_at', 'desc')->get()
             ->map(fn ($sale) => [ // @phpstan-ignore return.type, argument.type
                 'id' => $sale->id,
@@ -314,6 +327,7 @@ class SaleController extends Controller
                     'tax' => $sp->product?->tax ?? 0,
                     'stock' => $sp->product?->stock,
                     'image_url' => $sp->product?->image_url ?? null,
+                    ...($showsControl ? ['control' => $sp->product?->control] : []),
                 ]),
             ]);
 
@@ -337,6 +351,7 @@ class SaleController extends Controller
         $activePaymentMethods = PaymentMethod::where('is_active', true)->pluck('code')->toArray();
 
         $validated = $request->validate([
+            'client_id' => ['sometimes', TenantExists::in('clients')],
             'payment_method' => 'required|string|in:'.implode(',', $activePaymentMethods),
             'amount_paid' => 'required|numeric|min:0',
             'change_amount' => 'required|numeric',
@@ -364,6 +379,9 @@ class SaleController extends Controller
             ...$this->pricing->discountErrors($user, $validated['discount_type'] ?? 'none', (float) ($validated['discount_value'] ?? 0), $sale),
         ]);
         $products = $priced['lines'];
+        // A quote may be for Consumidor Final; a controlled product goes to whoever receives it, chosen when charging.
+        $clientId = (int) ($validated['client_id'] ?? $sale->client_id);
+        $prescription = $this->dispensings->prescriptionFor($request, array_column($products, 'id'), $clientId);
 
         $purchasePrices = Product::whereIn('id', collect($products)->pluck('id'))
             ->pluck('purchase_price', 'id');
@@ -387,7 +405,7 @@ class SaleController extends Controller
         $payment = $this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $totals['total']);
 
         try {
-            $wasCompleted = LockedTransaction::run(function () use ($sale, $user, $validated, $payment, $products, $purchasePrices, $openSession, $totals, $discountType, $discountValue): bool {
+            $wasCompleted = LockedTransaction::run(function () use ($sale, $user, $clientId, $prescription, $validated, $payment, $products, $purchasePrices, $openSession, $totals, $discountType, $discountValue): bool {
                 $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
 
                 if ($sale->status !== 'pending') {
@@ -398,6 +416,7 @@ class SaleController extends Controller
                     // Whoever charges makes the sale; the quote keeps who wrote it.
                     'quoted_by_user_id' => $sale->quoted_by_user_id ?? $sale->seller_id,
                     'seller_id' => $user->id,
+                    ...($prescription !== null ? ['client_id' => $clientId] : []),
                     'payment_method' => $validated['payment_method'],
                     ...$payment,
                     ...$totals,
@@ -447,6 +466,8 @@ class SaleController extends Controller
                         );
                     }
                 }
+
+                $this->dispensings->record($sale, $prescription, $user);
 
                 return true;
             });
@@ -981,6 +1002,15 @@ class SaleController extends Controller
             unset($validated['date']);
         }
 
+        // Completing it here would skip the prescription, and the stock too.
+        if ($validated['status'] === 'completed' && $sale->status !== 'completed') {
+            try {
+                $this->dispensings->refuse($sale->saleProducts()->pluck('product_id')->all(), 'cobra la venta desde el punto de venta, con el número de la fórmula médica.');
+            } catch (\RuntimeException $e) {
+                throw ValidationException::withMessages(['status' => $e->getMessage()]);
+            }
+        }
+
         // A branch-restricted user can never reassign a sale to another branch.
         if ($user->isRestrictedToOwnBranch()) {
             unset($validated['branch_id']);
@@ -1157,6 +1187,7 @@ class SaleController extends Controller
                 'ip_address' => $request->ip(),
             ]);
 
+            $this->dispensings->noteAnnulment($sale);
             $sale->delete();
         });
 
