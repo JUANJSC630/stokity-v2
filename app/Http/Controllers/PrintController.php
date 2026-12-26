@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
+use App\Services\CashSessionTotals;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\Printing\PrintProfile;
 use App\Services\RemoteImageFetcher;
@@ -273,10 +274,22 @@ class PrintController extends Controller
                 $p->setEmphasis(false);
             }
 
-            // Cash given back has its own row in the count below; these never touched the drawer
-            foreach (Arr::except(app(SaleRefunds::class)->forSessionByGroup($session->id), 'cash') as $group => $refunded) {
-                if ($refunded > 0) {
+            // Cash given back has its own row in the count below; the other methods read once: collected, given back, net
+            $refundsByGroup = app(SaleRefunds::class)->forSessionByGroup($session->id);
+            $netByGroup = app(CashSessionTotals::class)->forSession($session->id);
+            $refundedGroups = array_filter(Arr::except($refundsByGroup, 'cash'), fn (float $refunded) => $refunded > 0);
+            if ($refundedGroups !== []) {
+                $p->text($sep."\n");
+                $p->setEmphasis(true);
+                $p->text("OTROS METODOS (NETO)\n");
+                $p->setEmphasis(false);
+                foreach ($refundedGroups as $group => $refunded) {
+                    $label = ucfirst(PaymentMethodGroup::LABELS[$group]);
+                    $this->printTotalRow($p, $label.' cobrado:', $this->formatMoney($netByGroup[$group] + $refunded), $charsPerLine);
                     $this->printTotalRow($p, '- Dev. '.PaymentMethodGroup::LABELS[$group].':', $this->formatMoney($refunded), $charsPerLine);
+                    $p->setEmphasis(true);
+                    $this->printTotalRow($p, '= '.$label.' neto:', $this->formatMoney($netByGroup[$group]), $charsPerLine);
+                    $p->setEmphasis(false);
                 }
             }
 
@@ -333,22 +346,6 @@ class PrintController extends Controller
                 $p->setEmphasis(true);
                 $this->printTotalRow($p, $discLabel, $discStr, $charsPerLine);
                 $p->setEmphasis(false);
-
-                $netRows = [];
-                foreach ([PaymentMethodGroup::CARD => 'total_sales_card', PaymentMethodGroup::TRANSFER => 'total_sales_transfer', PaymentMethodGroup::OTHER => 'total_sales_other'] as $group => $column) {
-                    if ((float) $session->{$column} != 0.0) {
-                        $netRows[ucfirst(PaymentMethodGroup::LABELS[$group])] = $session->{$column};
-                    }
-                }
-                if ($netRows !== []) {
-                    $p->text($sep."\n");
-                    $p->setEmphasis(true);
-                    $p->text("OTROS METODOS (NETO)\n");
-                    $p->setEmphasis(false);
-                    foreach ($netRows as $label => $amount) {
-                        $this->printTotalRow($p, $label.':', $this->formatMoney($amount), $charsPerLine);
-                    }
-                }
 
                 if (filled($session->closing_notes)) {
                     $p->text($sep."\n");

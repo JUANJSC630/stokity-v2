@@ -18,7 +18,8 @@ export const PAGES_HANDLING_FLASH_ERROR = ['products/index', 'products/edit'];
 export default function FlashToaster() {
     const { props, component } = usePage<SharedData>();
     const flash = props.flash ?? {};
-    const sessionError = typeof props.errors?.session === 'string' ? props.errors.session : null;
+    const errors = props.errors;
+    const sessionError = typeof errors?.session === 'string' ? errors.session : null;
     const handlesErrorItself = PAGES_HANDLING_FLASH_ERROR.includes(component);
 
     useEffect(() => {
@@ -34,7 +35,7 @@ export default function FlashToaster() {
     useEffect(() => {
         if (component === 'pos/index') return;
         if (sessionError) toast.error(sessionError, { id: `session-error-${sessionError}` });
-    }, [sessionError, component]);
+    }, [errors, sessionError, component]);
 
     useEffect(() => {
         if (flash.warning) toast(flash.warning, { id: `flash-warning-${flash.warning}`, icon: '⚠️' });

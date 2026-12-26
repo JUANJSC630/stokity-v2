@@ -190,3 +190,65 @@ describe('C-28 fully returned sale in the other-methods summary', function () {
         expect($this->session->fresh()->total_sales_card)->toEqual(-8000);
     });
 });
+
+describe('one source for the totals by family', function () {
+    function returnedInFull(Sale $sale): void
+    {
+        $return = SaleReturn::create(['sale_id' => $sale->id, 'user_id' => test()->seller->id, 'reason' => 'x']);
+        $return->forceFill(['cash_session_id' => test()->session->id])->save();
+        SaleReturnProduct::create(['sale_return_id' => $return->id, 'product_id' => test()->product->id, 'quantity' => 1, 'effective_price' => $sale->total, 'refund_amount' => $sale->total]);
+        $sale->update(['status' => 'cancelled']);
+    }
+
+    beforeEach(function () {
+        shiftSale(30000, 'cash');
+        shiftSale(20000, 'debit_card');
+        returnedInFull(shiftSale(1800, 'debit_card'));
+        shiftSale(900, 'Nequi');
+    });
+
+    it('gives the live history, the open shift page and the close the same figures', function () {
+        $live = $this->actingAs($this->admin)->get(route('cash-sessions.index'))->viewData('page')['props']['sessions']['data'][0];
+        $page = $this->actingAs($this->admin)->get(route('cash-sessions.show', $this->session))->viewData('page')['props']['session'];
+
+        $this->actingAs($this->admin)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 100000]);
+        $saved = $this->session->fresh();
+
+        foreach (['total_sales_cash' => 30000.0, 'total_sales_card' => 20000.0, 'total_sales_transfer' => 900.0, 'total_sales_other' => 0.0] as $column => $expected) {
+            expect([(float) $live[$column], (float) $page[$column], (float) $saved->{$column}])->toBe([$expected, $expected, $expected]);
+        }
+    });
+
+    it('keeps the open shift page blind for whoever closes blind', function () {
+        $page = $this->actingAs($this->seller)->get(route('cash-sessions.show', $this->session))->viewData('page')['props']['session'];
+
+        expect((float) $page['total_sales_card'])->toBe(0.0);
+    });
+
+    it('shows a shift closed before the totals were saved net as net, and a new one the same', function () {
+        $old = CashSession::factory()->create([
+            'branch_id' => $this->branch->id, 'opened_by_user_id' => $this->seller->id, 'status' => 'closed', 'opening_amount' => 0,
+            'closed_at' => now()->subDay(), 'total_sales_cash' => 30000, 'total_sales_card' => 21800, 'total_sales_transfer' => 900, 'total_sales_other' => 0,
+        ]);
+        foreach ($this->session->sales()->get() as $sale) {
+            $sale->update(['session_id' => $old->id]);
+        }
+        $return = SaleReturn::query()->latest('id')->first();
+        $return->forceFill(['cash_session_id' => $old->id])->save();
+
+        $shown = $this->actingAs($this->admin)->get(route('cash-sessions.show', $old))->viewData('page')['props']['session'];
+
+        expect([(float) $shown['total_sales_card'], (float) $shown['total_sales_transfer']])->toBe([20000.0, 900.0]);
+    });
+
+    it('prints collected, given back and net together on the ticket', function () {
+        $this->actingAs($this->admin)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 100000]);
+
+        $bytes = base64_decode($this->actingAs($this->admin)->getJson("/print/cash-session/{$this->session->id}?width=80")->json('data'));
+        $block = substr($bytes, strpos($bytes, 'OTROS METODOS (NETO)'));
+
+        expect($bytes)->toContain('OTROS METODOS (NETO)')
+            ->and($block)->toMatch('/Tarjeta cobrado:\s+\$?\s?21\.800.*- Dev\. tarjeta:\s+\$?\s?1\.800.*= Tarjeta neto:\s+\$?\s?20\.000/s')
+            ->and(substr_count($bytes, 'OTROS METODOS'))->toBe(1);
+    });
+});

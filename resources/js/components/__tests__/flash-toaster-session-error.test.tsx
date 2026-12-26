@@ -46,4 +46,17 @@ describe('session errors', () => {
 
         expect(toast.error).not.toHaveBeenCalled();
     });
+
+    it('shows the same error again on each retry', () => {
+        const retry = () => ({
+            component: 'cash-sessions/show',
+            props: { flash: {}, errors: { session: 'Esta sesión ya fue cerrada.' } as Record<string, string> },
+        });
+        page.current = retry();
+        const { rerender } = render(<FlashToaster />);
+        page.current = retry();
+        rerender(<FlashToaster />);
+
+        expect(toast.error).toHaveBeenCalledTimes(2);
+    });
 });
