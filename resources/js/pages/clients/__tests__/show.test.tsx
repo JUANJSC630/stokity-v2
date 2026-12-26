@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ vi.mock('@inertiajs/react', () => ({
     router: { visit: vi.fn(), delete: vi.fn() },
     Head: () => null,
     Link: 'a',
-    usePage: vi.fn(() => ({ props: {} })),
+    usePage: vi.fn(() => ({ props: { auth: { permissions: ['clients.update'] } } })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
@@ -96,6 +96,16 @@ describe('Clients show', () => {
         expect(screen.getByText('maria@correo.co', { selector: 'dd' })).toBeInTheDocument();
         expect(screen.getByText('18', { selector: '.sr-only' })).toBeInTheDocument();
         expect(screen.getAllByText(/^\$\s2\.845\.000$/, { selector: '.sr-only' }).length).toBe(1);
+    });
+
+    it('shows neither purchases nor edit to a role without those permissions', () => {
+        vi.mocked(usePage).mockReturnValue({ props: { auth: { permissions: [] } } } as never);
+        render(<Show client={baseClient as never} sales={null} stats={null} />);
+
+        expect(screen.queryByText('Historial de compras')).not.toBeInTheDocument();
+        expect(screen.queryByText('Facturado')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Editar' })).not.toBeInTheDocument();
+        vi.mocked(usePage).mockReturnValue({ props: { auth: { permissions: ['clients.update'] } } } as never);
     });
 
     it('offers edit, call and write actions that really point somewhere', () => {

@@ -63,7 +63,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    permissions.granted = [];
+    permissions.granted = ['clients.delete'];
     env.features = [];
     form.errors = {};
     form.processing = false;

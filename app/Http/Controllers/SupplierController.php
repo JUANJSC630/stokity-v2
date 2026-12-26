@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
 use Illuminate\Http\RedirectResponse;
@@ -142,6 +143,19 @@ class SupplierController extends Controller
             ->orderByDesc('movement_date')
             ->paginate(20)
             ->withQueryString();
+
+        if (! $user->can('suppliers.view_purchase_price')) {
+            foreach ($supplier->products as $product) {
+                $product->makeHidden('purchase_price');
+                $product->getRelation('pivot')->makeHidden('purchase_price');
+            }
+            /** @var StockMovement $movement */
+            foreach ($movements->items() as $movement) {
+                $movement->makeHidden('unit_cost');
+                $movement->product?->makeHidden('purchase_price');
+            }
+            $totalCost = null;
+        }
 
         return Inertia::render('suppliers/show', [
             'supplier' => $supplier,

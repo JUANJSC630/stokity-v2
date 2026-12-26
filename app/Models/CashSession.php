@@ -130,7 +130,7 @@ class CashSession extends Model
             return false;
         }
 
-        return $this->opened_by_user_id === $user->id
+        return ($this->opened_by_user_id === $user->id && $user->can('cash_sessions.close'))
             || ($user->can('cash_sessions.close_any') && (! $user->isRestrictedToOwnBranch() || $this->branch_id === $user->branch_id));
     }
 

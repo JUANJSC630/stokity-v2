@@ -22,7 +22,7 @@ vi.mock('@inertiajs/react', async () => {
         router: { get: vi.fn(), visit: vi.fn(), reload: vi.fn() },
         Head: () => null,
         Link: 'a',
-        usePage: () => ({ props: { business: { brand_color: '#C4686F' } } }),
+        usePage: () => ({ props: { business: { brand_color: '#C4686F' }, auth: { permissions: ['stock_movements.create'] } } }),
         useForm: (initial: Record<string, unknown>) => {
             const [data, setAll] = React.useState(initial);
             const snapshot = React.useRef(data);

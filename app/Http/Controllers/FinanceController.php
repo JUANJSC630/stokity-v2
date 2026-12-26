@@ -31,8 +31,10 @@ class FinanceController extends Controller
 
         [$dateFrom, $dateTo, $label] = $this->resolvePeriod($request);
 
-        // Default to the user's own branch; ?branch=0 means "all branches" (admin only); ?branch=N filters by N
+        // Default to the user's own branch; ?branch=0 means "all branches" and ?branch=N filters by N,
+        // both only for whoever is not restricted to their own
         $branchId = match (true) {
+            $user->isRestrictedToOwnBranch() => $user->branch_id,
             (int) $request->input('branch', -1) === 0 => null,       // explicit "all"
             $request->filled('branch') => (int) $request->branch, // specific branch
             default => $user->branch_id,       // default: own branch
@@ -159,6 +161,9 @@ class FinanceController extends Controller
 
         $incomeEntries = $this->incomeEntries($from, $to, $branchId);
 
+        // The income is always there, so either of the two figures gives the other one away.
+        $seesProfit = $user->can('finances.view_cogs') && $user->can('finances.view_profit');
+
         return Inertia::render('finances/index', [
             'period' => $request->input('period', 'this_month'),
             'dateFrom' => $dateFrom->toDateString(),
@@ -171,12 +176,12 @@ class FinanceController extends Controller
             'revenue' => $revenue,
             'returnsTotal' => $returnsTotal,
             'netRevenue' => $netRevenue,
-            'cogs' => $cogs,
-            'grossProfit' => $grossProfit,
-            'grossMarginPct' => $grossMarginPct,
+            'cogs' => $seesProfit ? $cogs : null,
+            'grossProfit' => $seesProfit ? $grossProfit : null,
+            'grossMarginPct' => $seesProfit ? $grossMarginPct : null,
             'totalExpenses' => $totalExpenses,
-            'netProfit' => $netProfit,
-            'hasCOGSWarning' => $hasCOGSWarning,
+            'netProfit' => $seesProfit ? $netProfit : null,
+            'hasCOGSWarning' => $seesProfit && $hasCOGSWarning,
 
             'expensesByCategory' => $expensesByCategory,
 

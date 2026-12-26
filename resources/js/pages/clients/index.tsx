@@ -1,3 +1,4 @@
+import { Can } from '@/components/can';
 import { ClientCards, ClientTable } from '@/components/clients/client-list';
 import PaginationFooter from '@/components/common/PaginationFooter';
 import { SearchField } from '@/components/common/search-field';
@@ -104,13 +105,15 @@ export default function Index({ clients, filters }: PageProps) {
                     Limpiar búsqueda
                 </button>
             ) : (
-                <Link
-                    href={route('clients.create')}
-                    className="flex h-11 items-center rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
-                    style={{ color: onBrand.hex }}
-                >
-                    Nuevo cliente
-                </Link>
+                <Can permission="clients.create">
+                    <Link
+                        href={route('clients.create')}
+                        className="flex h-11 items-center rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
+                        style={{ color: onBrand.hex }}
+                    >
+                        Nuevo cliente
+                    </Link>
+                </Can>
             )}
         </div>
     );
@@ -128,14 +131,16 @@ export default function Index({ clients, filters }: PageProps) {
                             {isFiltered ? ' con esa búsqueda' : ' registrados'}
                         </p>
                     </div>
-                    <Link
-                        href={route('clients.create')}
-                        className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium transition-opacity hover:opacity-90 sm:h-9"
-                        style={{ color: onBrand.hex }}
-                    >
-                        <Plus className="size-4" aria-hidden="true" />
-                        Nuevo cliente
-                    </Link>
+                    <Can permission="clients.create">
+                        <Link
+                            href={route('clients.create')}
+                            className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium transition-opacity hover:opacity-90 sm:h-9"
+                            style={{ color: onBrand.hex }}
+                        >
+                            <Plus className="size-4" aria-hidden="true" />
+                            Nuevo cliente
+                        </Link>
+                    </Can>
                 </div>
 
                 <SearchField
