@@ -1,11 +1,15 @@
 /** Reading the lot number of incoming goods with the camera. */
 import { scan } from '@/tests/scan-button-mock';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import StockMovementCreate from '../create';
 
-const env = vi.hoisted(() => ({ batches: true }));
+const env = vi.hoisted(() => ({
+    batches: true,
+    post: vi.fn(),
+    transform: (data: Record<string, unknown>): Record<string, unknown> => data,
+}));
 
 vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
 vi.mock('@inertiajs/react', async () => {
@@ -22,7 +26,10 @@ vi.mock('@inertiajs/react', async () => {
                 errors: {},
                 processing: false,
                 setData: (key: string, value: unknown) => setAll((previous) => ({ ...previous, [key]: value })),
-                post: vi.fn(),
+                transform: (callback: typeof env.transform) => {
+                    env.transform = callback;
+                },
+                post: (url: string, options: unknown) => env.post(url, options, env.transform(data)),
             };
         },
     };
@@ -99,5 +106,33 @@ describe('New stock entry: lot number with the camera', () => {
         renderCreate();
 
         expect(screen.queryByRole('button', { name: 'Leer el número de lote con la cámara' })).not.toBeInTheDocument();
+    });
+});
+
+describe('A lot the server found odd', () => {
+    const warn = () => {
+        renderCreate();
+        fireEvent.submit(screen.getByRole('button', { name: /Guardar Movimiento/ }).closest('form') as HTMLFormElement);
+        act(() => env.post.mock.calls[0][1].onError({ lot_warning: 'El lote V1 ya venció el 01/12/2026.' }));
+    };
+
+    it('is sent again with the confirmation when the user insists', () => {
+        warn();
+        expect(env.post.mock.calls[0][2]).not.toHaveProperty('confirm_lot');
+        expect(screen.getByRole('dialog')).toHaveTextContent('El lote V1 ya venció el 01/12/2026.');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Ingresar de todas formas' }));
+
+        expect(env.post).toHaveBeenCalledTimes(2);
+        expect(env.post.mock.calls[1][2]).toMatchObject({ confirm_lot: true });
+    });
+
+    it('is not sent when the user goes back to fix it', () => {
+        warn();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Corregir' }));
+
+        expect(env.post).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 });

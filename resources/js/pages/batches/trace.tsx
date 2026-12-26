@@ -20,6 +20,15 @@ interface TracedSale {
     returned: number;
 }
 
+/** Units that left the lot without a sale. */
+interface OtherExit {
+    id: number;
+    date: string;
+    label: string;
+    detail: string | null;
+    quantity: number;
+}
+
 interface TracedLot {
     id: number;
     batch_number: string;
@@ -30,6 +39,7 @@ interface TracedLot {
     received: number;
     remaining: number;
     sales: TracedSale[];
+    other_exits: OtherExit[];
 }
 
 interface Props {
@@ -73,6 +83,7 @@ function SaleCode({ sale }: { sale: TracedSale }) {
 function LotCard({ lot }: { lot: TracedLot }) {
     const sold = lot.sales.reduce((sum, sale) => sum + sale.sold, 0);
     const returned = lot.sales.reduce((sum, sale) => sum + sale.returned, 0);
+    const otherExits = lot.other_exits.reduce((sum, exit) => sum + exit.quantity, 0);
     const clients = new Set(lot.sales.map((sale) => sale.client_id).filter((id) => id !== null)).size;
 
     return (
@@ -97,6 +108,12 @@ function LotCard({ lot }: { lot: TracedLot }) {
                         <dt className="text-xs text-muted-foreground">Vendidas</dt>
                         <dd className="font-semibold tabular-nums">{sold - returned}</dd>
                     </div>
+                    {otherExits > 0 && (
+                        <div>
+                            <dt className="text-xs text-muted-foreground">Bajas y ajustes</dt>
+                            <dd className="font-semibold tabular-nums">{otherExits}</dd>
+                        </div>
+                    )}
                     <div>
                         <dt className="text-xs text-muted-foreground">Quedan</dt>
                         <dd className="font-semibold tabular-nums">{lot.remaining}</dd>
@@ -148,6 +165,23 @@ function LotCard({ lot }: { lot: TracedLot }) {
                         </table>
                     </div>
                 </>
+            )}
+
+            {lot.other_exits.length > 0 && (
+                <div className="border-t border-border/40 px-5 py-3">
+                    <h3 className="text-xs text-muted-foreground">Salidas sin venta: bajas, devoluciones al proveedor y ajustes</h3>
+                    <ul className="mt-1 divide-y divide-border/40 text-sm">
+                        {lot.other_exits.map((exit) => (
+                            <li key={exit.id} className="flex items-baseline justify-between gap-3 py-2">
+                                <span className="min-w-0">
+                                    {exit.label} <span className="text-muted-foreground">· {formatDay(exit.date)}</span>
+                                    {exit.detail && <span className="block text-xs text-muted-foreground">{exit.detail}</span>}
+                                </span>
+                                <span className="font-semibold tabular-nums">{exit.quantity}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
             )}
         </section>
     );

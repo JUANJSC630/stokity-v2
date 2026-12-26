@@ -13,6 +13,7 @@ const env = vi.hoisted(() => ({
     errors: {} as Record<string, string>,
     processing: false,
     wide: true,
+    permissions: [] as string[],
 }));
 
 vi.mock('@inertiajs/react', async () => {
@@ -21,7 +22,7 @@ vi.mock('@inertiajs/react', async () => {
         router: { get: vi.fn(), post: vi.fn(), delete: vi.fn(), patch: vi.fn() },
         Head: () => null,
         Link: 'a',
-        usePage: () => ({ props: { business: { brand_color: '#C4686F' } } }),
+        usePage: () => ({ props: { auth: { permissions: env.permissions }, business: { brand_color: '#C4686F' } } }),
         useForm: (initial: Record<string, unknown>) => {
             const [data, setAll] = React.useState(initial);
             const snapshot = React.useRef(data);
@@ -66,6 +67,7 @@ beforeEach(() => {
     env.errors = {};
     env.processing = false;
     env.wide = true;
+    env.permissions = ['payment_methods.create', 'payment_methods.update', 'payment_methods.delete'];
 });
 
 const method = (id: number, overrides: Record<string, unknown> = {}) => ({
@@ -95,6 +97,20 @@ describe('Payment methods list', () => {
         expect(screen.getAllByText('Billetes y monedas').length).toBeGreaterThan(0);
         expect(screen.getAllByText('Activo').length).toBe(2);
         expect(screen.getAllByText('Inactivo').length).toBe(1);
+    });
+
+    it.each([true, false])('is read-only for who may only look (wide: %s)', (wide) => {
+        env.wide = wide;
+        env.permissions = ['payment_methods.view'];
+        render(<PaymentMethodsIndex paymentMethods={methods} />);
+
+        expect(screen.getByText('Efectivo')).toBeInTheDocument();
+        expect(screen.getByText('En este orden aparecen en el POS')).toBeInTheDocument();
+        expect(screen.queryByText('Nuevo Método de Pago')).not.toBeInTheDocument();
+        expect(screen.queryAllByRole('button')).toHaveLength(0);
+        expect(screen.queryAllByRole('switch')).toHaveLength(0);
+        expect(screen.queryAllByLabelText(/Editar/)).toHaveLength(0);
+        expect(document.querySelector('[draggable="true"]')).toBeNull();
     });
 
     it('says so when there are no methods', () => {

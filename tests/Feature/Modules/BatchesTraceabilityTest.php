@@ -423,7 +423,7 @@ describe('write-off', function () {
 
     it('writes off an expired lot even while expired lots cannot be sold', function () {
         $world = traceWorld('Vencido', features: ALL_TRACE + ['batches.block_expired' => true]);
-        traceReceive($world, 3, 'VIEJO', '2026-11-01');
+        traceReceive($world, 3, 'VIEJO', '2026-11-01', ['confirm_lot' => true]);
 
         writeOff($world, traceLot($world, 'VIEJO'), ['quantity' => 3])->assertSessionHasNoErrors();
 

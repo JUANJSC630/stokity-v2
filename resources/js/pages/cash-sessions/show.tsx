@@ -1,5 +1,12 @@
 import { SessionStatusPill, differenceText, differenceWord, formatCOP, formatDifference, formatDuration } from '@/components/cash/cash-meta';
-import { ManualMovements, SalesByMethod } from '@/components/cash/cash-sections';
+import {
+    CreditPaymentsByMethod,
+    ManualMovements,
+    NonCashRefunds,
+    SalesByMethod,
+    type RefundsByGroup,
+    type SalesRow,
+} from '@/components/cash/cash-sections';
 import { Section } from '@/components/sales/form-fields';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
@@ -7,7 +14,7 @@ import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type CashMovement, type CashSession } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, DoorOpen, Printer } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 interface SalesDetail {
@@ -21,7 +28,11 @@ interface Props {
     session: CashSession;
     movements: (Omit<CashMovement, 'amount'> & { amount?: number; user?: { id: number; name: string } })[];
     salesDetail: SalesDetail[];
+    /** Refunds of the shift by payment family (null while a blind cashier's shift is open). */
+    refundsByGroup: RefundsByGroup | null;
+    creditPaymentRows: SalesRow[];
     isBlind: boolean;
+    canClose: boolean;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -48,7 +59,7 @@ function LedgerRow({ label, value, valueClass, strong }: { label: string; value:
     );
 }
 
-export default function CashSessionShow({ session, movements, salesDetail, isBlind }: Props) {
+export default function CashSessionShow({ session, movements, salesDetail, refundsByGroup, creditPaymentRows, isBlind, canClose }: Props) {
     const printer = usePrinter();
     const [printing, setPrinting] = useState(false);
 
@@ -128,6 +139,8 @@ export default function CashSessionShow({ session, movements, salesDetail, isBli
                     <div className="flex flex-col gap-5">
                         <SalesByMethod title="Ventas por método de pago" rows={salesDetail} isBlind={isBlind} totalLabel="Total" total={totalSales} />
                         {movements.length > 0 && <ManualMovements movements={movements} isBlind={isBlind} detail="user" />}
+                        <NonCashRefunds refunds={refundsByGroup} />
+                        <CreditPaymentsByMethod rows={creditPaymentRows} isBlind={isBlind} />
                     </div>
 
                     {!isOpen && (
@@ -208,6 +221,15 @@ export default function CashSessionShow({ session, movements, salesDetail, isBli
                     >
                         Historial
                     </button>
+                    {canClose && (
+                        <Link
+                            href={route('cash-sessions.close.form', session.id)}
+                            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90 sm:h-10 sm:flex-none"
+                        >
+                            <DoorOpen className="size-4" aria-hidden="true" />
+                            Cerrar caja
+                        </Link>
+                    )}
                     {!isBlind && (
                         <button
                             type="button"
