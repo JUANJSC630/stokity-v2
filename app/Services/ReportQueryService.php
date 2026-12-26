@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ReportQueryService
 {
@@ -31,7 +32,28 @@ class ReportQueryService
      */
     private function cacheKey(string $name, array $filters): string
     {
-        return 'report_'.($this->tenantId() ?? 'none')."_{$name}_".md5(serialize($filters));
+        $tenant = $this->tenantId();
+
+        return 'report_'.($tenant ?? 'none').'_v'.self::cacheVersion($tenant)."_{$name}_".md5(serialize($filters));
+    }
+
+    /**
+     * The version a tenant's report caches were built under. Bumping it (see bumpCacheVersion) leaves every
+     * cached figure of that tenant behind at once, so a sale, return or abono shows in the next report.
+     */
+    public static function cacheVersion(int|string|null $tenantId): string
+    {
+        return (string) Cache::get(self::versionKey($tenantId), '0');
+    }
+
+    public static function bumpCacheVersion(int|string|null $tenantId): void
+    {
+        Cache::forever(self::versionKey($tenantId), (string) hrtime(true));
+    }
+
+    private static function versionKey(int|string|null $tenantId): string
+    {
+        return 'report_version_'.($tenantId ?? 'none');
     }
 
     /**
@@ -59,6 +81,12 @@ class ReportQueryService
             $filters['branch_id'] = $user->branch_id;
         }
 
+        if ($filters['date_from'] && $filters['date_to'] && $filters['date_from'] > $filters['date_to']) {
+            throw ValidationException::withMessages([
+                'date_to' => 'La fecha final no puede ser anterior a la fecha inicial.',
+            ]);
+        }
+
         // Default to current month when no dates specified (Bogota timezone — matches FinanceController)
         if (! $filters['date_from'] && ! $filters['date_to']) {
             $now = now('America/Bogota');
@@ -78,7 +106,7 @@ class ReportQueryService
 
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
-            $this->applyDbFilters($query, $filters);
+            $this->applyDbFilters($query, $filters, true);
             $this->leaveCreditSalesOut($query, $filters);
 
             $summary = $query->select([
@@ -92,7 +120,7 @@ class ReportQueryService
 
             $previousPeriod = $this->getPreviousPeriod($filters);
             $previousQuery = DB::table('sales')->whereNull('sales.deleted_at');
-            $this->applyDbFilters($previousQuery, $previousPeriod);
+            $this->applyDbFilters($previousQuery, $previousPeriod, true);
             $this->leaveCreditSalesOut($previousQuery, $previousPeriod);
 
             $previousSummary = $previousQuery->select([
@@ -421,6 +449,25 @@ class ReportQueryService
             'total_sales' => $totalSales,
             'total_amount' => $totalAmount,
             'average_sale' => $totalSales > 0 ? $totalAmount / $totalSales : 0.0,
+        ];
+    }
+
+    /**
+     * The headline figures of the general report, taken from the very summary the screen shows (credit
+     * sales left out, their abonos added as income) so the screen, the CSV and the PDF never disagree.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{total_sales: int, total_amount: float, average_sale: float, credit_payments: float}
+     */
+    public function summaryTotals(array $filters): array
+    {
+        $current = $this->getSalesSummary($filters)['current'];
+
+        return [
+            'total_sales' => $current['total_sales'],
+            'total_amount' => $current['total_amount'],
+            'average_sale' => $current['average_sale'],
+            'credit_payments' => $current['credit_payments'],
         ];
     }
 
@@ -1006,7 +1053,7 @@ class ReportQueryService
     /**
      * Apply standard sales filters to a DB query builder.
      */
-    public function applyDbFilters(\Illuminate\Database\Query\Builder $query, array $filters): void
+    public function applyDbFilters(\Illuminate\Database\Query\Builder $query, array $filters, bool $keepReturnedSales = false): void
     {
         // Tenant isolation for raw DB::table('sales') queries.
         if ($tid = $this->tenantId()) {
@@ -1033,10 +1080,12 @@ class ReportQueryService
                     ->where('products.category_id', $filters['category_id']);
             });
         }
-        if ($filters['status'] && $filters['status'] !== 'all') {
-            $query->where('sales.status', $filters['status']);
-        } elseif (! $filters['status']) {
-            $query->where('sales.status', 'completed');
+        $status = $filters['status'] ?: 'completed';
+
+        if ($status === 'completed' && $keepReturnedSales) {
+            SaleRefunds::onlyCountedSales($query);
+        } elseif ($status !== 'all') {
+            $query->where('sales.status', $status);
         }
     }
 

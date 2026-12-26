@@ -164,15 +164,29 @@ describe('daily cash balance', function () {
 });
 
 describe('sales totals', function () {
-    it('adds up the completed sales in the header of the exports', function (string $route) {
+    it('adds up the sold amount in the header of the detail export', function () {
         figuresDay();
 
         $csv = $this->actingAs($this->admin)
-            ->get(route($route, ['date_from' => '2026-12-24', 'date_to' => '2026-12-24']))
+            ->get(route('reports.sales-detail.export.excel', ['date_from' => '2026-12-24', 'date_to' => '2026-12-24']))
             ->streamedContent();
 
         expect($csv)->toContain('"Ventas completadas";4;"Monto total";25500;Promedio;6375');
-    })->with(['reports.export.excel', 'reports.sales-detail.export.excel']);
+    });
+
+    it('gives the general export the figures of the screen: returned sales kept, abonos added', function () {
+        figuresDay();
+        $query = ['date_from' => '2026-12-24', 'date_to' => '2026-12-24'];
+
+        $screen = $this->actingAs($this->admin)->get(route('reports.index', $query))->assertOk()
+            ->viewData('page')['props']['dashboardData']['sales_summary']['current'];
+        $csv = $this->actingAs($this->admin)->get(route('reports.export.excel', $query))->streamedContent();
+
+        expect($screen['total_sales'])->toBe(5)
+            ->and($screen['total_amount'])->toEqual(32500.0)
+            ->and($csv)->toContain('"Ventas completadas";5;"Monto total";32500;Promedio;5500')
+            ->and($csv)->toContain('"Abonos de crédito incluidos en el monto total";5000');
+    });
 
     it('adds up the completed sales in the summary of the detail', function () {
         figuresDay();

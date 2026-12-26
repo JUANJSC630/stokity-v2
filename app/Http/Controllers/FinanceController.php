@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -302,16 +303,29 @@ class FinanceController extends Controller
                 Carbon::now($tz)->endOfYear(),
                 'Este año',
             ],
-            'custom' => [
-                Carbon::parse($request->input('date_from', now($tz)->startOfMonth()), $tz),
-                Carbon::parse($request->input('date_to', now($tz)->endOfMonth()), $tz),
-                'Período personalizado',
-            ],
+            'custom' => $this->customRange($request, $tz),
             default => [ // this_month
                 Carbon::now($tz)->startOfMonth(),
                 Carbon::now($tz)->endOfMonth(),
                 'Este mes',
             ],
         };
+    }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon, 2: string}
+     */
+    private function customRange(Request $request, string $tz): array
+    {
+        $from = Carbon::parse($request->input('date_from', now($tz)->startOfMonth()), $tz);
+        $to = Carbon::parse($request->input('date_to', now($tz)->endOfMonth()), $tz);
+
+        if ($from->gt($to)) {
+            throw ValidationException::withMessages([
+                'date_to' => 'La fecha final no puede ser anterior a la fecha inicial.',
+            ]);
+        }
+
+        return [$from, $to, 'Período personalizado'];
     }
 }

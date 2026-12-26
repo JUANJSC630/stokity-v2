@@ -155,6 +155,9 @@ class ReportExportService
             $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
             $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
             $this->writeRow($h, ['Ventas completadas', $totals['total_sales'], 'Monto total', round($totals['total_amount'], 2), 'Promedio', round($totals['average_sale'], 2)]);
+            if (($totals['credit_payments'] ?? 0) > 0) {
+                $this->writeRow($h, ['Abonos de crédito incluidos en el monto total', round($totals['credit_payments'], 2)]);
+            }
             $this->writeRow($h, []);
 
             if (count($salesData) > 0) {
@@ -250,6 +253,9 @@ class ReportExportService
             $this->writeRow($h, ['Fecha desde', $filters['date_from'] ?? 'Todas']);
             $this->writeRow($h, ['Fecha hasta', $filters['date_to'] ?? 'Todas']);
             $this->writeRow($h, ['Ventas completadas', $totals['total_sales'], 'Monto total', round($totals['total_amount'], 2), 'Promedio', round($totals['average_sale'], 2)]);
+            if (($totals['credit_payments'] ?? 0) > 0) {
+                $this->writeRow($h, ['Abonos de crédito incluidos en el monto total', round($totals['credit_payments'], 2)]);
+            }
             $this->writeRow($h, []);
 
             $this->writeRow($h, [
@@ -507,7 +513,7 @@ class ReportExportService
     }
 
     /**
-     * @param  array{total_sales: int, total_amount: float, average_sale: float}  $totals
+     * @param  array{total_sales: int, total_amount: float, average_sale: float, credit_payments?: float}  $totals
      */
     private function executiveSummary(array $totals): string
     {
@@ -515,8 +521,9 @@ class ReportExportService
             <div class="summary-grid">
                 <div class="summary-item"><strong>'.number_format($totals['total_sales'], 0, ',', '.').'</strong><span>Ventas Completadas</span></div>
                 <div class="summary-item"><strong>$ '.number_format($totals['total_amount'], 2, ',', '.').'</strong><span>Monto Total</span></div>
-                <div class="summary-item"><strong>$ '.number_format($totals['average_sale'], 2, ',', '.').'</strong><span>Promedio por Venta</span></div>
-            </div></div>';
+                <div class="summary-item"><strong>$ '.number_format($totals['average_sale'], 2, ',', '.').'</strong><span>Promedio por Venta</span></div>'
+            .(($totals['credit_payments'] ?? 0) > 0 ? '<div class="summary-item"><strong>$ '.number_format($totals['credit_payments'], 2, ',', '.').'</strong><span>Abonos de crédito incluidos</span></div>' : '')
+            .'</div></div>';
     }
 
     private function filtersSection(array $filters): string

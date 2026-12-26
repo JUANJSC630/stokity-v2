@@ -378,7 +378,7 @@ class ReportController extends Controller
         $returnsData = $this->queries->getReturnsByProduct($filters);
         $paymentMethods = $this->queries->getPaymentMethodsSummary($filters);
 
-        $totals = $this->queries->completedTotals($salesData);
+        $totals = $this->queries->summaryTotals($filters);
 
         $html = $this->exports->generatePdfHtml($filters, $salesData, $totals, $topProducts, $salesByBranch, $salesBySeller, $returnsData, $paymentMethods);
 
@@ -401,7 +401,7 @@ class ReportController extends Controller
         $returnsData = $this->queries->getReturnsByProduct($filters);
         $paymentMethods = $this->queries->getPaymentMethodsSummary($filters);
 
-        $totals = $this->queries->completedTotals($salesData);
+        $totals = $this->queries->summaryTotals($filters);
 
         return $this->exports->streamGeneralCsv(
             'reporte-ventas-'.now()->format('Y-m-d-H-i-s').'.csv',
