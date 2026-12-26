@@ -27,6 +27,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { useScrollToError } from '@/hooks/use-scroll-to-error';
 import { useWebStore } from '@/hooks/use-web-store';
 import AppLayout from '@/layouts/app-layout';
+import { purchasePriceError, salePriceError } from '@/lib/product-price';
 import { type Branch, type BreadcrumbItem, type Category, type Product, type ProductTag, type Supplier, type SupplierProduct } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import axios from 'axios';
@@ -139,6 +140,17 @@ export default function EditProduct({
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        const saleError = salePriceError({
+            price: form.data.sale_price,
+            isVariablePriceService: isService && form.data.variable_price,
+            savedPrice: product.sale_price,
+        });
+        const purchaseError = purchasePriceError(form.data.purchase_price);
+        if (saleError || purchaseError) {
+            if (saleError) form.setError('sale_price', saleError);
+            if (purchaseError) form.setError('purchase_price', purchaseError);
+            return;
+        }
         form.post(`/products/${product.id}`, { forceFormData: true });
     };
 
@@ -332,7 +344,10 @@ export default function EditProduct({
                                 value={form.data.purchase_price}
                                 error={form.errors.purchase_price}
                                 hint="Lo que te cuesta comprar o producir el artículo."
-                                onChange={(v) => form.setData('purchase_price', v)}
+                                onChange={(v) => {
+                                    form.setData('purchase_price', v);
+                                    form.clearErrors('purchase_price');
+                                }}
                             />
                             <MoneyField
                                 id="sale_price"
@@ -347,7 +362,10 @@ export default function EditProduct({
                                             : 'Precio fijo aplicado en el POS.'
                                         : 'Precio al que se vende al cliente.'
                                 }
-                                onChange={(v) => form.setData('sale_price', v)}
+                                onChange={(v) => {
+                                    form.setData('sale_price', v);
+                                    form.clearErrors('sale_price');
+                                }}
                             />
                             <TaxField
                                 value={form.data.tax}
@@ -360,7 +378,10 @@ export default function EditProduct({
                                     id="variable_price"
                                     title="Precio variable"
                                     checked={form.data.variable_price}
-                                    onCheckedChange={(checked) => form.setData('variable_price', checked)}
+                                    onCheckedChange={(checked) => {
+                                        form.setData('variable_price', checked);
+                                        form.clearErrors('sale_price');
+                                    }}
                                     label={
                                         form.data.variable_price
                                             ? 'Activado — el vendedor ingresa el precio en cada venta'

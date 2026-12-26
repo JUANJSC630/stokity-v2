@@ -26,6 +26,7 @@ use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
 use App\Support\LockedTransaction;
+use App\Support\PriceLimit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -151,16 +152,18 @@ class SaleController extends Controller
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
-            'products.*.price' => 'required|numeric|min:0',
+            'products.*.price' => 'required|numeric|min:0|'.PriceLimit::rule(),
             'products.*.subtotal' => 'required|numeric|min:0',
         ], [
             'payment_method.in' => 'El método de pago seleccionado no es válido. Por favor, selecciona un método de pago válido.',
+            'products.*.price.max' => PriceLimit::message('El precio'),
         ]);
 
         $user = Auth::user();
         $priced = $this->pricing->priceLines($user, $validated['products']);
         $this->pricing->throwIfAny([
             ...$priced['errors'],
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
             ...$this->pricing->discountErrors($user, $validated['discount_type'], (float) $validated['discount_value']),
         ]);
         $validated['seller_id'] = $this->sellerFor($user, $validated['seller_id'] ?? null);
@@ -363,10 +366,11 @@ class SaleController extends Controller
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
-            'products.*.price' => 'required|numeric|min:0',
+            'products.*.price' => 'required|numeric|min:0|'.PriceLimit::rule(),
             'products.*.subtotal' => 'required|numeric|min:0',
         ], [
             'payment_method.in' => 'El método de pago seleccionado no es válido.',
+            'products.*.price.max' => PriceLimit::message('El precio'),
         ]);
 
         $priced = $this->pricing->priceLines(
@@ -376,6 +380,7 @@ class SaleController extends Controller
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
             ...$this->pricing->discountErrors($user, $validated['discount_type'] ?? 'none', (float) ($validated['discount_value'] ?? 0), $sale),
         ]);
         $products = $priced['lines'];
@@ -508,8 +513,10 @@ class SaleController extends Controller
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
-            'products.*.price' => 'required|numeric|min:0',
+            'products.*.price' => 'required|numeric|min:0|'.PriceLimit::rule(),
             'products.*.subtotal' => 'required|numeric|min:0',
+        ], [
+            'products.*.price.max' => PriceLimit::message('El precio'),
         ]);
 
         $discountType = $validated['discount_type'] ?? 'none';
@@ -522,6 +529,7 @@ class SaleController extends Controller
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced['lines']) : []),
             ...$this->pricing->discountErrors($user, $discountType, $discountValue, $sale),
         ]);
 

@@ -253,6 +253,63 @@ describe('New product', () => {
         expect(env.post).not.toHaveBeenCalled();
     });
 
+    it('refuses a sale price that was typed and then erased, instead of sending 0', () => {
+        renderCreate();
+        typeInto('name', 'Bolso');
+        typeInto('sale_price', '1000');
+        typeInto('sale_price', '');
+
+        submitForm(/Guardar Producto/);
+
+        expect(screen.getByText('El precio de venta debe ser mayor que 0.')).toBeInTheDocument();
+        expect(env.post).not.toHaveBeenCalled();
+    });
+
+    it('clears the price error when the item becomes a variable-price service', () => {
+        renderCreate();
+        typeInto('name', 'Domicilio');
+        typeInto('sale_price', '1000');
+        typeInto('sale_price', '');
+        submitForm(/Guardar Producto/);
+        expect(screen.getByText('El precio de venta debe ser mayor que 0.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Servicio/ }));
+        expect(screen.queryByText('El precio de venta debe ser mayor que 0.')).not.toBeInTheDocument();
+
+        submitForm(/Guardar/);
+        expect(screen.getByText('El precio de venta debe ser mayor que 0.')).toBeInTheDocument();
+
+        fireEvent.click(document.getElementById('variable_price') as HTMLElement);
+        expect(screen.queryByText('El precio de venta debe ser mayor que 0.')).not.toBeInTheDocument();
+    });
+
+    it('accepts a sale price filled in by the presentation helper, without typing in the price field', () => {
+        env.features = ['presentations'];
+        renderCreate();
+        typeInto('name', 'Acetaminofén');
+        chooseVat();
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar presentación' }));
+        fireEvent.change(screen.getByPlaceholderText('Ej: Caja x30'), { target: { value: 'Caja x30' } });
+        fireEvent.change(screen.getByLabelText('Unidades'), { target: { value: '30' } });
+        fireEvent.change(screen.getByLabelText('Precio de la presentación'), { target: { value: '30000' } });
+        fireEvent.click(screen.getByRole('button', { name: /Usar .* por unidad/ }));
+
+        submitForm(/Guardar Producto/);
+
+        expect(screen.queryByText('El precio de venta es obligatorio.')).not.toBeInTheDocument();
+        expect(env.post).toHaveBeenCalled();
+    });
+
+    it('refuses a price above 99.999.999 on create', () => {
+        renderCreate();
+        typeInto('name', 'Bolso');
+        typeInto('sale_price', '100000000');
+        submitForm(/Guardar Producto/);
+
+        expect(screen.getByText('El precio de venta no puede superar $99.999.999.')).toBeInTheDocument();
+        expect(env.post).not.toHaveBeenCalled();
+    });
+
     it('posts the product as multipart form data with every field the server expects', () => {
         renderCreate();
         typeInto('name', 'Bolso de cuero');
@@ -391,6 +448,75 @@ describe('New product', () => {
         chooseVat();
         submitForm(/Guardar Producto/);
         expect(env.post.mock.calls[0][2]).toMatchObject({ image: file });
+    });
+});
+
+describe('Edit product: sale price', () => {
+    const renderEdit = (overrides: Record<string, unknown> = {}) =>
+        render(
+            <Tooltip.Provider>
+                <EditProduct
+                    product={
+                        {
+                            id: 9,
+                            name: 'Bolso',
+                            code: 'SKU-9',
+                            description: '',
+                            purchase_price: '1',
+                            sale_price: '2',
+                            tax: 0,
+                            stock: 1,
+                            min_stock: 1,
+                            status: true,
+                            type: 'producto',
+                            variable_price: false,
+                            category_id: 1,
+                            branch_id: 1,
+                            suppliers: [],
+                            ...overrides,
+                        } as never
+                    }
+                    categories={categories as never}
+                    branches={branches as never}
+                    suppliers={[] as never}
+                    tags={[] as never}
+                    userBranchId={null}
+                />
+            </Tooltip.Provider>,
+        );
+
+    it('refuses to save a fixed price that was erased, instead of sending 0', () => {
+        renderEdit();
+        typeInto('sale_price', '');
+        submitForm('Guardar Cambios');
+
+        expect(screen.getByText('El precio de venta debe ser mayor que 0.')).toBeInTheDocument();
+        expect(env.post).not.toHaveBeenCalled();
+    });
+
+    it('lets a product that was saved at 0 be renamed without inventing a price', () => {
+        renderEdit({ sale_price: '0.00' });
+        typeInto('name', 'Bolso nuevo');
+        submitForm('Guardar Cambios');
+
+        expect(env.post).toHaveBeenCalled();
+    });
+
+    it('refuses a price above 99.999.999 on edit', () => {
+        renderEdit();
+        typeInto('sale_price', '100000000');
+        submitForm('Guardar Cambios');
+
+        expect(screen.getByText('El precio de venta no puede superar $99.999.999.')).toBeInTheDocument();
+        expect(env.post).not.toHaveBeenCalled();
+    });
+
+    it('saves a variable-price service with a base price of 0', () => {
+        renderEdit({ type: 'servicio', variable_price: true });
+        typeInto('sale_price', '');
+        submitForm('Guardar Cambios');
+
+        expect(env.post).toHaveBeenCalled();
     });
 });
 

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\ProductManufacturing;
 use App\Enums\VatTreatment;
+use App\Models\Product;
 use App\Models\ProductTag;
 use App\Rules\TenantExists;
 use App\Rules\UploadableImage;
@@ -11,6 +12,7 @@ use App\Services\Batches\LotIntake;
 use App\Services\ControlledDrugService;
 use App\Services\DrugInfoService;
 use App\Services\PresentationService;
+use App\Support\PriceLimit;
 use App\Tenancy\TenantManager;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -71,8 +73,8 @@ class ProductRequest extends FormRequest
             'description' => 'nullable|string',
             'type' => 'sometimes|in:producto,servicio',
             'variable_price' => 'boolean',
-            'purchase_price' => 'nullable|numeric|min:0',
-            'sale_price' => 'required|numeric|min:0',
+            'purchase_price' => 'nullable|numeric|min:0|'.PriceLimit::rule(),
+            'sale_price' => ['required', 'numeric', $this->allowsZeroSalePrice() ? 'min:0' : 'gt:0', PriceLimit::rule()],
             'discount_percent' => 'nullable|numeric|min:0|max:99.99',
             'discount_ends_on' => 'nullable|date',
             'commission_percent' => 'nullable|numeric|min:0|max:100',
@@ -123,10 +125,50 @@ class ProductRequest extends FormRequest
         return [
             'suppliers' => 'array',
             'suppliers.*.supplier_id' => ['required', TenantExists::in('suppliers')->where('branch_id', $branchId)],
-            'suppliers.*.purchase_price' => 'nullable|numeric|min:0',
+            'suppliers.*.purchase_price' => 'nullable|numeric|min:0|'.PriceLimit::rule(),
             'suppliers.*.supplier_code' => 'nullable|string|max:100',
             'suppliers.*.is_default' => 'boolean',
         ];
+    }
+
+    /**
+     * The product being edited, whether the route bound the model or left a raw id.
+     */
+    private function editedProduct(): ?Product
+    {
+        $route = $this->route('product');
+
+        if ($route instanceof Product || $route === null) {
+            return $route;
+        }
+
+        return Product::query()->find($route);
+    }
+
+    /**
+     * Only a variable-price service may keep a base price of 0 (the seller types
+     * the real price on every sale). A product ALREADY saved at 0 before the rule
+     * existed may stay at 0 so it can still be renamed, unless the request turns
+     * a variable service into a fixed-price item. Putting 0 on a product that
+     * had a price is rejected.
+     */
+    private function allowsZeroSalePrice(): bool
+    {
+        $product = $this->editedProduct();
+        $type = $this->filled('type') ? $this->input('type') : ($product->type ?? 'producto');
+        $variablePrice = $this->has('variable_price') ? $this->boolean('variable_price') : (bool) ($product->variable_price ?? false);
+
+        if ($type === 'servicio' && $variablePrice) {
+            return true;
+        }
+
+        $wasVariableService = $product !== null && $product->type === 'servicio' && $product->variable_price;
+
+        return $product !== null
+            && ! $wasVariableService
+            && (float) $product->sale_price === 0.0
+            && is_numeric($this->input('sale_price'))
+            && (float) $this->input('sale_price') === 0.0;
     }
 
     private function savesSuppliers(): bool
@@ -192,6 +234,10 @@ class ProductRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'sale_price.gt' => 'El precio de venta debe ser mayor que 0.',
+            'sale_price.max' => PriceLimit::message('El precio de venta'),
+            'purchase_price.max' => PriceLimit::message('El precio de compra'),
+            'suppliers.*.purchase_price.max' => PriceLimit::message('El precio del proveedor'),
             'code.max' => 'El código no puede tener más de 50 caracteres.',
             'tag_ids.max' => 'Un producto puede tener hasta '.ProductTag::MAX_PER_PRODUCT.' etiquetas.',
             ...app(PresentationService::class)->messages(),
