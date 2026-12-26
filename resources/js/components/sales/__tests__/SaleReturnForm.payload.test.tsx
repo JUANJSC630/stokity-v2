@@ -115,21 +115,18 @@ describe('SaleReturnForm payload', () => {
         expect(props.onClose).toHaveBeenCalled();
     });
 
-    it('says when the server rejects it and keeps the form open', async () => {
+    it('says why the server rejects it and keeps the form open', async () => {
         vi.mocked(router.post).mockImplementation(((_url: string, _data: unknown, options: { onError: (e: unknown) => void }) => {
-            options.onError({ products: 'mal' });
+            options.onError({ products: 'Cantidad a devolver supera la cantidad vendida.' });
         }) as never);
-        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
         const props = setup();
         fireEvent.change(quantityOf(1), { target: { value: '1' } });
 
         fireEvent.click(screen.getByRole('button', { name: 'Registrar devolución' }));
 
-        await waitFor(() => expect(screen.getByText('Error al registrar la devolución.')).toBeInTheDocument());
-        expect(toast.error).toHaveBeenCalledWith('Error al registrar la devolución.');
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Cantidad a devolver supera la cantidad vendida.'));
         expect(props.onClose).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Registrar devolución' })).not.toBeDisabled();
-        consoleError.mockRestore();
     });
 
     it('starts clean every time it opens', () => {

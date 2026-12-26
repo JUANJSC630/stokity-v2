@@ -352,12 +352,12 @@ describe('Reports dashboard', () => {
         expect(screen.getByText(expected)).toBeInTheDocument();
     });
 
-    it('names the payment methods and keeps an unknown code as it comes', () => {
+    it('names the payment methods and makes an unknown code readable', () => {
         renderDashboard();
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'Pagos' }));
 
         expect(screen.getByText('Nequi')).toBeInTheDocument();
-        expect(screen.getByText('otro')).toBeInTheDocument();
+        expect(screen.getByText('Otro')).toBeInTheDocument();
         expect(text(document.body)).toContain('20.000 transacciones');
     });
 

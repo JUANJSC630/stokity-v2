@@ -23,6 +23,7 @@ use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\SalePricingService;
 use App\Services\SaleRefunds;
 use App\Services\StockMovementService;
+use App\Support\LockedTransaction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -204,7 +205,7 @@ class SaleController extends Controller
         $saleId = null;
         $saleCode = null;
         try {
-            DB::transaction(function () use ($validated, $products, $isPending, $purchasePrices, &$saleId, &$saleCode) {
+            LockedTransaction::run(function () use ($validated, $products, $isPending, $purchasePrices, &$saleId, &$saleCode) {
                 $sale = Sale::create($validated);
                 $saleId = $sale->id;
                 $saleCode = $sale->code;
@@ -386,7 +387,7 @@ class SaleController extends Controller
         $payment = $this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $totals['total']);
 
         try {
-            $wasCompleted = DB::transaction(function () use ($sale, $user, $validated, $payment, $products, $purchasePrices, $openSession, $totals, $discountType, $discountValue): bool {
+            $wasCompleted = LockedTransaction::run(function () use ($sale, $user, $validated, $payment, $products, $purchasePrices, $openSession, $totals, $discountType, $discountValue): bool {
                 $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
 
                 if ($sale->status !== 'pending') {

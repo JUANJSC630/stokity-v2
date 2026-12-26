@@ -90,10 +90,8 @@ export default function SaleReturnForm({ saleId, products, open, onClose, onSucc
                         // Auto-cerrar tras 2 segundos para que el usuario vea la confirmación
                         setTimeout(() => onClose(), 2000);
                     },
-                    onError: (errors: unknown) => {
-                        setError('Error al registrar la devolución.');
-                        toast.error('Error al registrar la devolución.');
-                        console.error(errors);
+                    onError: (errors) => {
+                        setError(Object.values(errors)[0] ?? 'No se pudo registrar la devolución.');
                         setLoading(false);
                     },
                     preserveScroll: true,

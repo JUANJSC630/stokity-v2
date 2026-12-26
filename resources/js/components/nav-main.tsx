@@ -183,7 +183,7 @@ export function NavMain({ groups = [] }: { groups: NavGroup[] }) {
                 <SidebarGroup key={group.label ?? `group-${index}`} className="px-3 py-1.5">
                     {index > 0 && <SidebarSeparator className="mx-auto mb-2 hidden w-6 group-data-[collapsible=icon]:block" />}
                     {group.label && (
-                        <SidebarGroupLabel className="mb-0.5 h-7 px-3 text-[11px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase">
+                        <SidebarGroupLabel className="mb-0.5 h-7 px-3 text-[11px] font-semibold tracking-wider text-sidebar-foreground/70 uppercase">
                             {group.label}
                         </SidebarGroupLabel>
                     )}

@@ -2,6 +2,7 @@ import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { TableScroll } from '@/components/ui/table-scroll';
 import { OrderMarker, OrderStatusPill } from '@/components/wholesale/wholesale-meta';
+import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
 import { type BreadcrumbItem, type WholesaleSale } from '@/types';
@@ -135,6 +136,7 @@ function DeleteModal({ open, onClose, wholesaleSale }: { open: boolean; onClose:
 }
 
 export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, deleted = false }: Props) {
+    const paymentMethodLabel = usePaymentMethodLabel();
     const [cancelOpen, setCancelOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const isCompleted = wholesaleSale.status === 'completed';
@@ -313,7 +315,7 @@ export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, del
                                 <Fact label="Sucursal">{wholesaleSale.branch?.name ?? '—'}</Fact>
                                 <Fact label="Fecha">{format(new Date(wholesaleSale.date), 'd MMM yyyy', { locale: es })}</Fact>
                                 <Fact label="Método de pago">
-                                    <span className="capitalize">{wholesaleSale.payment_method}</span>
+                                    <span>{paymentMethodLabel(wholesaleSale.payment_method)}</span>
                                 </Fact>
                             </dl>
                         </section>

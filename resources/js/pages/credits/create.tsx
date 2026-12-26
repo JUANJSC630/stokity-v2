@@ -690,7 +690,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                         {initialPayment > 0 && (
                                             <div>
                                                 <p className="text-sm text-muted-foreground">Saldo restante</p>
-                                                <p className="font-medium text-orange-600">{cop(cartTotal - initialPayment)}</p>
+                                                <p className="font-medium text-orange-700 dark:text-orange-400">{cop(cartTotal - initialPayment)}</p>
                                             </div>
                                         )}
                                         {creditType === 'installments' && (

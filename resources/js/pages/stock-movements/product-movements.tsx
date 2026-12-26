@@ -105,7 +105,7 @@ export default function ProductMovements({ product, movements }: Props) {
                 >
                     <div>
                         <p className="text-xs text-muted-foreground">Stock Actual</p>
-                        <p className="mt-0.5 text-3xl font-bold tabular-nums">{product.stock.toLocaleString()}</p>
+                        <p className="mt-0.5 text-3xl font-bold tabular-nums">{product.stock.toLocaleString('es-CO')}</p>
                     </div>
                     <div>
                         <p className="text-xs text-muted-foreground">Código</p>

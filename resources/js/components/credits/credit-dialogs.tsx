@@ -62,7 +62,7 @@ export function AbonoDialog({ open, onClose, credit, hasOpenCashSession }: Dialo
                 <DialogHeader>
                     <DialogTitle>Registrar abono</DialogTitle>
                     <DialogDescription>
-                        Saldo pendiente: <span className="font-semibold text-orange-600 dark:text-orange-400">{cop(maxAmount)}</span>
+                        Saldo pendiente: <span className="font-semibold text-orange-700 dark:text-orange-400">{cop(maxAmount)}</span>
                     </DialogDescription>
                 </DialogHeader>
 

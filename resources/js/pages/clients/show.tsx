@@ -201,7 +201,7 @@ export default function Show({ client, sales, stats, credit = null }: Props) {
                                                     <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{sale.code}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">{formatDate(sale.created_at)}</td>
                                                     <td className="px-3 py-3 text-muted-foreground">{sale.seller?.name ?? '—'}</td>
-                                                    <td className="px-3 py-3 text-right text-red-500 tabular-nums dark:text-red-400">
+                                                    <td className="px-3 py-3 text-right text-red-600 tabular-nums dark:text-red-400">
                                                         {sale.discount_amount > 0 ? `−${formatCurrency(sale.discount_amount)}` : '—'}
                                                     </td>
                                                     <td className="px-3 py-3 text-right font-semibold">

@@ -70,7 +70,7 @@ export function DueDateNote({ dueDate, status }: { dueDate: string | null; statu
     }
     if (diffDays <= 3) {
         return (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
                 <Clock className="size-3" aria-hidden="true" />
                 Vence en {diffDays} día{diffDays !== 1 ? 's' : ''}
             </span>

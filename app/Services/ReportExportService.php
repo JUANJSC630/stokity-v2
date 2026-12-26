@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\PaymentMethodName;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportExportService
@@ -135,7 +136,7 @@ class ReportExportService
             $html .= '<div class="section"><h3>MÉTODOS DE PAGO</h3>
                 <table><thead><tr><th>Método de Pago</th><th class="number">Número de Transacciones</th><th class="currency">Monto Total</th><th class="currency">Promedio por Transacción</th></tr></thead><tbody>';
             foreach ($paymentMethods as $method) {
-                $html .= '<tr><td>'.ucfirst(str_replace('_', ' ', $method->payment_method)).'</td><td class="number">'.$method->transaction_count.'</td><td class="currency">$ '.number_format($method->total_amount, 2, ',', '.').'</td><td class="currency">$ '.number_format($method->average_amount, 2, ',', '.').'</td></tr>';
+                $html .= '<tr><td>'.PaymentMethodName::of($method->payment_method).'</td><td class="number">'.$method->transaction_count.'</td><td class="currency">$ '.number_format($method->total_amount, 2, ',', '.').'</td><td class="currency">$ '.number_format($method->average_amount, 2, ',', '.').'</td></tr>';
             }
             $html .= '</tbody></table></div>';
         }
@@ -215,7 +216,7 @@ class ReportExportService
                 $this->writeRow($h, ['--- MÉTODOS DE PAGO ---']);
                 $this->writeRow($h, ['Método de Pago', 'Num. Transacciones', 'Monto Total', 'Promedio por Transacción']);
                 foreach ($paymentMethods as $method) {
-                    $this->writeRow($h, [ucfirst(str_replace('_', ' ', $method->payment_method)), $method->transaction_count, round($method->total_amount, 2), round($method->average_amount, 2)]);
+                    $this->writeRow($h, [PaymentMethodName::of($method->payment_method), $method->transaction_count, round($method->total_amount, 2), round($method->average_amount, 2)]);
                 }
             }
         });

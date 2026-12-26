@@ -6,6 +6,7 @@ import { OrderMarker, OrderStatusPill } from '../wholesale-meta';
 
 vi.mock('@inertiajs/react', () => ({
     router: { visit: vi.fn() },
+    usePage: () => ({ props: {} }),
     Link: 'a',
 }));
 

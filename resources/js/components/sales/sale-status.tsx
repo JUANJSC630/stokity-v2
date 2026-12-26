@@ -75,6 +75,9 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
     debit_card: 'Tarjeta débito',
     transfer: 'Transferencia',
     bank_transfer: 'Transferencia',
+    transferencia: 'Transferencia',
+    nequi: 'Nequi',
+    daviplata: 'DaviPlata',
     credito: 'Crédito',
     other: 'Otro',
 };
@@ -86,8 +89,13 @@ export function isCreditLinked(sale: { credit_sale_id?: number | null }): boolea
 
 export const CREDIT_LINKED_MESSAGE = 'Esta venta está vinculada a un crédito. Adminístrala desde el módulo de créditos.';
 
-export function paymentMethodLabel(method: string): string {
-    return PAYMENT_METHOD_LABELS[method] ?? method;
+/** A payment method without the names of the business at hand; in a component, prefer usePaymentMethodLabel(). */
+export function paymentMethodLabel(method: string | null | undefined): string {
+    if (!method) return '—';
+
+    const spaced = method.replace(/_/g, ' ');
+
+    return PAYMENT_METHOD_LABELS[method] ?? spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
 export function saleStatusStyle(status: string): StatusStyle {

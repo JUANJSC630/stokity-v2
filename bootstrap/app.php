@@ -3,11 +3,13 @@
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RedirectLegacyHosts;
+use App\Support\LockedTransaction;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -59,4 +61,20 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request, Throwable $e) => $request->is('api/v1/store/*') || $request->expectsJson()
         );
+
+        // Whatever does not catch a lost deadlock itself: nothing was saved, so say so instead of showing the SQL.
+        $exceptions->render(fn (PDOException $e, Request $request) => LockedTransaction::isConcurrencyError($e) && ! $request->expectsJson() && ! $request->isMethodSafe()
+            ? back(303)->with('error', LockedTransaction::BUSY_MESSAGE)
+            : null);
+
+        // Inertia would open the 419 page in a window over the screen, with everything behind it lost.
+        $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
+            if ($response->getStatusCode() !== 419 || ! $request->hasHeader('X-Inertia')) {
+                return $response;
+            }
+
+            return $request->user() !== null
+                ? back(303)->with('warning', 'Tu sesión se renovó y no se guardó lo último que enviaste. Inténtalo de nuevo.')
+                : redirect()->guest(route('login'), 303)->with('status', 'Tu sesión venció. Inicia sesión para continuar donde ibas.');
+        });
     })->create();

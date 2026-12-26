@@ -215,6 +215,13 @@
     }
 }
 
+/* A dark brand color used as text disappears on the dark theme, right where it marks the selected item. The color is
+   replaced here for every use of the utility, not by redefining --brand-primary: buttons are painted with it and their
+   text color was chosen for the original one. */
+.dark .text-\[var\(--brand-primary\)\] {
+    color: var(--brand-text-on-dark, var(--brand-primary));
+}
+
 /* ── Auth pages ─────────────────────────────────────────────────────────── */
 .auth-page {
     --primary-foreground: oklch(1 0 0);

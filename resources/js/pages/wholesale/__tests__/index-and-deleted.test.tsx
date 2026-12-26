@@ -107,7 +107,7 @@ describe('Wholesale index', () => {
         expect(text(row)).toContain('Cliente 1');
         expect(text(row)).toContain('Vendedor: Carlos');
         expect(text(row)).toContain('5 oct 2026');
-        expect(text(row)).toContain('transferencia');
+        expect(text(row)).toContain('Transferencia');
         expect(text(row)).toContain('$ 150.000');
     });
 

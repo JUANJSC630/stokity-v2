@@ -203,7 +203,7 @@ export function ProductPicker({ selected, onSelect, onClear, error }: ProductPic
                             <span className="font-mono text-xs text-muted-foreground">{selected.code}</span>
                         </span>
                         <span className={cn('shrink-0 rounded-md px-2 py-1 text-xs font-semibold tabular-nums', stockPill(selected.stock ?? 0))}>
-                            Stock: {(selected.stock ?? 0).toLocaleString()}
+                            Stock: {(selected.stock ?? 0).toLocaleString('es-CO')}
                         </span>
                         <button
                             type="button"
@@ -257,7 +257,7 @@ export function ProductPicker({ selected, onSelect, onClear, error }: ProductPic
                                                 stockPill(product.stock ?? 0),
                                             )}
                                         >
-                                            {(product.stock ?? 0).toLocaleString()}
+                                            {(product.stock ?? 0).toLocaleString('es-CO')}
                                         </span>
                                     </button>
                                 </li>
@@ -289,9 +289,9 @@ export function StockPreview({ type, current, quantity }: { type: MovementType; 
             <div>
                 <p className="text-xs text-muted-foreground">Stock después del movimiento</p>
                 <p className="mt-0.5 flex items-center gap-2 text-lg font-bold tabular-nums">
-                    <span className="text-muted-foreground">{current.toLocaleString()}</span>
+                    <span className="text-muted-foreground">{current.toLocaleString('es-CO')}</span>
                     <MoveRight className="size-4 text-muted-foreground" aria-hidden="true" />
-                    <span>{next.toLocaleString()}</span>
+                    <span>{next.toLocaleString('es-CO')}</span>
                 </p>
             </div>
             <span
@@ -300,7 +300,7 @@ export function StockPreview({ type, current, quantity }: { type: MovementType; 
                     change > 0 ? 'text-emerald-600 dark:text-emerald-400' : change < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground',
                 )}
             >
-                {change > 0 ? `+${change.toLocaleString()}` : change < 0 ? `−${Math.abs(change).toLocaleString()}` : '0'}
+                {change > 0 ? `+${change.toLocaleString('es-CO')}` : change < 0 ? `−${Math.abs(change).toLocaleString('es-CO')}` : '0'}
             </span>
         </div>
     );

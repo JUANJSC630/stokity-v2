@@ -280,51 +280,6 @@ class StockMovementController extends Controller
     }
 
     /**
-     * Get stock movement statistics.
-     */
-    public function statistics(Request $request): Response
-    {
-        $user = Auth::user();
-
-        $query = StockMovement::query();
-
-        // Filtrar por sucursal si el usuario no es admin
-        if ($user->isRestrictedToOwnBranch()) {
-            $query->where('branch_id', $user->branch_id);
-        } elseif ($request->filled('branch')) {
-            $query->where('branch_id', $request->branch);
-        }
-
-        // Filtrar por rango de fechas
-        if ($request->filled('start_date')) {
-            $query->whereDate('movement_date', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $query->whereDate('movement_date', '<=', $request->end_date);
-        }
-
-        $statistics = [
-            'total_movements' => $query->count(),
-            'total_in' => $query->clone()->where('type', 'ingreso')->sum('quantity'),
-            'total_out' => $query->clone()->whereIn('type', ['out', 'write_off', 'supplier_return'])->sum('quantity'),
-            'total_cost' => $query->clone()->whereNotNull('unit_cost')->sum(DB::raw('quantity * unit_cost')),
-            'movements_by_type' => $query->clone()
-                ->select('type', DB::raw('count(*) as count'))
-                ->groupBy('type')
-                ->pluck('count', 'type')
-                ->toArray(),
-        ];
-
-        $branches = ! $user->isRestrictedToOwnBranch() ? Branch::where('status', true)->get() : collect();
-
-        return Inertia::render('stock-movements/statistics', [
-            'statistics' => $statistics,
-            'branches' => $branches,
-            'filters' => $request->only(['branch', 'start_date', 'end_date']),
-        ]);
-    }
-
-    /**
      * Goods received in a presentation (optional "presentations" module):
      * turns "3 × Caja x30 at 45.000" into 90 units at 1.500 each before the
      * usual logic, which only knows units. Nothing happens while the module

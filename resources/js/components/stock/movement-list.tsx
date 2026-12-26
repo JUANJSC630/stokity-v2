@@ -35,9 +35,9 @@ const quantityTone = (type: string) => {
 function StockChange({ previous, next }: { previous: number; next: number }) {
     return (
         <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <span className="text-muted-foreground">{previous.toLocaleString()}</span>
+            <span className="text-muted-foreground">{previous.toLocaleString('es-CO')}</span>
             <MoveRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            <span className="font-semibold">{next.toLocaleString()}</span>
+            <span className="font-semibold">{next.toLocaleString('es-CO')}</span>
         </span>
     );
 }
