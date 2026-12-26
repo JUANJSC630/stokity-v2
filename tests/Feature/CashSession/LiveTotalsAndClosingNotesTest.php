@@ -225,20 +225,36 @@ describe('one source for the totals by family', function () {
         expect((float) $page['total_sales_card'])->toBe(0.0);
     });
 
-    it('shows a shift closed before the totals were saved net as net, and a new one the same', function () {
+    it('keeps a shift closed net as it was closed when a sale of it is changed afterwards', function () {
+        $this->actingAs($this->admin)->post(route('cash-sessions.close', $this->session), ['closing_amount_declared' => 100000]);
+        $this->session->sales()->where('payment_method', 'Nequi')->update(['total' => 5000]);
+
+        $shown = $this->actingAs($this->admin)->get(route('cash-sessions.show', $this->session))->viewData('page')['props']['session'];
+        $row = $this->actingAs($this->admin)->get(route('cash-sessions.index'))->viewData('page')['props']['sessions']['data'][0];
+
+        expect($shown['totals_are_net'])->toBeTrue()
+            ->and([(float) $shown['total_sales_card'], (float) $shown['total_sales_transfer']])->toBe([20000.0, 900.0])
+            ->and((float) $row['total_sales_transfer'])->toBe(900.0);
+    });
+
+    it('shows a shift closed before the totals were net as it was saved, not marked as net', function () {
         $old = CashSession::factory()->create([
             'branch_id' => $this->branch->id, 'opened_by_user_id' => $this->seller->id, 'status' => 'closed', 'opening_amount' => 0,
             'closed_at' => now()->subDay(), 'total_sales_cash' => 30000, 'total_sales_card' => 21800, 'total_sales_transfer' => 900, 'total_sales_other' => 0,
         ]);
-        foreach ($this->session->sales()->get() as $sale) {
-            $sale->update(['session_id' => $old->id]);
-        }
-        $return = SaleReturn::query()->latest('id')->first();
-        $return->forceFill(['cash_session_id' => $old->id])->save();
 
         $shown = $this->actingAs($this->admin)->get(route('cash-sessions.show', $old))->viewData('page')['props']['session'];
 
-        expect([(float) $shown['total_sales_card'], (float) $shown['total_sales_transfer']])->toBe([20000.0, 900.0]);
+        expect($shown['totals_are_net'])->toBeFalse()
+            ->and((float) $shown['total_sales_card'])->toBe(21800.0);
+    });
+
+    it('prints the legacy refund lines for a shift closed before the totals were net', function () {
+        $this->session->update(['status' => 'closed', 'closed_at' => now(), 'total_sales_card' => 21800, 'totals_are_net' => false, 'expected_cash' => 100000, 'closing_amount_declared' => 100000, 'discrepancy' => 0]);
+
+        $bytes = base64_decode($this->actingAs($this->admin)->getJson("/print/cash-session/{$this->session->id}?width=80")->json('data'));
+
+        expect($bytes)->toContain('- Dev. tarjeta:')->not->toContain('OTROS METODOS (NETO)');
     });
 
     it('prints collected, given back and net together on the ticket', function () {

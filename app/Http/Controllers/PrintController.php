@@ -276,9 +276,17 @@ class PrintController extends Controller
 
             // Cash given back has its own row in the count below; the other methods read once: collected, given back, net
             $refundsByGroup = app(SaleRefunds::class)->forSessionByGroup($session->id);
-            $netByGroup = app(CashSessionTotals::class)->forSession($session->id);
             $refundedGroups = array_filter(Arr::except($refundsByGroup, 'cash'), fn (float $refunded) => $refunded > 0);
-            if ($refundedGroups !== []) {
+            $netByGroup = match (true) {
+                $session->status === 'open' => app(CashSessionTotals::class)->forSession($session->id),
+                $session->totals_are_net => [
+                    PaymentMethodGroup::CARD => (float) $session->total_sales_card,
+                    PaymentMethodGroup::TRANSFER => (float) $session->total_sales_transfer,
+                    PaymentMethodGroup::OTHER => (float) $session->total_sales_other,
+                ],
+                default => null,
+            };
+            if ($refundedGroups !== [] && $netByGroup !== null) {
                 $p->text($sep."\n");
                 $p->setEmphasis(true);
                 $p->text("OTROS METODOS (NETO)\n");
@@ -290,6 +298,10 @@ class PrintController extends Controller
                     $p->setEmphasis(true);
                     $this->printTotalRow($p, '= '.$label.' neto:', $this->formatMoney($netByGroup[$group]), $charsPerLine);
                     $p->setEmphasis(false);
+                }
+            } else {
+                foreach ($refundedGroups as $group => $refunded) {
+                    $this->printTotalRow($p, '- Dev. '.PaymentMethodGroup::LABELS[$group].':', $this->formatMoney($refunded), $charsPerLine);
                 }
             }
 

@@ -33,6 +33,7 @@ const closed = (overrides: Record<string, unknown> = {}) => ({
     total_sales_card: 0,
     total_sales_transfer: 0,
     total_sales_other: 0,
+    totals_are_net: true,
     total_refunds_cash: 0,
     expected_cash: 80000,
     closing_amount_declared: 79850,
@@ -82,5 +83,13 @@ describe('other methods in the cash count', () => {
         render(<Show {...props(closed())} />);
 
         expect(screen.queryByText('Otros métodos (neto)')).not.toBeInTheDocument();
+    });
+
+    it('does not call net a shift closed before the totals were saved net', () => {
+        render(<Show {...props(closed({ total_sales_card: 21800, totals_are_net: false }), { cash: 0, card: 1800, transfer: 0, other: 0 })} />);
+
+        expect(screen.getByText('Otros métodos')).toBeInTheDocument();
+        expect(screen.queryByText('Otros métodos (neto)')).not.toBeInTheDocument();
+        expect(screen.queryByText('Devuelto por estos métodos')).not.toBeInTheDocument();
     });
 });

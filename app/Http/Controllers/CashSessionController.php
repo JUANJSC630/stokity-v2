@@ -248,6 +248,7 @@ class CashSessionController extends Controller
                 'closing_amount_declared' => $validated['closing_amount_declared'],
                 'closing_notes' => $validated['closing_notes'] ?? null,
                 ...$totals,
+                'totals_are_net' => true,
                 'total_cash_in' => $totalCashIn,
                 'total_cash_out' => $totalCashOut,
                 'total_refunds_cash' => $totalRefundsCash,
@@ -335,18 +336,18 @@ class CashSessionController extends Controller
     }
 
     /**
-     * The sales of each shift by family, net of returns, worked out from the sales themselves: an open shift has no
-     * saved totals yet and one closed before they were saved net has them gross. Whoever closes blind gets none for
-     * the open ones, as on the shift page. The models are not modified: the figures come apart.
+     * The sales by family of the shifts still open, worked out from their sales: they have no saved totals yet.
+     * A closed shift keeps the figures it was closed with. Whoever closes blind gets none for the open ones, as on
+     * the shift page. The models are not modified: the figures come apart.
      *
      * @param  Collection<int, CashSession>  $sessions
      * @return array<int, array{total_sales_cash: float, total_sales_card: float, total_sales_transfer: float, total_sales_other: float}>
      */
     private function totalsFor(Collection $sessions, bool $canSeeOpen): array
     {
-        $ids = $sessions
-            ->filter(fn (CashSession $session) => $session->status !== 'open' || $canSeeOpen)
-            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+        $ids = $canSeeOpen
+            ? $sessions->where('status', 'open')->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
+            : [];
 
         return array_map(CashSessionTotals::asColumns(...), app(CashSessionTotals::class)->forSessions($ids));
     }

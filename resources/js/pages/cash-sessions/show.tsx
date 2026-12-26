@@ -87,7 +87,8 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
     const discrepancy = Number(session.discrepancy ?? 0);
     const totalSales = salesDetail.reduce((s, r) => s + Number(r.total), 0);
     const isOpen = session.status === 'open';
-    const otherRefunds = refundsByGroup ? Number(refundsByGroup.card) + Number(refundsByGroup.transfer) + Number(refundsByGroup.other) : 0;
+    const otherRefunds =
+        session.totals_are_net && refundsByGroup ? Number(refundsByGroup.card) + Number(refundsByGroup.transfer) + Number(refundsByGroup.other) : 0;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -198,7 +199,7 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
                                 otherRefunds > 0 ? (
                                     <div className="border-t border-border/60 px-5 py-4">
                                         <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                                            Otros métodos (neto)
+                                            {session.totals_are_net ? 'Otros métodos (neto)' : 'Otros métodos'}
                                         </p>
                                         <div className="space-y-1.5 text-sm">
                                             {Number(session.total_sales_card) !== 0 && (
