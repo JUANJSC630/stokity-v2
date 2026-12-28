@@ -30,6 +30,21 @@ const STEP =
 
 const MAX_DIGITS = 6;
 
+/**
+ * What a box takes from typing or pasting: only digits, points, commas and a leading minus sign survive, a run of separators
+ * counts as one, a whole number written with thousands separators ("1,000", "1.000.000") is read as that number, and no more
+ * than MAX_DIGITS digits are kept.
+ */
+export function cleanQuantityDraft(raw: string): string {
+    let text = raw.replace(/[^\d.,-]/g, '');
+    text = (text.startsWith('-') ? '-' : '') + text.replace(/-/g, '');
+    text = text.replace(/([.,])[.,]+/g, '$1');
+    if (/^\d{1,3}([.,]\d{3})+$/.test(text)) text = text.replace(/[.,]/g, '');
+    let digits = 0;
+
+    return [...text].filter((char) => (/\d/.test(char) ? ++digits <= MAX_DIGITS : true)).join('');
+}
+
 /** Why a typed quantity cannot go to the cart, or null when it can. `max` is null for services, which have no stock. */
 export function quantityError(draft: string, max: number | null): string | null {
     if (draft === '') return 'Escribe la cantidad';
@@ -61,8 +76,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
     useEffect(() => () => reportValidity.current?.(true), []);
 
     const typeQuantity = (value: string) => {
-        // Letters are left out, but a point, a comma or a minus sign stay on screen so the box says why it cannot take them.
-        const typed = value.replace(/[^\d.,-]/g, '').slice(0, MAX_DIGITS + 2);
+        const typed = cleanQuantityDraft(value);
         setDraft(typed);
         const nextError = quantityError(typed, maxQuantity);
         onValidityChange?.(nextError === null);

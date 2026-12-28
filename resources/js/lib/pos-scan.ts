@@ -5,5 +5,12 @@ import type { Product } from '@/types/product';
 export function scanBlockReason(product: Product): string | null {
     if (product.type === 'servicio' || sellableStock(product) > 0) return null;
 
-    return product.stock > 0 ? `${product.name}: todo su stock está vencido o bloqueado` : `${product.name}: sin stock`;
+    return product.stock > 0 ? `Vencido o bloqueado: ${product.name}` : `Sin stock: ${product.name}`;
+}
+
+/** The product whose code (or a box's barcode) is exactly the text, if any: a code that was read wins over a name that happens to match. */
+export function exactScanMatch(products: Product[], text: string): Product | null {
+    const wanted = text.trim().toLowerCase();
+
+    return products.find((product) => product.code?.toLowerCase() === wanted) ?? products.find((product) => product.scanned_presentation) ?? null;
 }

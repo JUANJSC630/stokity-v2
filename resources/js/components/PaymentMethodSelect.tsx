@@ -1,8 +1,9 @@
 import { paymentMethodLabel } from '@/components/sales/sale-status';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { defaultActiveMethod, equivalentActiveMethod } from '@/lib/pos-payment-method';
 import { cn } from '@/lib/utils';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface PaymentMethod {
     id: number;
@@ -13,14 +14,6 @@ export interface PaymentMethod {
     sort_order: number;
 }
 
-/** Codes the app has used for the same method over time; the active list decides which one is current. */
-const EQUIVALENT_CODES: Record<string, string> = {
-    transfer: 'bank_transfer',
-    bank_transfer: 'transfer',
-    efectivo: 'cash',
-    cash: 'efectivo',
-};
-
 interface PaymentMethodSelectProps {
     value: string | undefined;
     onValueChange: (value: string) => void;
@@ -30,10 +23,8 @@ interface PaymentMethodSelectProps {
     placeholder?: string;
     /** Extra classes for the trigger, e.g. a taller touch target. */
     triggerClassName?: string;
-    /** Called with the active methods once they are known, so the screen can offer a shortcut to move through them. */
-    onMethodsLoaded?: (methods: PaymentMethod[]) => void;
-    /** A value that is not among the active methods (a remembered one that was turned off) gives way to the default instead of staying shown. */
-    dropUnavailable?: boolean;
+    /** The active methods when the screen already has them (null while it loads them): the select then does not ask for them again. */
+    methods?: PaymentMethod[] | null;
 }
 
 export default function PaymentMethodSelect({
@@ -44,45 +35,43 @@ export default function PaymentMethodSelect({
     label = 'Método de Pago',
     placeholder = 'Seleccione método de pago',
     triggerClassName,
-    onMethodsLoaded,
-    dropUnavailable = false,
+    methods,
 }: PaymentMethodSelectProps) {
-    const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-    const [loading, setLoading] = useState(true);
+    const provided = methods !== undefined;
+    const [fetched, setFetched] = useState<PaymentMethod[] | null>(null);
+    const [failed, setFailed] = useState(false);
+    const paymentMethods = (provided ? methods : fetched) ?? [];
+    const loading = !failed && (provided ? methods : fetched) === null;
+    // The list answers later than the screen draws: what was chosen meanwhile must not be overwritten by the default.
+    const valueRef = useRef(value);
+    valueRef.current = value;
+    const onValueChangeRef = useRef(onValueChange);
+    onValueChangeRef.current = onValueChange;
 
     useEffect(() => {
-        const fetchPaymentMethods = async () => {
-            try {
-                const response = await fetch('/api/payment-methods/active');
-                if (response.ok) {
-                    const data: PaymentMethod[] = await response.json();
-                    setPaymentMethods(data);
-                    onMethodsLoaded?.(data);
-
-                    // Auto-select default when no value is set:
-                    // prefer 'cash', otherwise the first available method.
-                    const defaultMethod = data.find((m) => m.code === 'cash') ?? data[0];
-                    if (!value && data.length > 0) {
-                        onValueChange(defaultMethod.code);
-                    } else if (value && !data.some((m) => m.code === value)) {
-                        // The saved method is no longer in the active list: use its current equivalent when there is one.
-                        const equivalent = data.find((m) => m.code === EQUIVALENT_CODES[value]);
-                        if (equivalent) onValueChange(equivalent.code);
-                        else if (dropUnavailable && defaultMethod) onValueChange(defaultMethod.code);
-                    }
-                } else {
-                    console.error('Error fetching payment methods:', response.statusText);
-                }
-            } catch (error) {
+        if (provided) return;
+        fetch(route('api.payment-methods.active'))
+            .then((response) => (response.ok ? (response.json() as Promise<PaymentMethod[]>) : Promise.reject(new Error(response.statusText))))
+            .then(setFetched)
+            .catch((error) => {
                 console.error('Error fetching payment methods:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
+                setFailed(true);
+            });
+    }, [provided]);
 
-        fetchPaymentMethods();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    const list = provided ? methods : fetched;
+    useEffect(() => {
+        if (list === null || list.length === 0) return;
+        const current = valueRef.current;
+        if (!current) {
+            const fallback = defaultActiveMethod(list);
+            if (fallback) onValueChangeRef.current(fallback);
+        } else if (!list.some((method) => method.code === current)) {
+            // The saved method is no longer in the active list: use its current equivalent when there is one.
+            const equivalent = equivalentActiveMethod(current, list);
+            if (equivalent) onValueChangeRef.current(equivalent);
+        }
+    }, [list]);
 
     if (loading) {
         return (
