@@ -26,7 +26,7 @@ interface CartLineProps {
 }
 
 const STEP =
-    'flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted active:bg-muted disabled:opacity-40 md:size-9';
+    'flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted active:bg-muted disabled:opacity-40 lg:size-9';
 
 const MAX_DIGITS = 6;
 
@@ -122,7 +122,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                     type="button"
                     onClick={onRemove}
                     aria-label={`Eliminar ${product.name} del carrito`}
-                    className="-mt-1 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 md:size-9 dark:hover:bg-red-950/30"
+                    className="-mt-1 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 lg:size-9 dark:hover:bg-red-950/30"
                 >
                     <Trash2 className="size-4" aria-hidden="true" />
                 </button>
@@ -156,7 +156,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                         aria-label={`Cantidad de ${product.name}`}
                         aria-invalid={error !== null}
                         aria-describedby={error !== null ? errorId : undefined}
-                        className={`h-11 w-16 rounded-lg border bg-background text-center text-base font-semibold tabular-nums focus:ring-2 focus:outline-none md:h-9 md:text-sm ${
+                        className={`h-11 w-16 rounded-lg border bg-background text-center text-base font-semibold tabular-nums focus:ring-2 focus:outline-none lg:h-9 lg:text-sm ${
                             error !== null
                                 ? 'border-red-500 text-red-600 focus:ring-red-500 dark:text-red-400'
                                 : 'border-border/60 focus:ring-[var(--brand-primary)]'

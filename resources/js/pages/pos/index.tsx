@@ -1085,7 +1085,7 @@ export default function PosIndex({
             }
             if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.metaKey) {
                 e.preventDefault();
-                if (!e.repeat && document.querySelector('[role="listbox"]') === null) cyclePayment(e.shiftKey ? -1 : 1);
+                if (!e.repeat && document.querySelector('[role="listbox"]:not([data-pos-results])') === null) cyclePayment(e.shiftKey ? -1 : 1);
                 return;
             }
             if (e.key === 'F2') {
@@ -1488,7 +1488,7 @@ export default function PosIndex({
                                 <button
                                     type="button"
                                     onClick={() => setShowOpenSessionModal(true)}
-                                    className="h-9 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
+                                    className="h-11 shrink-0 rounded-lg border border-amber-300 px-3 lg:h-9 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
                                 >
                                     Abrir mi caja
                                 </button>
@@ -1575,7 +1575,7 @@ export default function PosIndex({
                                 <button
                                     type="button"
                                     onClick={openPendingPanel}
-                                    className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 md:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                    className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 lg:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
                                     title="Cotizaciones pendientes"
                                     aria-label="Cotizaciones pendientes"
                                 >
@@ -1602,7 +1602,7 @@ export default function PosIndex({
                                     }}
                                     title="Vaciar carrito"
                                     aria-label="Vaciar carrito"
-                                    className="flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 md:size-10 dark:border-red-900 dark:hover:bg-red-950/30"
+                                    className="flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 lg:size-10 dark:border-red-900 dark:hover:bg-red-950/30"
                                 >
                                     <Trash2 className="size-4" aria-hidden="true" />
                                 </button>
@@ -1685,7 +1685,7 @@ export default function PosIndex({
                                         <Select value={discountType} onValueChange={(v) => setDiscountType(v as typeof discountType)}>
                                             <SelectTrigger
                                                 aria-label="Tipo de descuento"
-                                                className="h-11 w-36 bg-background text-base md:h-9 md:text-xs"
+                                                className="h-11 w-36 bg-background text-base lg:h-9 lg:text-xs"
                                             >
                                                 <SelectValue />
                                             </SelectTrigger>
@@ -1700,7 +1700,7 @@ export default function PosIndex({
                                                 <CurrencyInput
                                                     value={Number(discountValue) || 0}
                                                     onChange={(v) => setDiscountValue(v > 0 ? String(v) : '0')}
-                                                    className="h-11 w-28 text-base md:h-9 md:text-xs"
+                                                    className="h-11 w-28 text-base lg:h-9 lg:text-xs"
                                                     placeholder="0"
                                                 />
                                             ) : (
@@ -1713,7 +1713,7 @@ export default function PosIndex({
                                                     aria-invalid={discountError !== null}
                                                     value={discountValue === '0' ? '' : discountValue}
                                                     onChange={(e) => setDiscountValue(e.target.value || '0')}
-                                                    className="h-11 w-24 text-base md:h-9 md:text-xs"
+                                                    className="h-11 w-24 text-base lg:h-9 lg:text-xs"
                                                     placeholder="0"
                                                 />
                                             ))}
@@ -1767,7 +1767,7 @@ export default function PosIndex({
                                             label=""
                                             placeholder="Método de pago *"
                                             required
-                                            triggerClassName="h-12 text-base md:h-10 md:text-sm"
+                                            triggerClassName="h-12 text-base lg:h-10 lg:text-sm"
                                         />
                                     </div>
                                 )}

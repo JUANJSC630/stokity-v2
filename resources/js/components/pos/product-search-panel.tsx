@@ -6,7 +6,7 @@ import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/types/product';
 import { ImageOff, Info, Keyboard, Plus, Search, ShoppingCart, X } from 'lucide-react';
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
 
 interface Category {
     id: number;
@@ -79,6 +79,9 @@ export function ProductSearchPanel({
     const hasFilter = selectedType !== '' || selectedCategory !== '';
     const trimmed = query.trim();
     const listRef = useRef<HTMLDivElement>(null);
+    const listId = useId();
+    const optionId = (index: number) => `${listId}-option-${index}`;
+    const hasOptions = results.length > 0;
 
     // Keeps the highlighted product in view while moving with the arrows.
     useEffect(() => {
@@ -97,7 +100,12 @@ export function ProductSearchPanel({
                             inputMode="search"
                             enterKeyHint="search"
                             autoComplete="off"
+                            role="combobox"
                             aria-label="Buscar producto"
+                            aria-autocomplete="list"
+                            aria-expanded={hasOptions}
+                            aria-controls={listId}
+                            aria-activedescendant={hasOptions && activeIndex >= 0 && activeIndex < results.length ? optionId(activeIndex) : undefined}
                             placeholder="Nombre o código"
                             value={query}
                             onChange={(event) => onQueryChange(event.target.value)}
@@ -167,10 +175,12 @@ export function ProductSearchPanel({
                     <button
                         type="button"
                         onClick={() => onShowShortcuts(true)}
-                        className="ml-auto flex size-6 items-center justify-center rounded border border-border text-[10px] font-bold text-muted-foreground hover:bg-muted"
+                        aria-label="Mostrar atajos de teclado"
+                        aria-expanded={showShortcuts}
+                        className="ml-auto flex size-11 items-center justify-center rounded border border-border text-[10px] font-bold text-muted-foreground hover:bg-muted lg:size-8"
                         title="Ver todos los atajos (?)"
                     >
-                        ?
+                        <span aria-hidden="true">?</span>
                     </button>
                 </div>
 
@@ -209,7 +219,7 @@ export function ProductSearchPanel({
                         <p className="text-sm">Escribe para buscar productos</p>
                     </div>
                 )}
-                <div ref={listRef} className="divide-y divide-border/50">
+                <div ref={listRef} id={listId} role="listbox" data-pos-results="" aria-label="Resultados de la búsqueda" className="divide-y divide-border/50">
                     {results.map((product, index) => {
                         const isService = product.type === 'servicio';
                         const sellable = sellableStock(product);
@@ -218,6 +228,9 @@ export function ProductSearchPanel({
                         return (
                             <div
                                 key={product.id}
+                                id={optionId(index)}
+                                role="option"
+                                aria-selected={index === activeIndex}
                                 onMouseMove={() => index !== activeIndex && onActiveIndexChange(index)}
                                 className={cn(
                                     'flex items-stretch transition-colors hover:bg-muted/60',
