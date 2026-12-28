@@ -122,23 +122,30 @@ describe('the ticket of a sale made on credit', function () {
             ->and(collect($lines)->first(fn ($line) => str_starts_with($line, 'Abonado:')))->toEndWith('$33.000');
     });
 
-    it('keeps long method names and big amounts inside the paper', function () {
+    it('keeps long method names and big amounts inside the paper', function (int $width, int $cols) {
         PaymentMethod::factory()->create(['code' => 'bank', 'name' => 'Transferencia bancaria Bancolombia cuenta ahorros', 'is_active' => true]);
         $this->product->update(['sale_price' => 99999999, 'stock' => 5]);
         $this->actingAs($this->admin)->post(route('credits.store'), [
             'type' => 'due_date', 'client_id' => $this->client->id, 'branch_id' => $this->branch->id, 'due_date' => '2027-01-15',
-            'items' => [['product_id' => $this->product->id, 'quantity' => 3, 'unit_price' => 99999999, 'subtotal' => 299999997]],
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1, 'unit_price' => 99999999, 'subtotal' => 99999999]],
         ])->assertSessionHasNoErrors();
         $credit = CreditSale::latest('id')->firstOrFail();
-        payCredit($credit, 123456789, 'bank');
-
-        $lines = ticketLines(creditTicket($this->admin, saleOfCredit($credit), 58));
-
-        expect(collect($lines)->first(fn ($line) => str_starts_with($line, '28/12/26 Transf')))->toEndWith('$123.456.789');
-        foreach ($lines as $line) {
-            expect(strlen($line))->toBeLessThanOrEqual(32);
+        foreach (range(1, 5) as $index) {
+            Carbon::setTestNow(Carbon::now()->addMinute());
+            payCredit($credit, 12345678, 'bank');
         }
-    });
+
+        $lines = ticketLines(creditTicket($this->admin, saleOfCredit($credit), $width));
+        $rows = collect($lines)->filter(fn ($line) => str_starts_with($line, '28/12/26 Transf'));
+
+        expect($rows)->toHaveCount(5)
+            ->and($rows->every(fn ($line) => str_ends_with($line, '$12.345.678')))->toBeTrue()
+            ->and(collect($lines)->first(fn ($line) => str_starts_with($line, 'Abonado:')))->toEndWith('$61.728.390')
+            ->and(collect($lines)->first(fn ($line) => str_starts_with($line, 'Saldo:')))->toEndWith('$38.271.609');
+        foreach ($lines as $line) {
+            expect(strlen($line))->toBeLessThanOrEqual($cols);
+        }
+    })->with([[58, 32], [80, 48]]);
 
     it('says when the credit was cancelled and no longer asks for a date', function () {
         $credit = ($this->credit)();
