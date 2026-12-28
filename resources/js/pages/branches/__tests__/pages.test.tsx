@@ -419,7 +419,7 @@ describe('Deleted branches', () => {
         const table = screen.getByRole('table', { name: 'Sucursales eliminadas' });
         expect(within(table).getByText('Vieja')).toBeInTheDocument();
         expect(within(table).getByText('Berta Jefa')).toBeInTheDocument();
-        expect(within(table).getAllByText(/09\/2026|01\/09\/2026|1\/9\/2026/).length).toBeGreaterThan(0);
+        expect(within(table).getAllByText(/de sept? de 2026|de ago de 2026/).length).toBeGreaterThan(0);
     });
 
     it('lists them as cards on a phone, with the "Eliminada" tag', () => {

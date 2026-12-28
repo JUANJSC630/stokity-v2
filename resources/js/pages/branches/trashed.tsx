@@ -7,6 +7,7 @@ import { TableScroll } from '@/components/ui/table-scroll';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePermissions } from '@/hooks/use-permissions';
 import AppLayout from '@/layouts/app-layout';
+import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Branch, type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
@@ -39,17 +40,7 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-const formattedDate = (dateString: string) => {
-    if (!dateString) return '';
-    const date = new Date(dateString);
-    return date.toLocaleString('es-ES', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
-};
+const formattedDate = (dateString: string) => (dateString ? formatDateTime(dateString) : '');
 
 export default function TrashedBranches({ branches, filters = { search: '' } }: TrashedBranchesPageProps) {
     const isWide = useMediaQuery('(min-width: 768px)');
