@@ -526,8 +526,9 @@ export default function PosIndex({
     /**
      * Brings the stock of the cart up to date, and the catalog prices too unless the lines are those of a quote, which
      * keeps the price it was given. A product that cannot be read any more stays as it was: the server has the last word.
+     * Resolves to whether a line now shows a stock problem of its own, so the same news is not told twice.
      */
-    const refreshCart = async (items: CartItem[], isQuote: boolean) => {
+    const refreshCart = async (items: CartItem[], isQuote: boolean): Promise<boolean> => {
         try {
             const fresh = await fetchProductsById(items.map((i) => i.product.id));
             setCart((prev) =>
@@ -541,8 +542,10 @@ export default function PosIndex({
                     return { ...item, product, subtotal: item.quantity * product.sale_price };
                 }),
             );
+
+            return items.some((item) => exceedsStock({ product: fresh.get(item.product.id) ?? item.product, quantity: item.quantity }));
         } catch {
-            // Offline: the cart keeps what it had.
+            return false;
         }
     };
 
@@ -663,7 +666,6 @@ export default function PosIndex({
                     setMovementAmount('');
                     setMovementConcept('');
                     setMovementNotes('');
-                    toast.success(movementType === 'cash_in' ? 'Ingreso registrado' : 'Egreso registrado');
                 },
                 onError: async (errors) => {
                     if (errors.over_expected) {
@@ -765,9 +767,9 @@ export default function PosIndex({
             }
         };
 
-        const onError = (errors: Record<string, string>) => {
-            const messages = Object.values(errors).map(String);
-            if (messages.length <= 1) {
+        const showSaleErrors = (messages: string[]) => {
+            if (messages.length === 0) return;
+            if (messages.length === 1) {
                 messages.forEach((msg, i) => toast.error(msg, { id: `pos-error-${i}` }));
             } else {
                 toast.error(
@@ -793,9 +795,19 @@ export default function PosIndex({
                     { id: 'pos-error', duration: 10000 },
                 );
             }
+        };
+
+        const onError = (errors: Record<string, string>) => {
             playSound('error');
-            // Somebody else may have sold the last units, or the price changed: show the cart as it is now.
-            refreshCart(cart, activePendingId !== null);
+            const entries = Object.entries(errors);
+            const isLineError = ([key]: [string, string]) => key.startsWith('products.');
+            const messagesOf = (list: [string, string][]) => list.map(([, message]) => String(message));
+            if (!entries.some(isLineError)) showSaleErrors(messagesOf(entries));
+            // Somebody else may have sold the last units, or the price changed: show the cart as it is now. A line that
+            // now says so itself replaces the notice of the server about that line.
+            refreshCart(cart, activePendingId !== null).then((cartShowsIt) => {
+                if (entries.some(isLineError)) showSaleErrors(messagesOf(cartShowsIt ? entries.filter((entry) => !isLineError(entry)) : entries));
+            });
         };
 
         if (!startSubmit()) return;

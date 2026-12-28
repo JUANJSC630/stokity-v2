@@ -52,6 +52,7 @@ export function quantityError(draft: string, max: number | null): string | null 
     if (draft.includes('-')) return 'La cantidad no puede ser negativa';
     const quantity = Number(draft);
     if (quantity < 1) return 'La cantidad mínima es 1';
+    if (max === 0) return 'Sin stock';
     if (max !== null && quantity > max) return max === 1 ? 'Solo hay 1 disponible' : `Solo hay ${max} disponibles`;
     return null;
 }
@@ -176,9 +177,11 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
             {error !== null && (
                 <p id={errorId} role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
                     {error}.{' '}
-                    {draft === null
-                        ? 'Corrígela o quita el producto para poder cobrar.'
-                        : `Corrígela para poder cobrar, o pulsa Esc para dejar ${item.quantity}.`}
+                    {draft !== null
+                        ? `Corrígela para poder cobrar, o pulsa Esc para dejar ${item.quantity}.`
+                        : maxQuantity === 0
+                          ? 'Quita el producto para poder cobrar.'
+                          : 'Corrígela o quita el producto para poder cobrar.'}
                 </p>
             )}
             {presentations.length > 0 && (
