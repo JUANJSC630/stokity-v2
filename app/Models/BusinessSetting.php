@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 
+/**
+ * @property bool $prices_include_vat Whether the prices of the catalog carry their IVA (new businesses) or the IVA goes on top (businesses from before)
+ */
 class BusinessSetting extends Model
 {
     use BelongsToTenant, HasFactory;
@@ -61,12 +64,14 @@ class BusinessSetting extends Model
         'brand_color',
         'brand_color_secondary',
         'require_cash_session',
+        'prices_include_vat',
         'ticket_config',
         'module_config',
     ];
 
     protected $casts = [
         'ticket_config' => 'array',
+        'prices_include_vat' => 'boolean',
         'module_config' => 'array',
         // Not fillable: only the super admin sets it (optional "presentations" module).
         'unit_price_rounding' => 'integer',
@@ -177,6 +182,18 @@ class BusinessSetting extends Model
     }
 
     /**
+     * What a business that is created now starts with, the one place that says so: the symbol of the currency and the
+     * IVA included in its prices. Only the provisioner creates new businesses; a row created any other way (lazily,
+     * for a business that never had one) pre-dates this setting and keeps the IVA on top.
+     *
+     * @return array{currency_symbol: string, prices_include_vat: bool}
+     */
+    public static function defaultsForNewTenant(): array
+    {
+        return ['currency_symbol' => '$', 'prices_include_vat' => true];
+    }
+
+    /**
      * Returns the single business settings row, creating it with defaults if it doesn't exist.
      */
     public static function getSettings(): self
@@ -197,6 +214,7 @@ class BusinessSetting extends Model
             return static::first() ?? static::create([
                 'name' => config('app.name', 'Mi Negocio'),
                 'currency_symbol' => '$',
+                'prices_include_vat' => false,
             ]);
         });
     }

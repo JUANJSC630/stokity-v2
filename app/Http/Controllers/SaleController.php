@@ -181,7 +181,7 @@ class SaleController extends Controller
             return back()->withErrors($stockErrors)->withInput();
         }
 
-        $validated = [...$validated, ...$this->pricing->totals($validated['products'], $validated['discount_type'], (float) $validated['discount_value'])];
+        $validated = [...$validated, ...$this->pricing->totals($validated['products'], $validated['discount_type'], (float) $validated['discount_value'], $priced['prices_include_vat'])];
 
         // Generate unique sale code: timestamp + random (with retry on collision)
         do {
@@ -323,6 +323,7 @@ class SaleController extends Controller
                 'product_count' => $sale->saleProducts->count(),
                 'net' => $sale->net,
                 'total' => $sale->total,
+                'prices_include_vat' => $sale->prices_include_vat,
                 'notes' => $sale->notes,
                 'created_at' => $sale->created_at,
                 'products' => $sale->saleProducts->map(fn ($sp) => [
@@ -330,7 +331,7 @@ class SaleController extends Controller
                     'product_name' => $sp->product?->name,
                     'quantity' => $sp->quantity,
                     'price' => $sp->price,
-                    'subtotal' => $sp->subtotal,
+                    'subtotal' => round((float) $sp->price * (int) $sp->quantity, 2),
                     'tax' => $sp->product?->tax ?? 0,
                     'stock' => $sp->product?->stock,
                     'image_url' => $sp->product?->image_url ?? null,
@@ -383,6 +384,7 @@ class SaleController extends Controller
             $user,
             $validated['products'],
             $sale->saleProducts()->pluck('price', 'product_id')->map(fn ($price) => (float) $price)->all(),
+            includesVat: (bool) $sale->prices_include_vat,
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
@@ -412,7 +414,7 @@ class SaleController extends Controller
         // Recalculate discount, tax and total server-side (prevent frontend manipulation)
         $discountType = $validated['discount_type'] ?? 'none';
         $discountValue = (float) ($validated['discount_value'] ?? 0);
-        $totals = $this->pricing->totals($products, $discountType, $discountValue);
+        $totals = $this->pricing->totals($products, $discountType, $discountValue, $priced['prices_include_vat']);
         $payment = $this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $totals['total']);
 
         try {
@@ -534,6 +536,7 @@ class SaleController extends Controller
             $user,
             $validated['products'],
             $sale->saleProducts()->pluck('price', 'product_id')->map(fn ($price) => (float) $price)->all(),
+            includesVat: (bool) $sale->prices_include_vat,
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
@@ -541,7 +544,7 @@ class SaleController extends Controller
             ...$this->pricing->discountErrors($user, $priced, $discountType, $discountValue, $sale, (int) $sale->client_id),
         ]);
 
-        $totals = $this->pricing->totals($priced['lines'], $discountType, $discountValue);
+        $totals = $this->pricing->totals($priced['lines'], $discountType, $discountValue, $priced['prices_include_vat']);
 
         $purchasePrices = Product::whereIn('id', collect($priced['lines'])->pluck('id'))
             ->pluck('purchase_price', 'id');
@@ -882,6 +885,10 @@ class SaleController extends Controller
      */
     private function buildSaleData(Sale $sale): array
     {
+        $storedLater = $sale->saleReturns->contains(fn ($ret) => $ret->products->contains(fn ($p) => $p->pivot->refund_amount === null))
+            ? app(SaleRefunds::class)->refundsOfStoredReturns($sale)
+            : [];
+
         return [
             'id' => $sale->id,
             'branch_id' => $sale->branch_id,
@@ -890,6 +897,7 @@ class SaleController extends Controller
             'seller_id' => $sale->seller_id,
             'quoted_by' => $sale->quoted_by_user_id !== null && $sale->quoted_by_user_id !== $sale->seller_id ? $sale->quotedBy?->name : null,
             'tax' => $sale->tax,
+            'prices_include_vat' => $sale->prices_include_vat,
             'discount_type' => $sale->discount_type,
             'discount_value' => $sale->discount_value,
             'discount_amount' => $sale->discount_amount,
@@ -933,16 +941,18 @@ class SaleController extends Controller
                     'type' => $sp->product->type,
                 ] : null,
             ])->toArray(),
-            'saleReturns' => $sale->saleReturns->map(fn ($ret) => [
-                'id' => $ret->id,
-                'reason' => $ret->reason,
-                'created_at' => $ret->created_at,
-                'products' => $ret->products->map(fn ($p) => [
-                    'id' => $p->id,
-                    'name' => $p->name,
-                    'pivot' => ['quantity' => $p->pivot->quantity, 'effective_price' => $p->pivot->effective_price, 'refund_amount' => $p->pivot->refund_amount],
-                ])->toArray(),
-            ])->toArray(),
+            'saleReturns' => $sale->saleReturns->map(function ($ret) use ($storedLater): array {
+                return [
+                    'id' => $ret->id,
+                    'reason' => $ret->reason,
+                    'created_at' => $ret->created_at,
+                    'products' => $ret->products->map(fn ($p) => [
+                        'id' => $p->id,
+                        'name' => $p->name,
+                        'pivot' => ['quantity' => $p->pivot->quantity, 'effective_price' => $p->pivot->effective_price, 'refund_amount' => $p->pivot->refund_amount ?? ($storedLater[$ret->id][$p->id] ?? null)],
+                    ])->toArray(),
+                ];
+            })->toArray(),
         ];
     }
 

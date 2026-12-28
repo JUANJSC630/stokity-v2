@@ -19,6 +19,7 @@ class SaleResource extends JsonResource
             'client_id' => $this->client_id,
             'seller_id' => $this->seller_id,
             'tax' => $this->tax,
+            'prices_include_vat' => $this->prices_include_vat,
             'net' => $this->net,
             'total' => $this->total,
             'payment_method' => $this->payment_method,

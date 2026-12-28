@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Create from '../create';
 
 vi.mock('@/components/scanner/scan-button', async () => ({ ScanButton: (await import('@/tests/scan-button-mock')).ScanButton }));
-const page = vi.hoisted(() => ({ permissions: ['pos.apply_discount'] as string[] }));
+const page = vi.hoisted(() => ({ permissions: ['pos.apply_discount'] as string[], includesVat: false }));
 
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
@@ -16,7 +16,10 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
     Head: () => null,
     Link: 'a',
     usePage: vi.fn(() => ({
-        props: { auth: { user: { id: 7, branch_id: 1 }, permissions: page.permissions }, business: { brand_color: '#C4686F' } },
+        props: {
+            auth: { user: { id: 7, branch_id: 1 }, permissions: page.permissions },
+            business: { brand_color: '#C4686F', prices_include_vat: page.includesVat },
+        },
     })),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
@@ -119,6 +122,20 @@ describe('Sales create', () => {
 
         expect(screen.getAllByText('Aretes dorados').length).toBeGreaterThan(0);
         await waitFor(() => expect(totalOf()).toContain('$ 45.815'));
+    });
+
+    it('charges the price as it is, and names the base and the IVA inside it, when the business prices with the IVA included', async () => {
+        page.includesVat = true;
+        render(<Create {...props} />);
+
+        await addFromSearch('ar', 'Aretes dorados');
+
+        await waitFor(() => expect(totalOf()).toContain('$ 38.500'));
+        expect(screen.getByText('Base sin IVA', { selector: 'dt' })).toBeInTheDocument();
+        expect(screen.getByText('IVA incluido', { selector: 'dt' })).toBeInTheDocument();
+        expect(screen.queryByText('Impuesto', { selector: 'dt' })).not.toBeInTheDocument();
+        expect(screen.getAllByText(/IVA 19% incluido/).length).toBeGreaterThan(0);
+        page.includesVat = false;
     });
 
     it('keeps the quantity inside the stock and shows when the maximum is reached', async () => {

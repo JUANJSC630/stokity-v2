@@ -131,6 +131,45 @@ describe('Sales show', () => {
         expect(within(summary).getByText('$ 13.700')).toBeInTheDocument();
     });
 
+    it('names the base and the IVA inside the price when the sale was made with the IVA included', () => {
+        renderShow({ prices_include_vat: true, net: 32352.94, tax: 6147.06, total: 38500, discount_type: 'none', discount_amount: 0 });
+
+        expect(screen.getByText('Base sin IVA')).toBeInTheDocument();
+        expect(screen.getByText('IVA incluido')).toBeInTheDocument();
+        expect(screen.queryByText('Impuesto', { selector: 'dt' })).not.toBeInTheDocument();
+        expect(screen.getAllByText(/\$\s*6\.147\s*\(19%\s*incluido\)/).length).toBeGreaterThan(0);
+    });
+
+    it('shows the IVA inside each line as the server splits it, and the saving, base and IVA that make up the total', () => {
+        renderShow({
+            prices_include_vat: true,
+            net: 20000,
+            tax: 1613.45,
+            total: 20900,
+            discount_type: 'fixed',
+            discount_value: 1000,
+            discount_amount: 840.34,
+            saleProducts: [
+                { id: 1, product_id: 11, quantity: 1, price: 11900, product: { name: 'Aretes dorados', tax: 19 } },
+                { id: 2, product_id: 12, quantity: 2, price: 5000, product: { name: 'Pulsera', tax: 0 } },
+            ],
+        });
+
+        expect(screen.getAllByText(/\$\s*1\.900\s*\(19%\s*incluido\)/).length).toBeGreaterThan(0);
+        const summary = (document.body.textContent ?? '').replace(/\s+/g, ' ');
+        expect(summary).toMatch(/Descuento\W+\$ 1\.000/);
+        expect(summary).toMatch(/Base sin IVA\$ 19\.287/);
+        expect(summary).toMatch(/IVA incluido\$ 1\.613/);
+    });
+
+    it('keeps saying Subtotal and Impuesto for a sale made with the IVA on top', () => {
+        renderShow();
+
+        expect(screen.getByText('Subtotal', { selector: 'dt' })).toBeInTheDocument();
+        expect(screen.getByText('Impuesto', { selector: 'dt' })).toBeInTheDocument();
+        expect(screen.queryByText('IVA incluido')).not.toBeInTheDocument();
+    });
+
     it('links the client to its page and shows notes', () => {
         renderShow();
 

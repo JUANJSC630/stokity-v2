@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Each line of the sale is worth its share of what the customer actually
  * paid (sales.total, after taxes and the sale discount), weighted by its
- * value with taxes. A return refunds that share in proportion to the units,
+ * value with taxes (the price itself, when the prices carry their IVA). A return refunds that share in proportion to the units,
  * counted cumulatively and in whole cents, so returning everything gives
  * back exactly sales.total — never a peso more or less.
  */
@@ -45,6 +45,44 @@ class SaleRefunds
             $cents = $this->portion($line['cents'], $after, $line['quantity']) - $this->portion($line['cents'], $before, $line['quantity']);
 
             $refunds[$productId] = self::money($cents);
+        }
+
+        return $refunds;
+    }
+
+    /**
+     * What every return of a sale gave back, for the ones that did not store it (returns older than refund_amount),
+     * worked out once for the whole sale. The figure of a return that already happened is never changed: a sale
+     * priced with the IVA on top gave back the price plus the IVA of the product, as it did then, discount aside;
+     * a sale priced with the IVA included was always returned with a stored refund, and is worked out like a new one.
+     *
+     * @return array<int, array<int, float>> return id => product id => money refunded
+     */
+    public function refundsOfStoredReturns(Sale $sale): array
+    {
+        $sale->loadMissing(['saleProducts', 'saleReturns.products']);
+        $lines = $sale->saleProducts->keyBy('product_id');
+        $before = [];
+        $refunds = [];
+
+        foreach ($sale->saleReturns->sortBy('id') as $return) {
+            $units = [];
+            foreach ($return->products as $product) {
+                $units[(int) $product->id] = (int) $product->pivot->quantity;
+            }
+
+            if ($sale->prices_include_vat) {
+                $refunds[$return->id] = array_map('floatval', $this->refundsFor($sale, $units, $before));
+            } else {
+                $refunds[$return->id] = [];
+                foreach ($return->products as $product) {
+                    $refunds[$return->id][(int) $product->id] = (float) ($lines->get($product->id)->price ?? 0) * $units[(int) $product->id] * (1 + ($product->tax ?? 0) / 100);
+                }
+            }
+
+            foreach ($units as $productId => $quantity) {
+                $before[$productId] = ($before[$productId] ?? 0) + $quantity;
+            }
         }
 
         return $refunds;
@@ -160,7 +198,7 @@ class SaleRefunds
         $totalCents = self::cents($sale->total);
 
         $weights = $sale->saleProducts->mapWithKeys(fn (SaleProduct $line) => [
-            $line->product_id => self::cents($line->price) * (int) $line->quantity * (100 + (float) ($line->tax_rate ?? $line->product?->tax ?? 0)),
+            $line->product_id => self::cents($line->price) * (int) $line->quantity * ($sale->prices_include_vat ? 100 : 100 + (float) ($line->tax_rate ?? $line->product?->tax ?? 0)),
         ])->all();
         $weightSum = array_sum($weights);
 

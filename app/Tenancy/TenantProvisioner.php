@@ -50,7 +50,7 @@ class TenantProvisioner
 
                 BusinessSetting::create([
                     'name' => $data['business_name'],
-                    'currency_symbol' => '$',
+                    ...BusinessSetting::defaultsForNewTenant(),
                 ]);
 
                 $branch = Branch::create([

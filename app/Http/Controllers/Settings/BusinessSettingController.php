@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Models\BusinessSetting;
+use App\Models\BusinessSettingChange;
+use App\Models\Sale;
 use App\Rules\UploadableImage;
 use App\Services\BlobStorageService;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +22,18 @@ class BusinessSettingController extends Controller
     {
         return Inertia::render('settings/business', [
             'business' => BusinessSetting::getSettings(),
+            'priceModeChanges' => BusinessSettingChange::query()
+                ->where('field', BusinessSettingChange::PRICES_INCLUDE_VAT)
+                ->with('user:id,name')
+                ->latest('id')
+                ->limit(5)
+                ->get()
+                ->map(fn (BusinessSettingChange $change): array => [
+                    'id' => $change->id,
+                    'user' => $change->user?->name,
+                    'to_included' => $change->new_value === '1',
+                    'at' => $change->created_at->toIso8601String(),
+                ]),
         ]);
     }
 
@@ -40,9 +54,22 @@ class BusinessSettingController extends Controller
             'brand_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'brand_color_secondary' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'require_cash_session' => 'nullable|boolean',
+            'prices_include_vat' => 'sometimes|boolean',
+            'confirm_price_mode_change' => 'sometimes|boolean',
         ]);
 
         $settings = BusinessSetting::getSettings();
+        $confirmed = (bool) ($validated['confirm_price_mode_change'] ?? false);
+        unset($validated['confirm_price_mode_change']);
+
+        $changesPriceMode = array_key_exists('prices_include_vat', $validated)
+            && (bool) $validated['prices_include_vat'] !== (bool) $settings->prices_include_vat;
+
+        if ($changesPriceMode && ! $confirmed && Sale::withTrashed()->exists()) {
+            throw ValidationException::withMessages([
+                'prices_include_vat' => 'Cambiar cómo se cobra el IVA modifica el total de las próximas ventas. Confirma el cambio desde Configuración → Negocio.',
+            ]);
+        }
 
         if ($request->hasFile('logo')) {
             // New file upload — delete old blob and upload the new one.
@@ -66,7 +93,18 @@ class BusinessSettingController extends Controller
         }
 
         unset($validated['logo_url']);
+        $previousIncludesVat = (bool) $settings->prices_include_vat;
         $settings->update($validated);
+
+        if ($changesPriceMode) {
+            BusinessSettingChange::create([
+                'user_id' => $request->user()->id,
+                'field' => BusinessSettingChange::PRICES_INCLUDE_VAT,
+                'old_value' => $previousIncludesVat ? '1' : '0',
+                'new_value' => $validated['prices_include_vat'] ? '1' : '0',
+                'ip_address' => $request->ip(),
+            ]);
+        }
 
         return redirect()->back()->with('success', 'Configuración del negocio actualizada.');
     }

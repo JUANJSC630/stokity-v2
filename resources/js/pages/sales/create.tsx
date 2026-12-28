@@ -15,7 +15,7 @@ import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct, searchProductsByCode } from '@/lib/barcode-scanner';
 import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-limit';
 import { formatCurrency } from '@/lib/format';
-import { saleTotals } from '@/lib/sale-totals';
+import { saleTotals, vatLabels } from '@/lib/sale-totals';
 import { cn } from '@/lib/utils';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type Client, type User } from '@/types';
@@ -59,7 +59,9 @@ export default function Create({ branches, clients, discountCap }: Props) {
     const anonymousClient = anonymous || sortedClients[0];
     const clientsWithAnonymous = anonymous ? sortedClients : [{ id: 0, name: 'Consumidor Final' }, ...sortedClients];
 
-    const { auth } = usePage<{ auth: { user: User } }>().props;
+    const { auth, business } = usePage<{ auth: { user: User }; business?: { prices_include_vat?: boolean } }>().props;
+    const includesVat = Boolean(business?.prices_include_vat);
+    const labels = vatLabels(includesVat);
     const onBrand = useOnBrandColor();
     const breadcrumbs: BreadcrumbItem[] = [
         {
@@ -279,11 +281,12 @@ export default function Create({ branches, clients, discountCap }: Props) {
             saleProducts.map((sp) => ({ subtotal: sp.subtotal, tax: sp.product.tax })),
             discountType,
             discountVal,
+            includesVat,
         );
 
         form.setData((prev) => ({
             ...prev,
-            net: net.toFixed(2),
+            net: (includesVat ? total - tax : net).toFixed(2),
             tax: tax.toFixed(2),
             discount_amount: discount.toFixed(2),
             total: total.toFixed(2),
@@ -356,6 +359,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
         type: form.data.discount_type,
         value: form.data.discount_value,
         wholesaleRate: clientRate ? Number(clientRate.value) : null,
+        includesVat,
     });
     const discountError = discountProblem({
         lines: discountLines,
@@ -363,6 +367,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
         value: form.data.discount_value,
         cap: discountCap,
         exempt: discountExempt,
+        includesVat,
     });
     const discountApplied = form.data.discount_type !== 'none' && parseFloat(form.data.discount_amount) > 0;
     const itemCount = saleProducts.reduce((sum, sp) => sum + sp.quantity, 0);
@@ -593,7 +598,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                                         <div className="flex items-center justify-between gap-3">
                                                             <p className="text-xs text-muted-foreground tabular-nums">
                                                                 {formatCOP(sp.product.sale_price)} c/u
-                                                                {sp.product.tax ? ` · IVA ${sp.product.tax}%` : ''}
+                                                                {sp.product.tax ? ` · IVA ${sp.product.tax}%${includesVat ? ' incluido' : ''}` : ''}
                                                             </p>
                                                             <QuantityStepper
                                                                 quantity={sp.quantity}
@@ -858,11 +863,11 @@ export default function Create({ branches, clients, discountCap }: Props) {
                         <Section title="Resumen">
                             <dl className="flex flex-col gap-2 px-5 pb-5">
                                 <div className="flex items-center justify-between gap-4">
-                                    <dt className="text-sm text-muted-foreground">Subtotal</dt>
+                                    <dt className="text-sm text-muted-foreground">{labels.net}</dt>
                                     <dd className="text-sm tabular-nums">{formatCOP(form.data.net || 0)}</dd>
                                 </div>
                                 <div className="flex items-center justify-between gap-4">
-                                    <dt className="text-sm text-muted-foreground">Impuesto</dt>
+                                    <dt className="text-sm text-muted-foreground">{labels.tax}</dt>
                                     <dd className="text-sm tabular-nums">{formatCOP(form.data.tax || 0)}</dd>
                                 </div>
                                 {discountApplied && (

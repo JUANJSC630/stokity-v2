@@ -9,6 +9,7 @@ import {
     MoneyField,
     NumberField,
     PromotionFields,
+    salePriceCopy,
     SwitchRow,
     TaxField,
     VatTreatmentField,
@@ -69,7 +70,7 @@ export default function EditProduct({
         { title: isService ? 'Editar Servicio' : 'Editar Producto', href: `/products/${product.id}/edit` },
     ];
 
-    const { flash } = usePage<{ flash: { error?: string } }>().props;
+    const { flash, business } = usePage<{ flash: { error?: string }; business?: { prices_include_vat?: boolean } }>().props;
 
     const [dialogOpen, setDialogOpen] = useState(false);
     const [dialogMsg, setDialogMsg] = useState('');
@@ -121,6 +122,14 @@ export default function EditProduct({
     });
 
     useScrollToError(form.errors);
+
+    const priceCopy = salePriceCopy({
+        includesVat: Boolean(business?.prices_include_vat),
+        isService,
+        variablePrice: form.data.variable_price,
+        price: Number(form.data.sale_price) || 0,
+        tax: form.data.tax,
+    });
 
     const handleGenerateCode = async () => {
         if (!form.data.name) {
@@ -351,17 +360,11 @@ export default function EditProduct({
                             />
                             <MoneyField
                                 id="sale_price"
-                                label={isService ? 'Precio base' : 'Precio de venta'}
+                                label={priceCopy.label}
                                 required
                                 value={form.data.sale_price}
                                 error={form.errors.sale_price}
-                                hint={
-                                    isService
-                                        ? form.data.variable_price
-                                            ? 'Referencia — el vendedor puede modificarlo en cada venta.'
-                                            : 'Precio fijo aplicado en el POS.'
-                                        : 'Precio al que se vende al cliente.'
-                                }
+                                hint={priceCopy.hint}
                                 onChange={(v) => {
                                     form.setData('sale_price', v);
                                     form.clearErrors('sale_price');

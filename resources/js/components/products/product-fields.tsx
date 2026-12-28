@@ -2,6 +2,7 @@ import { INPUT_CLASS, LabeledField } from '@/components/sales/form-fields';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Switch } from '@/components/ui/switch';
 import { formatCurrency } from '@/lib/format';
+import { vatSplit } from '@/lib/sale-totals';
 import { cn } from '@/lib/utils';
 import { Package, Wrench } from 'lucide-react';
 import { type ReactNode } from 'react';
@@ -62,6 +63,41 @@ export function MoneyField({ id, label, value, onChange, hint, error, required }
             {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </LabeledField>
     );
+}
+
+interface SalePriceCopyInput {
+    /** The prices of the business carry their IVA (business_settings.prices_include_vat). */
+    includesVat: boolean;
+    isService: boolean;
+    variablePrice: boolean;
+    price: number;
+    tax: number | '';
+}
+
+/**
+ * What the price box says, by how the business prices its catalog: the label names whether the IVA is in the price, and
+ * the hint shows what that means for the figure typed (the base and the IVA, or what the customer will pay).
+ */
+export function salePriceCopy({ includesVat, isService, variablePrice, price, tax }: SalePriceCopyInput): { label: string; hint: string } {
+    const head = isService
+        ? variablePrice
+            ? 'Referencia: el vendedor puede modificarlo en cada venta.'
+            : 'Precio fijo aplicado en el POS.'
+        : includesVat
+          ? 'Lo que paga el cliente: ya incluye el IVA y el POS lo cobra tal cual.'
+          : 'No incluye el IVA: el del producto se suma a este precio al cobrar.';
+    const rate = tax === '' ? 0 : Number(tax);
+    const preview =
+        rate > 0 && price > 0
+            ? includesVat
+                ? ` Base sin IVA ${formatCurrency(vatSplit(price, rate).base)} + IVA ${rate} % ${formatCurrency(vatSplit(price, rate).tax)}.`
+                : ` Con IVA ${rate} %, el cliente paga ${formatCurrency(Math.round(price * (1 + rate / 100) * 100) / 100)}.`
+            : '';
+
+    return {
+        label: `${isService ? 'Precio base' : 'Precio de venta'} (${includesVat ? 'IVA incluido' : 'sin IVA'})`,
+        hint: head + preview,
+    };
 }
 
 interface TaxFieldProps {

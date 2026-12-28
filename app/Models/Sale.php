@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property int $id
+ * @property bool $prices_include_vat Whether the prices of its lines carried their IVA when it was made
  * @property int $branch_id
  * @property int|null $session_id
  * @property string $code
@@ -45,6 +46,7 @@ class Sale extends Model
         'seller_id',
         'quoted_by_user_id',
         'tax',
+        'prices_include_vat',
         'discount_type',
         'discount_value',
         'discount_amount',
@@ -61,6 +63,7 @@ class Sale extends Model
     protected $casts = [
         'date' => 'datetime',
         'tax' => 'decimal:2',
+        'prices_include_vat' => 'boolean',
         'discount_value' => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'net' => 'decimal:2',

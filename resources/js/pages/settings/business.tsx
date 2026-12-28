@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/confirm-dialog';
 import { ImageUpload } from '@/components/image-upload';
 import InputError from '@/components/input-error';
 import { INPUT_CLASS } from '@/components/sales/form-fields';
@@ -12,7 +13,23 @@ import { FormEventHandler, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Negocio', href: '/settings/business' }];
 
-export default function BusinessSettings({ business }: { business: BusinessSetting }) {
+const PRICES_CHANGE_WARNING = {
+    included:
+        'Desde ahora el precio de cada producto será lo que paga el cliente, con el IVA ya incluido. Un producto de $54.000 con IVA de 19 % pasa de cobrarse $64.260 a cobrarse $54.000. Las ventas ya hechas no cambian, y las cotizaciones y los apartados abiertos conservan su modo y su precio cotizado: el cambio vale para las ventas nuevas.',
+    excluded:
+        'Desde ahora el IVA se suma al precio de cada producto al cobrar. Un producto de $54.000 con IVA de 19 % pasa de cobrarse $54.000 a cobrarse $64.260. Las ventas ya hechas no cambian, y las cotizaciones y los apartados abiertos conservan su modo y su precio cotizado: el cambio vale para las ventas nuevas.',
+};
+
+interface PriceModeChange {
+    id: number;
+    user: string | null;
+    to_included: boolean;
+    at: string;
+}
+
+export default function BusinessSettings({ business, priceModeChanges = [] }: { business: BusinessSetting; priceModeChanges?: PriceModeChange[] }) {
+    const { confirm, dialog } = useConfirm();
+    const savedIncludesVat = business.prices_include_vat ?? false;
     // Current blob URL (if already stored) — used as the default logo_url value
     const currentLogoUrl = business.logo?.startsWith('http') ? business.logo : '';
 
@@ -25,6 +42,7 @@ export default function BusinessSettings({ business }: { business: BusinessSetti
         social_media: business.social_media ?? '',
         currency_symbol: business.currency_symbol ?? '$',
         require_cash_session: business.require_cash_session ?? false,
+        prices_include_vat: savedIncludesVat,
         logo: null as File | null,
         logo_url: currentLogoUrl,
         _method: 'POST',
@@ -36,8 +54,24 @@ export default function BusinessSettings({ business }: { business: BusinessSetti
         form.setData({ ...form.data, logo: null, logo_url: url });
     };
 
-    const submit: FormEventHandler = (e) => {
+    const submit: FormEventHandler = async (e) => {
         e.preventDefault();
+
+        if (form.data.prices_include_vat !== savedIncludesVat) {
+            const accepted = await confirm({
+                title: form.data.prices_include_vat ? '¿Cobrar con el IVA incluido en el precio?' : '¿Sumar el IVA al precio al cobrar?',
+                description: PRICES_CHANGE_WARNING[form.data.prices_include_vat ? 'included' : 'excluded'],
+                confirmLabel: 'Sí, cambiar cómo se cobra',
+                destructive: false,
+            });
+
+            if (!accepted) {
+                return;
+            }
+        }
+
+        form.transform((data) => ({ ...data, confirm_price_mode_change: data.prices_include_vat !== savedIncludesVat }));
+
         form.post(route('settings.business.update'), {
             forceFormData: true,
             preserveScroll: true,
@@ -217,11 +251,54 @@ export default function BusinessSettings({ business }: { business: BusinessSetti
                         </div>
                     </SettingsSection>
 
+                    <SettingsSection title="Precios e IVA">
+                        <div className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-border/60 p-4">
+                            <label htmlFor="prices_include_vat" className="min-w-0 flex-1 cursor-pointer">
+                                <p className="text-sm font-medium">Los precios de venta ya incluyen el IVA</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {form.data.prices_include_vat
+                                        ? 'El cliente paga el precio del producto tal cual; el POS y los tickets separan la base y el IVA.'
+                                        : 'Los precios son sin IVA: el IVA de cada producto se suma al cobrar.'}
+                                </p>
+                            </label>
+                            <Switch
+                                id="prices_include_vat"
+                                checked={form.data.prices_include_vat}
+                                onCheckedChange={(checked) => form.setData('prices_include_vat', checked)}
+                            />
+                        </div>
+                        {form.data.prices_include_vat !== savedIncludesVat && (
+                            <p
+                                role="status"
+                                className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200"
+                            >
+                                Cambia el total que se cobra desde la próxima venta.{' '}
+                                {PRICES_CHANGE_WARNING[form.data.prices_include_vat ? 'included' : 'excluded']}
+                            </p>
+                        )}
+                        <InputError message={form.errors.prices_include_vat} />
+                        {priceModeChanges.length > 0 && (
+                            <div className="mt-4">
+                                <p className="text-xs font-medium text-muted-foreground">Últimos cambios</p>
+                                <ul className="mt-1 flex flex-col gap-1 text-xs text-muted-foreground">
+                                    {priceModeChanges.map((change) => (
+                                        <li key={change.id}>
+                                            {new Date(change.at).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
+                                            {change.user ?? 'Usuario eliminado'} pasó de «{change.to_included ? 'IVA aparte' : 'IVA incluido'}» a «
+                                            {change.to_included ? 'IVA incluido' : 'IVA aparte'}»
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </SettingsSection>
+
                     <div className="flex sm:justify-end">
                         <BrandSubmit disabled={form.processing}>{form.processing ? 'Guardando...' : 'Guardar'}</BrandSubmit>
                     </div>
                 </form>
             </SettingsLayout>
+            {dialog}
         </AppLayout>
     );
 }

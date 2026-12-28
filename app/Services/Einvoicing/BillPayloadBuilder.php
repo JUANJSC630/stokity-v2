@@ -9,6 +9,7 @@ use App\Models\EinvoicingAccount;
 use App\Models\Sale;
 use App\Models\SaleProduct;
 use App\Support\DiscountSpread;
+use App\Support\VatMath;
 
 /**
  * Turns a completed sale into the body of POST /v2/bills/validate.
@@ -19,6 +20,10 @@ use App\Support\DiscountSpread;
  * proportion to their value with taxes and sent as each line's discount
  * before taxes. The cents that rounding leaves go in cash_rounding_amount,
  * which Factus accepts up to ±500. Every amount is handled in whole cents.
+ *
+ * When the prices of the sale carried their IVA, the price of an item on the invoice is the base of one unit (the
+ * price without its IVA, rounded to the cent), so an invoice and the credit notes of its units always say the same
+ * price; what that rounding leaves goes in cash_rounding_amount too.
  */
 class BillPayloadBuilder
 {
@@ -54,7 +59,7 @@ class BillPayloadBuilder
         }
 
         $totalCents = self::cents($sale->total);
-        $lines = $sale->saleProducts->map(fn (SaleProduct $line) => $this->line($line, $account))->values()->all();
+        $lines = $sale->saleProducts->map(fn (SaleProduct $line) => $this->line($line, $account, includesVat: (bool) $sale->prices_include_vat))->values()->all();
         $lines = $this->spreadDiscount($lines, $totalCents);
 
         $invoiceCents = array_sum(array_column($lines, 'total_cents'));
@@ -89,7 +94,7 @@ class BillPayloadBuilder
 
     /**
      * The body of POST /v2/credit-notes/validate for units that go back: a partial return (concept 1) or the
-     * annulment of what is left of the invoice (concept 2). The note carries the same prices, IVA and discount
+     * annulment of what is left of the invoice (concept 2). The note carries the same unit prices as the lines of the invoice it corrects, with the same IVA and discount
      * logic as the invoice, and adds up to what the customer gets back, $targetCents, exactly like the invoice
      * adds up to what was paid.
      *
@@ -105,7 +110,7 @@ class BillPayloadBuilder
 
         $lines = $sale->saleProducts
             ->filter(fn (SaleProduct $line) => ($units[$line->product_id] ?? 0) > 0)
-            ->map(fn (SaleProduct $line) => $this->line($line, $account, (int) $units[$line->product_id]))
+            ->map(fn (SaleProduct $line) => $this->line($line, $account, (int) $units[$line->product_id], (bool) $sale->prices_include_vat))
             ->values()->all();
         if ($lines === [] || $targetCents <= 0) {
             throw new EinvoicingException('No hay nada que acreditar en esta nota crédito.');
@@ -181,7 +186,7 @@ class BillPayloadBuilder
     }
 
     /**
-     * @return array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}
+     * @return array{item: array<string, mixed>, residual_cents: int, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}
      */
     /** What a line at 0 % was when it was sold; for an older line, what the product or the business says now. */
     private function treatmentOf(SaleProduct $line, EinvoicingAccount $account): VatTreatment
@@ -189,7 +194,7 @@ class BillPayloadBuilder
         return VatTreatment::tryFrom((string) ($line->vat_treatment ?? data_get($line->product, 'vat_treatment') ?? $account->zero_rate_vat)) ?? VatTreatment::Excluded;
     }
 
-    private function line(SaleProduct $line, EinvoicingAccount $account, ?int $units = null): array
+    private function line(SaleProduct $line, EinvoicingAccount $account, ?int $units = null, bool $includesVat = false): array
     {
         $product = $line->product;
         if ($line->tax_rate === null) {
@@ -205,25 +210,46 @@ class BillPayloadBuilder
         }
 
         $quantity = $units ?? (int) $line->quantity;
-        $baseCents = self::cents($line->price) * $quantity;
+        $residualCents = 0;
+        if ($includesVat) {
+            // The unit price is the one of the line of the invoice: the base of the whole line the sale says, rounded up
+            // to the cent. A credit note for some of its units keeps that price, and what the rounding adds goes out
+            // as a discount of its line, so every line is worth its base to the cent.
+            $soldUnits = max(1, (int) $line->quantity);
+            $soldBaseCents = VatMath::split(self::cents($line->price) * $soldUnits, $rate)['base_cents'];
+            $unitCents = (int) ceil($soldBaseCents / $soldUnits);
+            $wantedBaseCents = VatMath::split(self::cents($line->price) * $quantity, $rate)['base_cents'];
+            $residualCents = max(0, $unitCents * $quantity - $wantedBaseCents);
+            $baseCents = $unitCents * $quantity - $residualCents;
+        } else {
+            $unitCents = self::cents($line->price);
+            $baseCents = $unitCents * $quantity;
+        }
         // Excluded: outside the tax, no IVA element at all. Exempt and taxed carry IVA, the exempt one at 0 %.
         $excluded = ! $account->is_vat_responsible || ($rate === 0.0 && $this->treatmentOf($line, $account) === VatTreatment::Excluded);
         $rateOrNull = $excluded ? null : (int) $rate;
         $grossCents = $baseCents + DiscountSpread::taxCents($baseCents, $rateOrNull);
 
+        $item = [
+            'code_reference' => mb_substr((string) ($product?->code ?: $line->product_id), 0, 50),
+            'name' => mb_substr((string) ($product?->name ?? 'Producto'), 0, 250),
+            'quantity' => number_format($quantity, 2, '.', ''),
+            'discount_rate' => '0.00',
+            'price' => self::money($unitCents),
+            'unit_measure_code' => '94',
+            'standard_code' => '999',
+            'taxes' => $rateOrNull === null
+                ? [['is_excluded' => true]]
+                : [['code' => '01', 'rate' => number_format($rateOrNull, 2, '.', '')]],
+        ];
+        if ($residualCents > 0) {
+            $item['discount_amount'] = self::money($residualCents);
+            unset($item['discount_rate']);
+        }
+
         return [
-            'item' => [
-                'code_reference' => mb_substr((string) ($product?->code ?: $line->product_id), 0, 50),
-                'name' => mb_substr((string) ($product?->name ?? 'Producto'), 0, 250),
-                'quantity' => number_format($quantity, 2, '.', ''),
-                'discount_rate' => '0.00',
-                'price' => self::money(self::cents($line->price)),
-                'unit_measure_code' => '94',
-                'standard_code' => '999',
-                'taxes' => $rateOrNull === null
-                    ? [['is_excluded' => true]]
-                    : [['code' => '01', 'rate' => number_format($rateOrNull, 2, '.', '')]],
-            ],
+            'item' => $item,
+            'residual_cents' => $residualCents,
             'base_cents' => $baseCents,
             'rate' => $rateOrNull,
             'gross_cents' => $grossCents,
@@ -232,8 +258,8 @@ class BillPayloadBuilder
     }
 
     /**
-     * @param  list<array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>  $lines
-     * @return list<array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>
+     * @param  list<array{item: array<string, mixed>, residual_cents: int, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>  $lines
+     * @return list<array{item: array<string, mixed>, residual_cents: int, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>
      */
     private function spreadDiscount(array $lines, int $totalCents): array
     {
@@ -245,7 +271,7 @@ class BillPayloadBuilder
 
         foreach (DiscountSpread::over($lines, $totalCents) as $index => $share) {
             if ($share['discount_cents'] > 0) {
-                $lines[$index]['item']['discount_amount'] = self::money($share['discount_cents']);
+                $lines[$index]['item']['discount_amount'] = self::money($share['discount_cents'] + $lines[$index]['residual_cents']);
                 unset($lines[$index]['item']['discount_rate']);
             }
             $lines[$index]['total_cents'] = $lines[$index]['base_cents'] - $share['discount_cents'] + $share['tax_cents'];

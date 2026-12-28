@@ -166,7 +166,7 @@ class CreditSaleController extends Controller
             'product_id' => $line['id'],
             'quantity' => $line['quantity'],
             'unit_price' => $line['price'],
-            'subtotal' => $line['subtotal'],
+            'subtotal' => round($line['price'] * $line['quantity'], 2),
         ], $priced['lines']);
 
         $productIds = array_column($validated['items'], 'product_id');

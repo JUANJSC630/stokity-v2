@@ -13,7 +13,7 @@ import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Product } from '@/types';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, ArrowLeftRight, Download, MinusCircle, Package, PackagePlus, Pencil, Printer } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
@@ -44,6 +44,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export default function ProductShow({ product, sameIngredientProducts, lots }: ProductShowProps) {
     const isService = product.type === 'servicio';
     const onBrand = useOnBrandColor();
+    const { business } = usePage<{ business?: { prices_include_vat?: boolean } }>().props;
     const { can, canAll } = usePermissions();
     // Only a business that tracks expiry (lots) talks about expired stock.
     const tracksExpiry = useModules().moduleEnabled('batches');
@@ -148,6 +149,12 @@ export default function ProductShow({ product, sameIngredientProducts, lots }: P
                             <div>
                                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                     {isService ? 'Precio base' : 'Precio de venta'}
+                                    {Number(product.tax) > 0 && !(isService && product.variable_price) && (
+                                        <span className="font-normal normal-case">
+                                            {' '}
+                                            · {business?.prices_include_vat ? 'IVA incluido' : 'sin IVA'}
+                                        </span>
+                                    )}
                                 </p>
                                 <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
                                     {isService && product.variable_price ? (

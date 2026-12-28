@@ -106,3 +106,28 @@ describe('isDiscountExempt', () => {
         expect(isDiscountExempt({ lines: lines(99999), type: 'fixed', value: 25000, quote })).toBe(false);
     });
 });
+
+describe('with the IVA included in the prices', () => {
+    const taxed = [{ subtotal: 10000, tax: 19 }];
+
+    it('measures the cap on the price itself, not on the price plus IVA', () => {
+        expect(discountProblem({ lines: taxed, type: 'fixed', value: 1000, cap: 10, includesVat: true })).toBeNull();
+        expect(discountProblem({ lines: taxed, type: 'fixed', value: 1001, cap: 10, includesVat: true })).toBe(
+            'Tu rol permite descuentos de hasta 10% ($1.000 en esta venta). Para uno mayor, pide que haga la venta alguien con un tope más alto.',
+        );
+    });
+
+    it('refuses a fixed discount above what the customer would pay', () => {
+        expect(discountProblem({ lines: taxed, type: 'fixed', value: 10001, cap: 100, includesVat: true })).toBe(
+            'El descuento ($10.001) no puede ser mayor al total de la venta ($10.000).',
+        );
+        expect(discountProblem({ lines: taxed, type: 'fixed', value: 10001, cap: 100 })).toBeNull();
+    });
+
+    it('lets a quote keep the discount it was saved with, by what it was worth with the same way of pricing', () => {
+        const quote = { type: 'percentage', value: 10, gross: 10000 };
+
+        expect(isDiscountExempt({ lines: taxed, type: 'percentage', value: 10, quote, includesVat: true })).toBe(true);
+        expect(isDiscountExempt({ lines: [{ subtotal: 10001, tax: 19 }], type: 'percentage', value: 10, quote, includesVat: true })).toBe(false);
+    });
+});

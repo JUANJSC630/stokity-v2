@@ -43,7 +43,7 @@ import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, resolveActiveM
 import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
 import { exactScanMatch, scanBlockReason } from '@/lib/pos-scan';
-import { grossOf, saleTotals } from '@/lib/sale-totals';
+import { grossOf, saleTotals, vatLabels } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type ProductControlFlags, type SharedData } from '@/types';
 import type { Product } from '@/types/product';
@@ -86,6 +86,8 @@ interface PendingSale {
     client_name: string;
     discount_type: 'none' | 'percentage' | 'fixed';
     discount_value: number;
+    /** Whether the prices of the quote carried their IVA when it was saved. */
+    prices_include_vat?: boolean;
     product_count: number;
     net: number;
     total: number;
@@ -128,7 +130,11 @@ function readStaleSessionDismissed(sessionId: number | undefined): boolean {
 const savedQuoteDiscount = (quote: PendingSale) => ({
     type: quote.discount_type as string,
     value: Number(quote.discount_value),
-    gross: grossOf(quote.products.map((line) => ({ subtotal: Number(line.subtotal), tax: Number(line.tax) }))),
+    gross: grossOf(
+        quote.products.map((line) => ({ subtotal: Number(line.subtotal), tax: Number(line.tax) })),
+        Boolean(quote.prices_include_vat),
+    ),
+    includesVat: Boolean(quote.prices_include_vat),
 });
 
 const SALE_ERROR_TOASTS = ['pos-discount', 'pos-error', ...Array.from({ length: 10 }, (_, i) => `pos-error-${i}`)];
@@ -166,7 +172,8 @@ export default function PosIndex({
     discountCap,
 }: Props) {
     const { confirm, dialog } = useConfirm();
-    const { auth } = usePage<SharedData>().props;
+    const { auth, business } = usePage<SharedData>().props;
+    const businessIncludesVat = Boolean(business?.prices_include_vat);
     const { moduleEnabled } = useModules();
     const { can } = usePermissions();
     const canDiscount = can('pos.apply_discount');
@@ -228,7 +235,7 @@ export default function PosIndex({
     // happens to be pre-selected on mount (e.g. no "Consumidor final" seeded,
     // or it was itself marked wholesale) still gets its discount applied
     // without requiring the cashier to reselect it from the dropdown.
-    const quoteDiscounts = useRef(new Map<number, { type: string; value: number; gross: number }>());
+    const quoteDiscounts = useRef(new Map<number, { type: string; value: number; gross: number; includesVat: boolean }>());
     const defaultDiscount = resolveWholesaleDiscount(sortedClients.find((c) => String(c.id) === defaultClientId));
     const [discountType, setDiscountType] = useState<'none' | 'percentage' | 'fixed'>(() => defaultDiscount?.type ?? 'none');
     const [discountValue, setDiscountValue] = useState(() => defaultDiscount?.value ?? '0');
@@ -263,6 +270,9 @@ export default function PosIndex({
     const [pendingSales, setPendingSales] = useState<PendingSale[]>([]);
     const [loadingPending, setLoadingPending] = useState(false);
     const [activePendingId, setActivePendingId] = useState<number | null>(null); // pending sale being completed
+    // A quote is charged the way it was saved, whatever the business says now (the server does the same).
+    const includesVat = (activePendingId === null ? undefined : quoteDiscounts.current.get(activePendingId)?.includesVat) ?? businessIncludesVat;
+    const labels = vatLabels(includesVat);
 
     // Search
     const [query, setQuery] = useState('');
@@ -340,6 +350,7 @@ export default function PosIndex({
         cart.map((i) => ({ subtotal: i.subtotal, tax: i.product.tax })),
         discountType,
         discountValue,
+        includesVat,
     );
     // An empty "Recibido" box means the exact amount: most cash sales need no change.
     const received = amountPaid > 0 ? amountPaid : total;
@@ -363,6 +374,7 @@ export default function PosIndex({
         value: discountValue,
         wholesaleRate: wholesaleSuggestion ? Number(wholesaleSuggestion.value) : null,
         quote: savedDiscount,
+        includesVat,
     });
     const discountError = discountProblem({
         lines: discountLines,
@@ -370,6 +382,7 @@ export default function PosIndex({
         value: discountValue,
         cap: discountCap,
         exempt: discountExempt,
+        includesVat,
     });
 
     // Ref to printer so we can access it inside router.post callbacks without stale closures
@@ -1713,12 +1726,12 @@ export default function PosIndex({
 
                                 <div className="space-y-1.5 px-3 py-3 text-sm">
                                     <div className="flex justify-between text-muted-foreground">
-                                        <span>Subtotal</span>
-                                        <span className="tabular-nums">{formatCOP(net)}</span>
+                                        <span>{labels.net}</span>
+                                        <span className="tabular-nums">{formatCOP(includesVat ? total - tax : net)}</span>
                                     </div>
                                     {tax > 0 && (
                                         <div className="flex justify-between text-muted-foreground">
-                                            <span>Impuesto</span>
+                                            <span>{labels.tax}</span>
                                             <span className="tabular-nums">{formatCOP(tax)}</span>
                                         </div>
                                     )}

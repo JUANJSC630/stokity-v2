@@ -48,6 +48,8 @@ export interface BusinessSetting {
     brand_color: string | null;
     brand_color_secondary: string | null;
     require_cash_session: boolean;
+    /** The prices of the catalog carry their IVA (new businesses); otherwise the IVA is added on top when charging (businesses from before). */
+    prices_include_vat?: boolean;
     module_config?: Record<string, boolean> | null;
 }
 
@@ -302,6 +304,8 @@ export interface Sale {
     /** Name of who wrote the quote, when somebody else charged it (sale detail). */
     quoted_by?: string | null;
     tax: number;
+    /** Whether the prices of its lines carried their IVA when it was made. */
+    prices_include_vat?: boolean;
     discount_type: 'none' | 'percentage' | 'fixed';
     discount_value: number;
     discount_amount: number;
