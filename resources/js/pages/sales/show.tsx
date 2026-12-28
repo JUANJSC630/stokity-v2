@@ -227,6 +227,13 @@ export default function Show({
     const originalNetValue = Number(sale.net) || 0;
     const originalTaxValue = Number(sale.tax) || 0;
     const originalTotalValue = Number(sale.total) || 0;
+    // With the IVA included the lines are what each item costs, so what the customer saved is what they add up to over the total.
+    const includedSavings =
+        Math.round(
+            ((sale.saleProducts ?? []).reduce((sum, sp) => sum + Math.round(Number(sp.price) * Number(sp.quantity) * 100) / 100, 0) -
+                originalTotalValue) *
+                100,
+        ) / 100;
 
     // Money given back on each return line, as the server stored it when the return was made.
     const refundOf = (ret: { products?: { pivot?: { refund_amount?: number | string | null } }[] }) =>
@@ -750,16 +757,30 @@ export default function Show({
                         {/* Summary */}
                         <Panel title="Resumen">
                             <dl className="flex flex-col gap-2 px-5 pb-5">
-                                <TotalLine label={vatLabels(Boolean(sale.prices_include_vat)).net} value={formatCurrency(originalNetValue)} />
-                                {originalTaxValue > 0 && (
-                                    <TotalLine label={vatLabels(Boolean(sale.prices_include_vat)).tax} value={formatCurrency(originalTaxValue)} />
-                                )}
-                                {sale.discount_amount > 0 && (
-                                    <TotalLine
-                                        label={`Descuento${sale.discount_type === 'percentage' ? ` (${sale.discount_value}%)` : ''}`}
-                                        value={`−${formatCurrency(sale.discount_amount)}`}
-                                        tone="danger"
-                                    />
+                                {sale.prices_include_vat ? (
+                                    <>
+                                        {includedSavings > 0 && (
+                                            <TotalLine
+                                                label={`Descuento${sale.discount_type === 'percentage' ? ` (${sale.discount_value}%)` : ''}`}
+                                                value={`−${formatCurrency(includedSavings)}`}
+                                                tone="danger"
+                                            />
+                                        )}
+                                        <TotalLine label={vatLabels(true).net} value={formatCurrency(originalTotalValue - originalTaxValue)} />
+                                        {originalTaxValue > 0 && <TotalLine label={vatLabels(true).tax} value={formatCurrency(originalTaxValue)} />}
+                                    </>
+                                ) : (
+                                    <>
+                                        <TotalLine label={vatLabels(false).net} value={formatCurrency(originalNetValue)} />
+                                        {originalTaxValue > 0 && <TotalLine label={vatLabels(false).tax} value={formatCurrency(originalTaxValue)} />}
+                                        {sale.discount_amount > 0 && (
+                                            <TotalLine
+                                                label={`Descuento${sale.discount_type === 'percentage' ? ` (${sale.discount_value}%)` : ''}`}
+                                                value={`−${formatCurrency(sale.discount_amount)}`}
+                                                tone="danger"
+                                            />
+                                        )}
+                                    </>
                                 )}
                                 {sale.payment_method === 'cash' && sale.amount_paid && (
                                     <>

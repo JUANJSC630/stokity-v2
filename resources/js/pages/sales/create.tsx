@@ -286,7 +286,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
 
         form.setData((prev) => ({
             ...prev,
-            net: net.toFixed(2),
+            net: (includesVat ? total - tax : net).toFixed(2),
             tax: tax.toFixed(2),
             discount_amount: discount.toFixed(2),
             total: total.toFixed(2),

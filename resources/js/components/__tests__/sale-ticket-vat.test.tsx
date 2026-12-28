@@ -35,6 +35,42 @@ describe('the ticket of a sale made with the IVA included', () => {
     });
 });
 
+describe('the ticket of a discounted sale made with the IVA included', () => {
+    const discounted = {
+        ...sale,
+        saleProducts: [
+            { id: 1, quantity: 1, price: 11900, subtotal: 10000, product: { name: 'Aretes dorados' } },
+            { id: 2, quantity: 2, price: 5000, subtotal: 10000, product: { name: 'Pulsera' } },
+        ],
+        net: 20000,
+        tax: 1613.45,
+        discount_type: 'fixed',
+        discount_value: 1000,
+        discount_amount: 840.34,
+        total: 20900,
+        prices_include_vat: true,
+    };
+
+    it('prints the lines for what they cost, then the saving, the base and the IVA that make up the total', () => {
+        render(<SaleTicket sale={discounted} />);
+
+        expect(screen.getAllByText('$11.900').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('$10.000').length).toBeGreaterThan(0);
+        expect(screen.getByText('- $1.000')).toBeInTheDocument();
+        expect(screen.getByText('Base sin IVA:').nextSibling).toHaveTextContent('$19.287');
+        expect(screen.getByText('IVA incluido:').nextSibling).toHaveTextContent('$1.613');
+        expect(screen.getAllByText('$20.900').length).toBeGreaterThan(0);
+    });
+
+    it('lets the lines and the saving add up to the total when the tax is not shown', () => {
+        render(<SaleTicket sale={discounted} ticketConfig={{ show_tax: false } as never} />);
+
+        expect(screen.getByText('- $1.000')).toBeInTheDocument();
+        expect(screen.queryByText('Base sin IVA:')).not.toBeInTheDocument();
+        expect(screen.queryByText('IVA incluido:')).not.toBeInTheDocument();
+    });
+});
+
 describe('the ticket of a sale made with the IVA on top', () => {
     it('keeps Subtotal and Impuesto and the subtotal of the line', () => {
         render(

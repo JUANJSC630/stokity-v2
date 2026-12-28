@@ -46,11 +46,12 @@ class SalePricingService
      * @param  list<array{id: int|string, quantity: int|string, price: float|int|string}>  $lines
      * @param  array<int, float>  $acceptedPrices  product id => price already saved on the quote being edited
      * @param  string  $errorKeyTemplate  sprintf template of the error key, receives the line index
+     * @param  bool|null  $includesVat  how the sale being priced was priced when it was saved (a quote keeps it); null follows the business
      * @return array{lines: list<array{id: int, quantity: int, price: float, subtotal: float, list_price: float|null}>, net: float, gross: float, errors: array<string, string>, prices_include_vat: bool}
      */
-    public function priceLines(User $user, array $lines, array $acceptedPrices = [], string $errorKeyTemplate = 'products.%d.price'): array
+    public function priceLines(User $user, array $lines, array $acceptedPrices = [], string $errorKeyTemplate = 'products.%d.price', ?bool $includesVat = null): array
     {
-        $includesVat = $this->pricesIncludeVat();
+        $includesVat ??= $this->pricesIncludeVat();
         $products = Product::query()->whereIn('id', collect($lines)->pluck('id'))->get()->keyBy('id');
         $priced = [];
         $errors = [];

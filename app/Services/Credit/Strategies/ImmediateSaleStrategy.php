@@ -73,13 +73,15 @@ class ImmediateSaleStrategy implements CreditStrategyInterface
         ]);
 
         $totalTax = 0;
-        $totalNet = 0;
+        $netCents = 0;
+        $taxCents = 0;
         foreach ($credit->items as $item) {
             $product = Product::lockForUpdate()->find($item->product_id);
             $productTax = $product ? ($product->tax ?? 0) : 0;
             $amounts = VatMath::saleLine((bool) $credit->prices_include_vat, (float) $item->subtotal, (float) $productTax);
             $totalTax += $amounts['tax'];
-            $totalNet += $amounts['subtotal'];
+            $netCents += $amounts['subtotal_cents'];
+            $taxCents += $amounts['tax_cents'];
 
             $sale->saleProducts()->create([
                 'product_id' => $item->product_id,
@@ -118,8 +120,8 @@ class ImmediateSaleStrategy implements CreditStrategyInterface
 
         $gross = $credit->prices_include_vat ? (float) $credit->total_amount : $credit->total_amount + $totalTax;
         $sale->update([
-            'net' => $credit->prices_include_vat ? round($totalNet, 2) : $credit->total_amount,
-            'tax' => $totalTax,
+            'net' => $credit->prices_include_vat ? $netCents / 100 : $credit->total_amount,
+            'tax' => $credit->prices_include_vat ? $taxCents / 100 : $totalTax,
             'total' => $gross,
             'amount_paid' => $credit->amount_paid,
         ]);

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Sale;
 use App\Models\SaleProduct;
+use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Support\PaymentMethodGroup;
 use Illuminate\Database\Query\Builder;
@@ -48,6 +49,32 @@ class SaleRefunds
         }
 
         return $refunds;
+    }
+
+    /**
+     * What a return gave back when it did not store it (returns older than refund_amount): worked out as a new one
+     * would be, with the units returned before it, so the discount and the way the sale was priced count.
+     *
+     * @return array<int, string> product_id => money refunded, as "12345.67"
+     */
+    public function refundsOfStoredReturn(Sale $sale, SaleReturn $return): array
+    {
+        $units = [];
+        foreach ($return->products as $product) {
+            $units[(int) $product->id] = (int) $product->pivot->quantity;
+        }
+
+        $before = [];
+        $earlier = SaleReturnProduct::query()
+            ->whereIn('sale_return_id', $sale->saleReturns()->where('id', '<', $return->id)->pluck('id'))
+            ->selectRaw('product_id, SUM(quantity) as units')
+            ->groupBy('product_id')
+            ->pluck('units', 'product_id');
+        foreach ($earlier as $productId => $total) {
+            $before[(int) $productId] = (int) $total;
+        }
+
+        return $this->refundsFor($sale, $units, $before);
     }
 
     /**

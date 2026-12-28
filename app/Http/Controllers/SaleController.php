@@ -384,6 +384,7 @@ class SaleController extends Controller
             $user,
             $validated['products'],
             $sale->saleProducts()->pluck('price', 'product_id')->map(fn ($price) => (float) $price)->all(),
+            includesVat: (bool) $sale->prices_include_vat,
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
@@ -535,6 +536,7 @@ class SaleController extends Controller
             $user,
             $validated['products'],
             $sale->saleProducts()->pluck('price', 'product_id')->map(fn ($price) => (float) $price)->all(),
+            includesVat: (bool) $sale->prices_include_vat,
         );
         $this->pricing->throwIfAny([
             ...$priced['errors'],
@@ -935,16 +937,22 @@ class SaleController extends Controller
                     'type' => $sp->product->type,
                 ] : null,
             ])->toArray(),
-            'saleReturns' => $sale->saleReturns->map(fn ($ret) => [
-                'id' => $ret->id,
-                'reason' => $ret->reason,
-                'created_at' => $ret->created_at,
-                'products' => $ret->products->map(fn ($p) => [
-                    'id' => $p->id,
-                    'name' => $p->name,
-                    'pivot' => ['quantity' => $p->pivot->quantity, 'effective_price' => $p->pivot->effective_price, 'refund_amount' => $p->pivot->refund_amount],
-                ])->toArray(),
-            ])->toArray(),
+            'saleReturns' => $sale->saleReturns->map(function ($ret) use ($sale): array {
+                $storedLater = $ret->products->contains(fn ($p) => $p->pivot->refund_amount === null)
+                    ? app(SaleRefunds::class)->refundsOfStoredReturn($sale, $ret)
+                    : [];
+
+                return [
+                    'id' => $ret->id,
+                    'reason' => $ret->reason,
+                    'created_at' => $ret->created_at,
+                    'products' => $ret->products->map(fn ($p) => [
+                        'id' => $p->id,
+                        'name' => $p->name,
+                        'pivot' => ['quantity' => $p->pivot->quantity, 'effective_price' => $p->pivot->effective_price, 'refund_amount' => $p->pivot->refund_amount ?? ($storedLater[$p->id] ?? null)],
+                    ])->toArray(),
+                ];
+            })->toArray(),
         ];
     }
 

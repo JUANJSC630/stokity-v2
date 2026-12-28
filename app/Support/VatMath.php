@@ -24,17 +24,17 @@ final class VatMath
      * What a sale line stores and charges for the total of its item: with the IVA on top the subtotal is the price and
      * the IVA is added; with it included the subtotal is the base and the IVA is what is left of the price.
      *
-     * @return array{subtotal: float, tax: float}
+     * @return array{subtotal: float, tax: float, subtotal_cents: int, tax_cents: int}
      */
     public static function saleLine(bool $includesVat, float $itemTotal, float $rate): array
     {
         if (! $includesVat) {
-            return ['subtotal' => $itemTotal, 'tax' => $itemTotal * ($rate / 100)];
+            return ['subtotal' => $itemTotal, 'tax' => $itemTotal * ($rate / 100), 'subtotal_cents' => self::cents($itemTotal), 'tax_cents' => (int) round($itemTotal * $rate)];
         }
 
         $split = self::split(self::cents($itemTotal), $rate);
 
-        return ['subtotal' => $split['base_cents'] / 100, 'tax' => $split['tax_cents'] / 100];
+        return ['subtotal' => $split['base_cents'] / 100, 'tax' => $split['tax_cents'] / 100, 'subtotal_cents' => $split['base_cents'], 'tax_cents' => $split['tax_cents']];
     }
 
     public static function cents(string|int|float|null $amount): int

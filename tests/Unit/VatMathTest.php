@@ -35,11 +35,11 @@ describe('VatMath::split', function () {
 
 describe('VatMath::saleLine', function () {
     it('keeps the price as the subtotal and adds the IVA when it is not included', function () {
-        expect(VatMath::saleLine(false, 54000.0, 19.0))->toEqual(['subtotal' => 54000.0, 'tax' => 10260.0]);
+        expect(VatMath::saleLine(false, 54000.0, 19.0))->toEqual(['subtotal' => 54000.0, 'tax' => 10260.0, 'subtotal_cents' => 5_400_000, 'tax_cents' => 1_026_000]);
     });
 
     it('stores the base as the subtotal when the IVA is included', function () {
-        expect(VatMath::saleLine(true, 54000.0, 19.0))->toEqual(['subtotal' => 45378.15, 'tax' => 8621.85]);
+        expect(VatMath::saleLine(true, 54000.0, 19.0))->toEqual(['subtotal' => 45378.15, 'tax' => 8621.85, 'subtotal_cents' => 4_537_815, 'tax_cents' => 862_185]);
     });
 });
 

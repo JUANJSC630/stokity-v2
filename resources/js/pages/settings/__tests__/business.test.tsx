@@ -28,6 +28,7 @@ vi.mock('@inertiajs/react', async () => {
             const [data, setAll] = React.useState(initial);
             const snapshot = React.useRef(data);
             snapshot.current = data;
+            const transformer = React.useRef<(data: Record<string, unknown>) => Record<string, unknown>>((value) => value);
             return {
                 data,
                 errors: env.errors,
@@ -40,7 +41,10 @@ vi.mock('@inertiajs/react', async () => {
                     }
                 },
                 clearErrors: vi.fn(),
-                post: (url: string, options?: unknown) => env.post(url, options, snapshot.current),
+                transform: (fn: (data: Record<string, unknown>) => Record<string, unknown>) => {
+                    transformer.current = fn;
+                },
+                post: (url: string, options?: unknown) => env.post(url, options, transformer.current(snapshot.current)),
             };
         },
     };
@@ -132,7 +136,7 @@ describe('Business settings', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Sí, cambiar cómo se cobra' }));
 
         await waitFor(() => expect(env.post).toHaveBeenCalled());
-        expect(env.post.mock.calls[0][2]).toMatchObject({ prices_include_vat: true });
+        expect(env.post.mock.calls[0][2]).toMatchObject({ prices_include_vat: true, confirm_price_mode_change: true });
     });
 
     it('does not save anything when the change of prices is declined', async () => {

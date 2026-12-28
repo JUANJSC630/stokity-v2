@@ -186,7 +186,7 @@ class BillPayloadBuilder
     }
 
     /**
-     * @return array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}
+     * @return array{item: array<string, mixed>, residual_cents: int, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}
      */
     /** What a line at 0 % was when it was sold; for an older line, what the product or the business says now. */
     private function treatmentOf(SaleProduct $line, EinvoicingAccount $account): VatTreatment
@@ -210,26 +210,42 @@ class BillPayloadBuilder
         }
 
         $quantity = $units ?? (int) $line->quantity;
-        $unitCents = $includesVat ? VatMath::split(self::cents($line->price), $rate)['base_cents'] : self::cents($line->price);
-        $baseCents = $unitCents * $quantity;
+        $residualCents = 0;
+        if ($includesVat) {
+            // The base of the whole line is what the sale says; the unit price is that base rounded up to the cent
+            // and what the rounding adds goes out as a discount of the line, so the line is worth its base exactly.
+            $baseCents = VatMath::split(self::cents($line->price) * $quantity, $rate)['base_cents'];
+            $unitCents = (int) ceil($baseCents / $quantity);
+            $residualCents = $unitCents * $quantity - $baseCents;
+        } else {
+            $unitCents = self::cents($line->price);
+            $baseCents = $unitCents * $quantity;
+        }
         // Excluded: outside the tax, no IVA element at all. Exempt and taxed carry IVA, the exempt one at 0 %.
         $excluded = ! $account->is_vat_responsible || ($rate === 0.0 && $this->treatmentOf($line, $account) === VatTreatment::Excluded);
         $rateOrNull = $excluded ? null : (int) $rate;
         $grossCents = $baseCents + DiscountSpread::taxCents($baseCents, $rateOrNull);
 
+        $item = [
+            'code_reference' => mb_substr((string) ($product?->code ?: $line->product_id), 0, 50),
+            'name' => mb_substr((string) ($product?->name ?? 'Producto'), 0, 250),
+            'quantity' => number_format($quantity, 2, '.', ''),
+            'discount_rate' => '0.00',
+            'price' => self::money($unitCents),
+            'unit_measure_code' => '94',
+            'standard_code' => '999',
+            'taxes' => $rateOrNull === null
+                ? [['is_excluded' => true]]
+                : [['code' => '01', 'rate' => number_format($rateOrNull, 2, '.', '')]],
+        ];
+        if ($residualCents > 0) {
+            $item['discount_amount'] = self::money($residualCents);
+            unset($item['discount_rate']);
+        }
+
         return [
-            'item' => [
-                'code_reference' => mb_substr((string) ($product?->code ?: $line->product_id), 0, 50),
-                'name' => mb_substr((string) ($product?->name ?? 'Producto'), 0, 250),
-                'quantity' => number_format($quantity, 2, '.', ''),
-                'discount_rate' => '0.00',
-                'price' => self::money($unitCents),
-                'unit_measure_code' => '94',
-                'standard_code' => '999',
-                'taxes' => $rateOrNull === null
-                    ? [['is_excluded' => true]]
-                    : [['code' => '01', 'rate' => number_format($rateOrNull, 2, '.', '')]],
-            ],
+            'item' => $item,
+            'residual_cents' => $residualCents,
             'base_cents' => $baseCents,
             'rate' => $rateOrNull,
             'gross_cents' => $grossCents,
@@ -238,8 +254,8 @@ class BillPayloadBuilder
     }
 
     /**
-     * @param  list<array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>  $lines
-     * @return list<array{item: array<string, mixed>, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>
+     * @param  list<array{item: array<string, mixed>, residual_cents: int, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>  $lines
+     * @return list<array{item: array<string, mixed>, residual_cents: int, base_cents: int, rate: int|null, gross_cents: int, total_cents: int}>
      */
     private function spreadDiscount(array $lines, int $totalCents): array
     {
@@ -251,7 +267,7 @@ class BillPayloadBuilder
 
         foreach (DiscountSpread::over($lines, $totalCents) as $index => $share) {
             if ($share['discount_cents'] > 0) {
-                $lines[$index]['item']['discount_amount'] = self::money($share['discount_cents']);
+                $lines[$index]['item']['discount_amount'] = self::money($share['discount_cents'] + $lines[$index]['residual_cents']);
                 unset($lines[$index]['item']['discount_rate']);
             }
             $lines[$index]['total_cents'] = $lines[$index]['base_cents'] - $share['discount_cents'] + $share['tax_cents'];

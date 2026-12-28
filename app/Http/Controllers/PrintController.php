@@ -428,14 +428,16 @@ class PrintController extends Controller
 
             // ── Products ─────────────────────────────────────────────────────
             // What the customer got back, as stored with the return (taxes and the sale discount included).
-            // Old returns without it fall back to the price of the sale plus the product's tax.
+            // Old returns without it are worked out the way a new one is (SaleRefunds).
             $refunded = 0;
+            $fallback = $saleReturn->products->contains(fn ($product) => $product->pivot->refund_amount === null)
+                ? app(SaleRefunds::class)->refundsOfStoredReturn($sale, $saleReturn)
+                : [];
             foreach ($saleReturn->products as $product) {
                 $qty = (int) $product->pivot->quantity;
-                $saleLine = $sale->saleProducts->firstWhere('product_id', $product->id);
                 $lineTotal = $product->pivot->refund_amount !== null
                     ? (float) $product->pivot->refund_amount
-                    : (float) ($saleLine->price ?? 0) * $qty * ($sale->prices_include_vat ? 1 : 1 + ($product->tax ?? 0) / 100);
+                    : (float) ($fallback[$product->id] ?? 0);
                 $refunded += $lineTotal;
 
                 $this->printItemLine($p, $product->name, $qty, $qty > 0 ? $lineTotal / $qty : 0, $lineTotal, $charsPerLine);
@@ -1087,21 +1089,39 @@ class PrintController extends Controller
         $p->text($sep."\n");
 
         // ── Totals ───────────────────────────────────────────────────────────
-        if (! $sale->prices_include_vat || $cfg['show_tax']) {
-            $this->printTotalRow($p, $sale->prices_include_vat ? 'Base sin IVA:' : 'Subtotal:', $this->formatMoney($sale->net), $cols);
-        }
-
-        if ($cfg['show_tax'] && (float) $sale->tax > 0) {
-            $this->printTotalRow($p, $sale->prices_include_vat ? 'IVA incluido:' : 'Impuesto:', $this->formatMoney($sale->tax), $cols);
-        }
-
-        if ($sale->discount_type !== 'none' && (float) $sale->discount_amount > 0) {
-            $label = 'Descuento:';
-            if ($sale->discount_type === 'percentage') {
-                $pct = number_format($sale->discount_value, 0);
-                $label = $cols < 40 ? "Descto ({$pct}%):" : "Descuento ({$pct}%):";
+        $discountLabel = function () use ($sale, $cols): string {
+            if ($sale->discount_type !== 'percentage') {
+                return 'Descuento:';
             }
-            $this->printTotalRow($p, $label, '- '.$this->formatMoney($sale->discount_amount), $cols);
+            $pct = number_format($sale->discount_value, 0);
+
+            return $cols < 40 ? "Descto ({$pct}%):" : "Descuento ({$pct}%):";
+        };
+
+        if ($sale->prices_include_vat) {
+            // The lines are what each item costs; what the customer saves and the base and IVA inside the total follow from them.
+            $linesTotal = round($sale->saleProducts->sum(fn ($item) => round((float) $item->price * (int) $item->quantity, 2)), 2);
+            $savings = round($linesTotal - (float) $sale->total, 2);
+
+            if ($sale->discount_type !== 'none' && $savings > 0) {
+                $this->printTotalRow($p, $discountLabel(), '- '.$this->formatMoney($savings), $cols);
+            }
+            if ($cfg['show_tax']) {
+                $this->printTotalRow($p, 'Base sin IVA:', $this->formatMoney(round((float) $sale->total - (float) $sale->tax, 2)), $cols);
+                if ((float) $sale->tax > 0) {
+                    $this->printTotalRow($p, 'IVA incluido:', $this->formatMoney($sale->tax), $cols);
+                }
+            }
+        } else {
+            $this->printTotalRow($p, 'Subtotal:', $this->formatMoney($sale->net), $cols);
+
+            if ($cfg['show_tax'] && (float) $sale->tax > 0) {
+                $this->printTotalRow($p, 'Impuesto:', $this->formatMoney($sale->tax), $cols);
+            }
+
+            if ($sale->discount_type !== 'none' && (float) $sale->discount_amount > 0) {
+                $this->printTotalRow($p, $discountLabel(), '- '.$this->formatMoney($sale->discount_amount), $cols);
+            }
         }
 
         $p->text($sep2."\n");

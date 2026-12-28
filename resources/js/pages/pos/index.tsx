@@ -134,6 +134,7 @@ const savedQuoteDiscount = (quote: PendingSale) => ({
         quote.products.map((line) => ({ subtotal: Number(line.subtotal), tax: Number(line.tax) })),
         Boolean(quote.prices_include_vat),
     ),
+    includesVat: Boolean(quote.prices_include_vat),
 });
 
 const SALE_ERROR_TOASTS = ['pos-discount', 'pos-error', ...Array.from({ length: 10 }, (_, i) => `pos-error-${i}`)];
@@ -172,8 +173,7 @@ export default function PosIndex({
 }: Props) {
     const { confirm, dialog } = useConfirm();
     const { auth, business } = usePage<SharedData>().props;
-    const includesVat = Boolean(business?.prices_include_vat);
-    const labels = vatLabels(includesVat);
+    const businessIncludesVat = Boolean(business?.prices_include_vat);
     const { moduleEnabled } = useModules();
     const { can } = usePermissions();
     const canDiscount = can('pos.apply_discount');
@@ -235,7 +235,7 @@ export default function PosIndex({
     // happens to be pre-selected on mount (e.g. no "Consumidor final" seeded,
     // or it was itself marked wholesale) still gets its discount applied
     // without requiring the cashier to reselect it from the dropdown.
-    const quoteDiscounts = useRef(new Map<number, { type: string; value: number; gross: number }>());
+    const quoteDiscounts = useRef(new Map<number, { type: string; value: number; gross: number; includesVat: boolean }>());
     const defaultDiscount = resolveWholesaleDiscount(sortedClients.find((c) => String(c.id) === defaultClientId));
     const [discountType, setDiscountType] = useState<'none' | 'percentage' | 'fixed'>(() => defaultDiscount?.type ?? 'none');
     const [discountValue, setDiscountValue] = useState(() => defaultDiscount?.value ?? '0');
@@ -270,6 +270,9 @@ export default function PosIndex({
     const [pendingSales, setPendingSales] = useState<PendingSale[]>([]);
     const [loadingPending, setLoadingPending] = useState(false);
     const [activePendingId, setActivePendingId] = useState<number | null>(null); // pending sale being completed
+    // A quote is charged the way it was saved, whatever the business says now (the server does the same).
+    const includesVat = (activePendingId === null ? undefined : quoteDiscounts.current.get(activePendingId)?.includesVat) ?? businessIncludesVat;
+    const labels = vatLabels(includesVat);
 
     // Search
     const [query, setQuery] = useState('');
@@ -1724,7 +1727,7 @@ export default function PosIndex({
                                 <div className="space-y-1.5 px-3 py-3 text-sm">
                                     <div className="flex justify-between text-muted-foreground">
                                         <span>{labels.net}</span>
-                                        <span className="tabular-nums">{formatCOP(net)}</span>
+                                        <span className="tabular-nums">{formatCOP(includesVat ? total - tax : net)}</span>
                                     </div>
                                     {tax > 0 && (
                                         <div className="flex justify-between text-muted-foreground">

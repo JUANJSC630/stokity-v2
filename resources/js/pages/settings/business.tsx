@@ -20,7 +20,14 @@ const PRICES_CHANGE_WARNING = {
         'Desde ahora el IVA se suma al precio de cada producto al cobrar. Un producto de $54.000 con IVA de 19 % pasa de cobrarse $54.000 a cobrarse $64.260. Las ventas ya hechas no cambian, y las cotizaciones guardadas se vuelven a calcular al cobrarlas.',
 };
 
-export default function BusinessSettings({ business }: { business: BusinessSetting }) {
+interface PriceModeChange {
+    id: number;
+    user: string | null;
+    to_included: boolean;
+    at: string;
+}
+
+export default function BusinessSettings({ business, priceModeChanges = [] }: { business: BusinessSetting; priceModeChanges?: PriceModeChange[] }) {
     const { confirm, dialog } = useConfirm();
     const savedIncludesVat = business.prices_include_vat ?? false;
     // Current blob URL (if already stored) — used as the default logo_url value
@@ -62,6 +69,8 @@ export default function BusinessSettings({ business }: { business: BusinessSetti
                 return;
             }
         }
+
+        form.transform((data) => ({ ...data, confirm_price_mode_change: data.prices_include_vat !== savedIncludesVat }));
 
         form.post(route('settings.business.update'), {
             forceFormData: true,
@@ -266,6 +275,21 @@ export default function BusinessSettings({ business }: { business: BusinessSetti
                                 Cambia el total que se cobra desde la próxima venta.{' '}
                                 {PRICES_CHANGE_WARNING[form.data.prices_include_vat ? 'included' : 'excluded']}
                             </p>
+                        )}
+                        <InputError message={form.errors.prices_include_vat} />
+                        {priceModeChanges.length > 0 && (
+                            <div className="mt-4">
+                                <p className="text-xs font-medium text-muted-foreground">Últimos cambios</p>
+                                <ul className="mt-1 flex flex-col gap-1 text-xs text-muted-foreground">
+                                    {priceModeChanges.map((change) => (
+                                        <li key={change.id}>
+                                            {new Date(change.at).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
+                                            {change.user ?? 'Usuario eliminado'} pasó de «{change.to_included ? 'IVA aparte' : 'IVA incluido'}» a «
+                                            {change.to_included ? 'IVA incluido' : 'IVA aparte'}»
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
                         )}
                     </SettingsSection>
 

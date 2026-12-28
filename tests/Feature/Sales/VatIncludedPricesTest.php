@@ -3,6 +3,7 @@
 use App\Authorization\DefaultRoleProvisioner;
 use App\Models\Branch;
 use App\Models\BusinessSetting;
+use App\Models\BusinessSettingChange;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\CreditSale;
@@ -76,6 +77,18 @@ function vatSale(array $items, string $type = 'none', float $value = 0, array $o
             'id' => $item[0]->id, 'quantity' => $item[1], 'price' => (float) $item[0]->sale_price, 'subtotal' => 0,
         ], $items),
     ], $overrides))->assertSessionHasNoErrors();
+
+    return Sale::latest('id')->firstOrFail();
+}
+
+/** A quote the way the POS saves it: priced now and remembering how. */
+function vatNewQuote(Product $product): Sale
+{
+    test()->actingAs(test()->admin)->post(route('sales.store'), [
+        'source' => 'pos', 'branch_id' => test()->branch->id, 'client_id' => test()->client->id, 'net' => 0, 'total' => 0,
+        'status' => 'pending', 'discount_type' => 'none', 'discount_value' => 0,
+        'products' => [['id' => $product->id, 'quantity' => 1, 'price' => (float) $product->sale_price, 'subtotal' => 0]],
+    ])->assertSessionHasNoErrors();
 
     return Sale::latest('id')->firstOrFail();
 }
@@ -195,7 +208,7 @@ describe('a business that prices with the IVA included', function () {
 
     it('prices and charges a quote in the same way', function () {
         $product = vatProduct(54000, 19);
-        $quote = Sale::factory()->create(['branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $this->admin->id, 'status' => 'pending']);
+        $quote = vatNewQuote($product);
         $body = [
             'net' => 0, 'total' => 0, 'amount_paid' => 54000, 'change_amount' => 0, 'payment_method' => 'cash', 'discount_type' => 'none', 'discount_value' => 0,
             'products' => [['id' => $product->id, 'quantity' => 1, 'price' => 54000, 'subtotal' => 0]],
@@ -211,7 +224,7 @@ describe('a business that prices with the IVA included', function () {
 
     it('hands the quote back to the POS with the line worth what it costs and how it was priced', function () {
         $product = vatProduct(54000, 19);
-        $quote = Sale::factory()->create(['branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $this->admin->id, 'status' => 'pending']);
+        $quote = vatNewQuote($product);
         $this->actingAs($this->admin)->patch(route('sales.pending.update', $quote), [
             'net' => 0, 'total' => 0, 'discount_type' => 'none', 'discount_value' => 0,
             'products' => [['id' => $product->id, 'quantity' => 2, 'price' => 54000, 'subtotal' => 0]],
@@ -511,7 +524,7 @@ describe('a quote with a discount somebody else gave', function () {
     it('can be charged by a seller at the same value while the business prices with the IVA included', function () {
         vatPricing(true);
         $product = vatProduct(54000, 19);
-        $quote = Sale::factory()->create(['branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $this->admin->id, 'status' => 'pending']);
+        $quote = vatNewQuote($product);
         $body = [
             'net' => 0, 'total' => 0, 'amount_paid' => 48600, 'change_amount' => 0, 'payment_method' => 'cash', 'discount_type' => 'percentage', 'discount_value' => 10,
             'products' => [['id' => $product->id, 'quantity' => 1, 'price' => 54000, 'subtotal' => 0]],
@@ -526,7 +539,7 @@ describe('a quote with a discount somebody else gave', function () {
     it('is refused to a seller when it is worth more than when it was saved', function () {
         vatPricing(true);
         $product = vatProduct(54000, 19);
-        $quote = Sale::factory()->create(['branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $this->admin->id, 'status' => 'pending']);
+        $quote = vatNewQuote($product);
         $this->actingAs($this->admin)->patch(route('sales.pending.update', $quote), [
             'net' => 0, 'total' => 0, 'discount_type' => 'percentage', 'discount_value' => 30,
             'products' => [['id' => $product->id, 'quantity' => 1, 'price' => 54000, 'subtotal' => 0]],
@@ -536,5 +549,279 @@ describe('a quote with a discount somebody else gave', function () {
             'amount_paid' => 999999, 'change_amount' => 0, 'payment_method' => 'cash', 'net' => 0, 'total' => 0, 'discount_type' => 'percentage', 'discount_value' => 30,
             'products' => [['id' => $product->id, 'quantity' => 2, 'price' => 54000, 'subtotal' => 0]],
         ])->assertSessionHasErrors('discount_value');
+    });
+});
+
+describe('the ticket on paper says what the ticket on screen says', function () {
+    function vatDiscountedSale(): Sale
+    {
+        return vatSale([[vatProduct(11900, 19), 1], [vatProduct(5000, 0), 2]], 'fixed', 1000);
+    }
+
+    it('prints each line for what it costs and then the saving, the base and the IVA, in both widths', function (int $width) {
+        vatPricing(true);
+        $sale = vatDiscountedSale();
+
+        $bytes = (string) base64_decode((string) test()->actingAs(test()->admin)->getJson(route('print.receipt', [$sale, 'width' => $width]))->assertOk()->json('data'), true);
+
+        expect($sale->total)->toEqual(20900)
+            ->and($bytes)->toContain('11.900')->toContain('10.000')
+            ->toContain('Descuento:')->toContain('1.000')
+            ->toContain('Base sin IVA:')->toContain((string) number_format((float) $sale->total - (float) $sale->tax, 0, ',', '.'))
+            ->toContain('IVA incluido:')->toContain('TOTAL:')->toContain('20.900')
+            ->not->toContain('Subtotal:')->not->toContain('Impuesto:');
+    })->with([58, 80]);
+
+    it('lets the lines add up to the total, with the saving, when the tax is not shown', function (int $width) {
+        vatPricing(true);
+        $this->settings->refresh()->update(['ticket_config' => ['show_tax' => false]]);
+        $sale = vatDiscountedSale();
+
+        $bytes = (string) base64_decode((string) test()->actingAs(test()->admin)->getJson(route('print.receipt', [$sale, 'width' => $width]))->assertOk()->json('data'), true);
+
+        expect($bytes)->toContain('11.900')->toContain('10.000')->toContain('Descuento:')->toContain('1.000')->toContain('20.900')
+            ->not->toContain('Base sin IVA')->not->toContain('IVA incluido')->not->toContain('Subtotal:');
+    })->with([58, 80]);
+
+    it('keeps the ticket of a business that prices with the IVA on top as it was', function (int $width) {
+        vatPricing(false);
+        $sale = vatDiscountedSale();
+
+        $bytes = (string) base64_decode((string) test()->actingAs(test()->admin)->getJson(route('print.receipt', [$sale, 'width' => $width]))->assertOk()->json('data'), true);
+
+        expect($bytes)->toContain('Subtotal:')->toContain('Impuesto:')->toContain('Descuento:')->not->toContain('Base sin IVA');
+    })->with([58, 80]);
+});
+
+describe('a quote keeps the way it was priced', function () {
+    function vatQuote(Product $product, int $quantity = 1, string $type = 'none', float $value = 0): Sale
+    {
+        $quote = vatNewQuote($product);
+        test()->actingAs(test()->admin)->patch(route('sales.pending.update', $quote), [
+            'net' => 0, 'total' => 0, 'discount_type' => $type, 'discount_value' => $value,
+            'products' => [['id' => $product->id, 'quantity' => $quantity, 'price' => (float) $product->sale_price, 'subtotal' => 0]],
+        ])->assertSessionHasNoErrors();
+
+        return $quote->fresh();
+    }
+
+    function vatCharge(Sale $quote, Product $product, User $by, int $quantity = 1, string $type = 'none', float $value = 0): void
+    {
+        test()->actingAs($by)->post(route('sales.complete', $quote), [
+            'net' => 0, 'total' => 0, 'amount_paid' => 999_999_999, 'change_amount' => 0, 'payment_method' => 'cash', 'discount_type' => $type, 'discount_value' => $value,
+            'products' => [['id' => $product->id, 'quantity' => $quantity, 'price' => (float) $product->sale_price, 'subtotal' => 0]],
+        ])->assertSessionHasNoErrors();
+    }
+
+    it('charges what was quoted with the IVA on top after the business moved to the IVA included', function () {
+        vatPricing(false);
+        $product = vatProduct(54000, 19);
+        $quote = vatQuote($product);
+        expect((float) $quote->total)->toBe(64260.0);
+
+        vatPricing(true);
+        vatCharge($quote, $product, $this->admin);
+
+        expect(vatMoney($quote->fresh()))->toBe(['net' => 54000.0, 'discount' => 0.0, 'tax' => 10260.0, 'total' => 64260.0])
+            ->and($quote->fresh()->prices_include_vat)->toBeFalse()
+            ->and((float) $quote->fresh()->saleProducts()->firstOrFail()->subtotal)->toBe(54000.0);
+    });
+
+    it('charges what was quoted with the IVA included after the business moved to the IVA on top', function () {
+        vatPricing(true);
+        $product = vatProduct(54000, 19);
+        $quote = vatQuote($product);
+
+        vatPricing(false);
+        vatCharge($quote, $product, $this->admin);
+
+        expect(vatMoney($quote->fresh()))->toBe(['net' => 45378.15, 'discount' => 0.0, 'tax' => 8621.85, 'total' => 54000.0])
+            ->and($quote->fresh()->prices_include_vat)->toBeTrue();
+    });
+
+    it('edits a quote in the way it was saved', function () {
+        vatPricing(false);
+        $product = vatProduct(54000, 19);
+        $quote = vatQuote($product);
+
+        vatPricing(true);
+        $edited = vatQuote($product, 2);
+        $this->actingAs($this->admin)->patch(route('sales.pending.update', $quote), [
+            'net' => 0, 'total' => 0, 'discount_type' => 'none', 'discount_value' => 0,
+            'products' => [['id' => $product->id, 'quantity' => 2, 'price' => 54000, 'subtotal' => 0]],
+        ])->assertSessionHasNoErrors();
+
+        expect(vatMoney($quote->fresh()))->toBe(['net' => 108000.0, 'discount' => 0.0, 'tax' => 20520.0, 'total' => 128520.0])
+            ->and($quote->fresh()->prices_include_vat)->toBeFalse()
+            ->and($edited->prices_include_vat)->toBeTrue();
+    });
+
+    it('measures the cap and the exemption of the discount on the same base it charges', function () {
+        vatPricing(false);
+        $product = vatProduct(54000, 19);
+        $quote = vatQuote($product, 1, 'percentage', 10);
+
+        vatPricing(true);
+        vatCharge($quote, $product, $this->seller, 1, 'percentage', 10);
+
+        expect((float) $quote->fresh()->total)->toBe(57834.0)->and($quote->fresh()->status)->toBe('completed');
+    });
+});
+
+describe('changing how the business prices', function () {
+    it('asks for an explicit confirmation when the business already sold, and does not change without it', function () {
+        vatSale([[vatProduct(54000, 19), 1]]);
+
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Acme', 'prices_include_vat' => true])->assertSessionHasErrors('prices_include_vat');
+        expect($this->settings->fresh()->prices_include_vat)->toBeFalse();
+
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Acme', 'prices_include_vat' => true, 'confirm_price_mode_change' => false])->assertSessionHasErrors('prices_include_vat');
+        expect($this->settings->fresh()->prices_include_vat)->toBeFalse();
+
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Acme', 'prices_include_vat' => true, 'confirm_price_mode_change' => true])->assertSessionHasNoErrors();
+        expect($this->settings->fresh()->prices_include_vat)->toBeTrue();
+    });
+
+    it('needs no confirmation to repeat the value it already has, nor when nothing was sold', function () {
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Acme', 'prices_include_vat' => false])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Acme', 'prices_include_vat' => true])->assertSessionHasNoErrors();
+
+        expect($this->settings->fresh()->prices_include_vat)->toBeTrue()
+            ->and(BusinessSettingChange::count())->toBe(1);
+    });
+
+    it('logs who changed it, when and from what to what, and shows it on the page', function () {
+        vatSale([[vatProduct(54000, 19), 1]]);
+
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Acme', 'prices_include_vat' => true, 'confirm_price_mode_change' => true]);
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Acme', 'prices_include_vat' => false, 'confirm_price_mode_change' => true]);
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Otro nombre', 'prices_include_vat' => false]);
+
+        $changes = BusinessSettingChange::orderBy('id')->get();
+
+        expect($changes)->toHaveCount(2)
+            ->and([$changes[0]->user_id, $changes[0]->old_value, $changes[0]->new_value, $changes[0]->field])->toBe([$this->admin->id, '0', '1', 'prices_include_vat'])
+            ->and([$changes[1]->old_value, $changes[1]->new_value])->toBe(['1', '0']);
+
+        $this->actingAs($this->admin)->get(route('settings.business'))
+            ->assertInertia(fn ($page) => $page->has('priceModeChanges', 2)->where('priceModeChanges.0.to_included', false)->where('priceModeChanges.0.user', $this->admin->name));
+    });
+
+    it('does not log a save that leaves it as it was', function () {
+        $this->actingAs($this->admin)->post(route('settings.business.update'), ['name' => 'Acme', 'prices_include_vat' => false]);
+
+        expect(BusinessSettingChange::count())->toBe(0);
+    });
+});
+
+describe('the electronic invoice of a price with the IVA included', function () {
+    it('is worth the net of the sale to the cent, line by line, however many units there are', function () {
+        vatPricing(true);
+        $sale = vatSale([[vatProduct(9999, 19), 300], [vatProduct(1234, 5), 77], [vatProduct(333, 0), 9], [vatProduct(10001, 19), 13]]);
+
+        ['payload' => $payload] = app(BillPayloadBuilder::class)->build($sale, EinvoicingAccount::factory()->make(), 1, 'REF');
+
+        $baseCents = 0;
+        foreach ($payload['items'] as $item) {
+            $baseCents += (int) round(((float) $item['price'] * (float) $item['quantity'] - (float) ($item['discount_amount'] ?? 0)) * 100);
+        }
+
+        expect($baseCents)->toBe((int) round((float) $sale->net * 100))
+            ->and(abs((float) $payload['cash_rounding_amount']))->toBeLessThan(0.1);
+    });
+
+    it('keeps the credit within its tolerance with many units', function () {
+        vatPricing(true);
+        $credit = vatCredit('due_date', vatProduct(9999, 19), 300);
+
+        ['payload' => $payload] = app(BillPayloadBuilder::class)->build(Sale::firstOrFail(), EinvoicingAccount::factory()->make(), 1, 'REF');
+
+        expect((float) $credit->total_amount)->toBe(2999700.0)->and($payload['payment_details'][0]['amount'])->toBe('2999700.00');
+    });
+});
+
+describe('a credit sold at once with the IVA included', function () {
+    it('adds up to the cent, net + IVA = total, with several lines', function () {
+        vatPricing(true);
+        $products = [vatProduct(9999, 19), vatProduct(1234, 5), vatProduct(333, 0), vatProduct(10001, 19)];
+        $this->actingAs($this->admin)->post(route('credits.store'), [
+            'type' => 'installments', 'client_id' => $this->client->id, 'branch_id' => $this->branch->id, 'installments_count' => 2, 'due_date' => now()->addMonth()->toDateString(),
+            'items' => array_map(fn (Product $product, int $quantity) => ['product_id' => $product->id, 'quantity' => $quantity, 'unit_price' => (float) $product->sale_price, 'subtotal' => 0], $products, [3, 7, 11, 13]),
+        ])->assertSessionHasNoErrors();
+        $sale = Sale::firstOrFail();
+
+        expect((int) round((float) $sale->net * 100) + (int) round((float) $sale->tax * 100))->toBe((int) round((float) $sale->total * 100))
+            ->and((float) $sale->total)->toBe((float) CreditSale::firstOrFail()->total_amount)
+            ->and(round((float) $sale->saleProducts->sum('subtotal'), 2))->toBe((float) $sale->net);
+    });
+});
+
+describe('what a business starts with', function () {
+    it('is the IVA included for the businesses that are created, by any real path', function () {
+        $provisioned = app(TenantProvisioner::class)->create(['business_name' => 'Nuevo', 'admin_name' => 'Ana', 'admin_email' => 'ana2@nuevo.test', 'admin_password' => 'secret-pass-123']);
+        $lazy = Tenant::create(['name' => 'Perezoso', 'slug' => 'perezoso', 'status' => 'active']);
+
+        expect(app(TenantManager::class)->runAs($provisioned, fn () => BusinessSetting::getSettings()->prices_include_vat))->toBeTrue()
+            ->and(app(TenantManager::class)->runAs($lazy, fn () => BusinessSetting::getSettings()->prices_include_vat))->toBeTrue()
+            ->and(BusinessSetting::defaultsForNewTenant())->toBe(['currency_symbol' => '$', 'prices_include_vat' => true]);
+    });
+
+    it('stays with the IVA on top for a business that already sold and has no settings row', function () {
+        $old = Tenant::create(['name' => 'Viejo', 'slug' => 'viejo', 'status' => 'active']);
+        app(TenantManager::class)->runAs($old, function () use (&$sold) {
+            $sold = Sale::factory()->create(['branch_id' => Branch::factory()->create()->id, 'client_id' => Client::factory()->create()->id, 'seller_id' => User::factory()->create()->id]);
+        });
+
+        expect(app(TenantManager::class)->runAs($old, fn () => BusinessSetting::getSettings()->prices_include_vat))->toBeFalse();
+    });
+
+    it('does not touch a business whose settings already exist', function () {
+        expect($this->settings->fresh()->prices_include_vat)->toBeFalse()
+            ->and(BusinessSetting::getSettings()->prices_include_vat)->toBeFalse();
+    });
+});
+
+describe('the return of an old sale that stored no refund', function () {
+    it('is worked out like a new one, with the discount, in a sale priced with the IVA included', function () {
+        vatPricing(true);
+        $product = vatProduct(54000, 19);
+        $other = vatProduct(1234, 5);
+        $sale = vatSale([[$product, 3], [$other, 2]], 'percentage', 7.5);
+        $this->actingAs($this->admin)->post(route('sales.returns.store', $sale), ['products' => [['product_id' => $product->id, 'quantity' => 1]]])->assertRedirect();
+        $this->actingAs($this->admin)->post(route('sales.returns.store', $sale), ['products' => [['product_id' => $product->id, 'quantity' => 2], ['product_id' => $other->id, 'quantity' => 1]]])->assertRedirect();
+        $returns = $sale->saleReturns()->orderBy('id')->get();
+        $stored = SaleReturnProduct::orderBy('id')->get()->map(fn ($line) => (float) $line->refund_amount)->all();
+        SaleReturnProduct::query()->update(['refund_amount' => null]);
+
+        $second = app(App\Services\SaleRefunds::class)->refundsOfStoredReturn($sale->fresh(), $returns[1]->fresh('products'));
+        $bytes = (string) base64_decode((string) $this->actingAs($this->admin)->getJson(route('print.return-receipt', $returns[1]))->assertOk()->json('data'), true);
+
+        expect((float) $second[$product->id])->toBe($stored[1])->and((float) $second[$other->id])->toBe($stored[2])
+            ->and($bytes)->toContain(number_format($stored[1] + $stored[2], 0, ',', '.'));
+
+        $this->actingAs($this->admin)->get(route('sales.show', $sale))
+            ->assertInertia(fn ($page) => $page->where('sale.saleReturns.1.products.0.pivot.refund_amount', fn ($amount) => (float) $amount === $stored[1]));
+    });
+});
+
+describe('the reports of a business that changed how it prices', function () {
+    it('add up by product and by category to the net of the sales, with both ways of pricing in the same period', function () {
+        $product = vatProduct(54000, 19);
+        $cheap = vatProduct(1234, 5);
+        $free = vatProduct(500, 0);
+        vatPricing(false);
+        vatSale([[$product, 2], [$cheap, 3]], 'percentage', 5);
+        vatPricing(true);
+        vatSale([[$product, 1], [$cheap, 7], [$free, 4]], 'fixed', 900);
+        vatSale([[$free, 3]]);
+
+        $filters = ['date_from' => now('America/Bogota')->toDateString(), 'date_to' => now('America/Bogota')->toDateString(), 'branch_id' => null, 'seller_id' => null, 'category_id' => null, 'status' => 'completed', 'tenant_id' => $this->tenant->id];
+        $service = app(App\Services\ReportQueryService::class);
+
+        $net = $service->getSalesSummary($filters)['current']['net_amount'];
+
+        expect(round((float) $service->getTopProducts($filters, 50)->sum('total_amount'), 2))->toBe(round($net, 2))
+            ->and(round((float) $service->getProductsByCategory($filters)->sum('total_amount'), 2))->toBe(round($net, 2))
+            ->and(round((float) $service->getProductsPerformance($filters)->sum('sold_amount'), 2))->toBe(round($net, 2));
     });
 });
