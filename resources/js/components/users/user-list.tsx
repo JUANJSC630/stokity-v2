@@ -31,7 +31,7 @@ export function UserCards({ users }: UserListProps) {
                                 <span className="truncate text-[15px] leading-tight font-semibold">{user.name}</span>
                                 <span className="truncate text-xs text-muted-foreground">{user.email}</span>
                                 <span className="flex flex-wrap items-center gap-1.5">
-                                    <RoleBadge role={user.role} className="px-2 py-0.5" />
+                                    <RoleBadge role={user.role} roleName={user.role_name} className="px-2 py-0.5" />
                                     {!active(user) && <UserStatusPill active={false} className="px-2 py-0.5" />}
                                     <span className="text-xs text-muted-foreground">{user.branch?.name || 'Sin sucursal'}</span>
                                 </span>
@@ -94,7 +94,7 @@ export function UserTable({ users }: UserListProps) {
                         </td>
                         <td className="max-w-64 truncate px-3 py-3 text-muted-foreground">{user.email}</td>
                         <td className="px-3 py-3">
-                            <RoleBadge role={user.role} />
+                            <RoleBadge role={user.role} roleName={user.role_name} />
                         </td>
                         <td className="px-3 py-3">
                             <UserStatusPill active={active(user)} />

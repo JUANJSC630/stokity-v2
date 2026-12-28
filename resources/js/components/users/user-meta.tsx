@@ -13,16 +13,19 @@ const ROLE_PILL_CLASS: Record<string, string> = {
     vendedor: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
 };
 
-export function RoleBadge({ role, className }: { role: string; className?: string }) {
+export function RoleBadge({ role, roleName, className }: { role: string; roleName?: string | null; className?: string }) {
+    const label = roleName ?? ROLE_LABELS[role] ?? role;
+    const tone = ROLE_PILL_CLASS[(roleName ?? role).toLowerCase()];
+
     return (
         <span
             className={cn(
                 'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap',
-                ROLE_PILL_CLASS[role] ?? 'bg-muted text-muted-foreground',
+                tone ?? 'bg-muted text-muted-foreground',
                 className,
             )}
         >
-            {ROLE_LABELS[role] ?? role}
+            {label}
         </span>
     );
 }

@@ -93,7 +93,7 @@ export default function ShowUser({ user }: Props) {
                     <p className="mt-0.5 truncate text-sm text-muted-foreground">{user.email}</p>
 
                     <div className="mt-4 flex flex-wrap justify-center gap-2">
-                        <RoleBadge role={user.role} className="px-3 py-1.5" />
+                        <RoleBadge role={user.role} roleName={user.role_name} className="px-3 py-1.5" />
                         <UserStatusPill active={user.status} className="px-3 py-1.5" />
                     </div>
 

@@ -235,6 +235,14 @@ class User extends Authenticatable
         return $this->isSuperAdmin() ? null : $this->roles->sortBy('id')->pluck('name')->first();
     }
 
+    /**
+     * Appended on demand (`append('role_name')`) by the user screens; eager load `roles` first.
+     */
+    public function getRoleNameAttribute(): ?string
+    {
+        return $this->roleName();
+    }
+
     /** Whether the permission belongs to an optional module the current tenant has off. */
     private function isHiddenByFeature(string $permission): bool
     {
