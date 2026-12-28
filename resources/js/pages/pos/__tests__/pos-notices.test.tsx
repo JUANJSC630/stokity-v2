@@ -358,3 +358,30 @@ describe('lost stock race', () => {
         await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith('pos-error-0'));
     });
 });
+
+describe('shortcuts panel', () => {
+    it('opens with ? and closes with Escape without clearing the search', async () => {
+        renderPos();
+        search('FRE-1');
+        await screen.findByRole('option', { name: /Agregar Producto fresco/ }, { timeout: 2000 });
+
+        fireEvent.keyDown(window, { key: '?' });
+        expect(screen.getByText('Atajos de teclado')).toBeInTheDocument();
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+
+        expect(screen.queryByText('Atajos de teclado')).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Buscar producto')).toHaveValue('FRE-1');
+        expect(screen.getByRole('option', { name: /Agregar Producto fresco/ })).toBeInTheDocument();
+    });
+
+    it('still clears the search with Escape once the panel is closed', async () => {
+        renderPos();
+        search('FRE-1');
+        await screen.findByRole('option', { name: /Agregar Producto fresco/ }, { timeout: 2000 });
+
+        fireEvent.keyDown(screen.getByLabelText('Buscar producto'), { key: 'Escape' });
+
+        await waitFor(() => expect(screen.getByLabelText('Buscar producto')).toHaveValue(''));
+    });
+});

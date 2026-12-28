@@ -1084,6 +1084,11 @@ export default function PosIndex({
                 searchRef.current?.focus();
                 return;
             }
+            if (e.key === 'Escape' && showShortcuts) {
+                e.preventDefault();
+                setShowShortcuts(false);
+                return;
+            }
             if (e.key === 'Escape' && document.activeElement === searchRef.current) {
                 lastSubmitted.current = null;
                 scanPrefix.current = null;
@@ -1156,6 +1161,7 @@ export default function PosIndex({
         cyclePayment,
         drugSheetOn,
         openDrugSheet,
+        showShortcuts,
     ]);
 
     // A new list of results starts on its first product.

@@ -37,7 +37,7 @@ export function CategoryChips({ chips }: CategoryChipsProps) {
         <div
             role="toolbar"
             aria-label="Filtrar por categoría"
-            className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden"
+            className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] 2xl:mx-0 2xl:flex-wrap 2xl:overflow-visible 2xl:px-0 [&::-webkit-scrollbar]:hidden"
         >
             {chips.map((chip, index) => (
                 <button
