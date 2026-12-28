@@ -12,7 +12,7 @@ export default function AppSidebarLayout({
     children,
     breadcrumbs = [],
     headerActions,
-    collapseSidebarOnTablet,
+    collapseSidebarOnTablet = true,
 }: PropsWithChildren<{ breadcrumbs?: BreadcrumbItem[]; headerActions?: ReactNode; collapseSidebarOnTablet?: boolean }>) {
     return (
         <AppShell variant="sidebar" collapseOnTablet={collapseSidebarOnTablet}>
