@@ -182,14 +182,15 @@ class BusinessSetting extends Model
     }
 
     /**
-     * What a business starts with, the one place that says so: the symbol of the currency and the IVA included in its
-     * prices. A business that already sold something is not new, so it keeps the IVA on top, as it was charged.
+     * What a business that is created now starts with, the one place that says so: the symbol of the currency and the
+     * IVA included in its prices. Only the provisioner creates new businesses; a row created any other way (lazily,
+     * for a business that never had one) pre-dates this setting and keeps the IVA on top.
      *
      * @return array{currency_symbol: string, prices_include_vat: bool}
      */
-    public static function defaultsForNewTenant(bool $alreadySold = false): array
+    public static function defaultsForNewTenant(): array
     {
-        return ['currency_symbol' => '$', 'prices_include_vat' => ! $alreadySold];
+        return ['currency_symbol' => '$', 'prices_include_vat' => true];
     }
 
     /**
@@ -212,7 +213,8 @@ class BusinessSetting extends Model
             // auto-stamps tenant_id from the current tenant context.
             return static::first() ?? static::create([
                 'name' => config('app.name', 'Mi Negocio'),
-                ...self::defaultsForNewTenant(Sale::withTrashed()->exists()),
+                'currency_symbol' => '$',
+                'prices_include_vat' => false,
             ]);
         });
     }

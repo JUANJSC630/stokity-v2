@@ -131,6 +131,11 @@ describe('Business settings', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
 
         expect(await screen.findByText('¿Cobrar con el IVA incluido en el precio?')).toBeInTheDocument();
+        const dialogText = screen.getByRole('dialog').textContent ?? '';
+        expect(dialogText).toContain(
+            'las cotizaciones y los apartados abiertos conservan su modo y su precio cotizado: el cambio vale para las ventas nuevas',
+        );
+        expect(dialogText).not.toContain('se vuelven a calcular');
         expect(env.post).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByRole('button', { name: 'Sí, cambiar cómo se cobra' }));

@@ -431,7 +431,7 @@ class PrintController extends Controller
             // Old returns without it are worked out the way a new one is (SaleRefunds).
             $refunded = 0;
             $fallback = $saleReturn->products->contains(fn ($product) => $product->pivot->refund_amount === null)
-                ? app(SaleRefunds::class)->refundsOfStoredReturn($sale, $saleReturn)
+                ? (app(SaleRefunds::class)->refundsOfStoredReturns($sale)[$saleReturn->id] ?? [])
                 : [];
             foreach ($saleReturn->products as $product) {
                 $qty = (int) $product->pivot->quantity;

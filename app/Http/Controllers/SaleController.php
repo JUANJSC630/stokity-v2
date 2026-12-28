@@ -885,6 +885,10 @@ class SaleController extends Controller
      */
     private function buildSaleData(Sale $sale): array
     {
+        $storedLater = $sale->saleReturns->contains(fn ($ret) => $ret->products->contains(fn ($p) => $p->pivot->refund_amount === null))
+            ? app(SaleRefunds::class)->refundsOfStoredReturns($sale)
+            : [];
+
         return [
             'id' => $sale->id,
             'branch_id' => $sale->branch_id,
@@ -937,11 +941,7 @@ class SaleController extends Controller
                     'type' => $sp->product->type,
                 ] : null,
             ])->toArray(),
-            'saleReturns' => $sale->saleReturns->map(function ($ret) use ($sale): array {
-                $storedLater = $ret->products->contains(fn ($p) => $p->pivot->refund_amount === null)
-                    ? app(SaleRefunds::class)->refundsOfStoredReturn($sale, $ret)
-                    : [];
-
+            'saleReturns' => $sale->saleReturns->map(function ($ret) use ($storedLater): array {
                 return [
                     'id' => $ret->id,
                     'reason' => $ret->reason,
@@ -949,7 +949,7 @@ class SaleController extends Controller
                     'products' => $ret->products->map(fn ($p) => [
                         'id' => $p->id,
                         'name' => $p->name,
-                        'pivot' => ['quantity' => $p->pivot->quantity, 'effective_price' => $p->pivot->effective_price, 'refund_amount' => $p->pivot->refund_amount ?? ($storedLater[$p->id] ?? null)],
+                        'pivot' => ['quantity' => $p->pivot->quantity, 'effective_price' => $p->pivot->effective_price, 'refund_amount' => $p->pivot->refund_amount ?? ($storedLater[$ret->id][$p->id] ?? null)],
                     ])->toArray(),
                 ];
             })->toArray(),

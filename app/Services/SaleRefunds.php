@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Sale;
 use App\Models\SaleProduct;
-use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Support\PaymentMethodGroup;
 use Illuminate\Database\Query\Builder;
@@ -52,29 +51,41 @@ class SaleRefunds
     }
 
     /**
-     * What a return gave back when it did not store it (returns older than refund_amount): worked out as a new one
-     * would be, with the units returned before it, so the discount and the way the sale was priced count.
+     * What every return of a sale gave back, for the ones that did not store it (returns older than refund_amount),
+     * worked out once for the whole sale. The figure of a return that already happened is never changed: a sale
+     * priced with the IVA on top gave back the price plus the IVA of the product, as it did then, discount aside;
+     * a sale priced with the IVA included was always returned with a stored refund, and is worked out like a new one.
      *
-     * @return array<int, string> product_id => money refunded, as "12345.67"
+     * @return array<int, array<int, float>> return id => product id => money refunded
      */
-    public function refundsOfStoredReturn(Sale $sale, SaleReturn $return): array
+    public function refundsOfStoredReturns(Sale $sale): array
     {
-        $units = [];
-        foreach ($return->products as $product) {
-            $units[(int) $product->id] = (int) $product->pivot->quantity;
-        }
-
+        $sale->loadMissing(['saleProducts', 'saleReturns.products']);
+        $lines = $sale->saleProducts->keyBy('product_id');
         $before = [];
-        $earlier = SaleReturnProduct::query()
-            ->whereIn('sale_return_id', $sale->saleReturns()->where('id', '<', $return->id)->pluck('id'))
-            ->selectRaw('product_id, SUM(quantity) as units')
-            ->groupBy('product_id')
-            ->pluck('units', 'product_id');
-        foreach ($earlier as $productId => $total) {
-            $before[(int) $productId] = (int) $total;
+        $refunds = [];
+
+        foreach ($sale->saleReturns->sortBy('id') as $return) {
+            $units = [];
+            foreach ($return->products as $product) {
+                $units[(int) $product->id] = (int) $product->pivot->quantity;
+            }
+
+            if ($sale->prices_include_vat) {
+                $refunds[$return->id] = array_map('floatval', $this->refundsFor($sale, $units, $before));
+            } else {
+                $refunds[$return->id] = [];
+                foreach ($return->products as $product) {
+                    $refunds[$return->id][(int) $product->id] = (float) ($lines->get($product->id)->price ?? 0) * $units[(int) $product->id] * (1 + ($product->tax ?? 0) / 100);
+                }
+            }
+
+            foreach ($units as $productId => $quantity) {
+                $before[$productId] = ($before[$productId] ?? 0) + $quantity;
+            }
         }
 
-        return $this->refundsFor($sale, $units, $before);
+        return $refunds;
     }
 
     /**

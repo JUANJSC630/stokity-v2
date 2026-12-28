@@ -20,6 +20,7 @@ use App\Support\VatMath;
 use App\Tenancy\TenantManager;
 use App\Tenancy\TenantProvisioner;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 
@@ -757,22 +758,30 @@ describe('a credit sold at once with the IVA included', function () {
 });
 
 describe('what a business starts with', function () {
-    it('is the IVA included for the businesses that are created, by any real path', function () {
+    it('is the IVA included only for the businesses the provisioner creates', function () {
         $provisioned = app(TenantProvisioner::class)->create(['business_name' => 'Nuevo', 'admin_name' => 'Ana', 'admin_email' => 'ana2@nuevo.test', 'admin_password' => 'secret-pass-123']);
-        $lazy = Tenant::create(['name' => 'Perezoso', 'slug' => 'perezoso', 'status' => 'active']);
 
         expect(app(TenantManager::class)->runAs($provisioned, fn () => BusinessSetting::getSettings()->prices_include_vat))->toBeTrue()
-            ->and(app(TenantManager::class)->runAs($lazy, fn () => BusinessSetting::getSettings()->prices_include_vat))->toBeTrue()
             ->and(BusinessSetting::defaultsForNewTenant())->toBe(['currency_symbol' => '$', 'prices_include_vat' => true]);
     });
 
-    it('stays with the IVA on top for a business that already sold and has no settings row', function () {
+    it('keeps the IVA on top for a business that had no settings row and gets one lazily, sold or not', function () {
+        $lazy = Tenant::create(['name' => 'Perezoso', 'slug' => 'perezoso', 'status' => 'active']);
         $old = Tenant::create(['name' => 'Viejo', 'slug' => 'viejo', 'status' => 'active']);
-        app(TenantManager::class)->runAs($old, function () use (&$sold) {
-            $sold = Sale::factory()->create(['branch_id' => Branch::factory()->create()->id, 'client_id' => Client::factory()->create()->id, 'seller_id' => User::factory()->create()->id]);
-        });
+        app(TenantManager::class)->runAs($old, fn () => Sale::factory()->create(['branch_id' => Branch::factory()->create()->id, 'client_id' => Client::factory()->create()->id, 'seller_id' => User::factory()->create()->id]));
 
-        expect(app(TenantManager::class)->runAs($old, fn () => BusinessSetting::getSettings()->prices_include_vat))->toBeFalse();
+        expect(app(TenantManager::class)->runAs($lazy, fn () => BusinessSetting::getSettings()->prices_include_vat))->toBeFalse()
+            ->and(app(TenantManager::class)->runAs($old, fn () => BusinessSetting::getSettings()->prices_include_vat))->toBeFalse();
+    });
+
+    it('decides nothing and creates nothing from the console or the super admin, without a business', function () {
+        app(TenantManager::class)->forget();
+        $before = BusinessSetting::withoutGlobalScopes()->count();
+
+        $settings = BusinessSetting::getSettings();
+
+        expect((bool) $settings->prices_include_vat)->toBeFalse()
+            ->and(BusinessSetting::withoutGlobalScopes()->count())->toBe($before);
     });
 
     it('does not touch a business whose settings already exist', function () {
@@ -793,7 +802,7 @@ describe('the return of an old sale that stored no refund', function () {
         $stored = SaleReturnProduct::orderBy('id')->get()->map(fn ($line) => (float) $line->refund_amount)->all();
         SaleReturnProduct::query()->update(['refund_amount' => null]);
 
-        $second = app(App\Services\SaleRefunds::class)->refundsOfStoredReturn($sale->fresh(), $returns[1]->fresh('products'));
+        $second = app(App\Services\SaleRefunds::class)->refundsOfStoredReturns($sale->fresh())[$returns[1]->id];
         $bytes = (string) base64_decode((string) $this->actingAs($this->admin)->getJson(route('print.return-receipt', $returns[1]))->assertOk()->json('data'), true);
 
         expect((float) $second[$product->id])->toBe($stored[1])->and((float) $second[$other->id])->toBe($stored[2])
@@ -823,5 +832,59 @@ describe('the reports of a business that changed how it prices', function () {
         expect(round((float) $service->getTopProducts($filters, 50)->sum('total_amount'), 2))->toBe(round($net, 2))
             ->and(round((float) $service->getProductsByCategory($filters)->sum('total_amount'), 2))->toBe(round($net, 2))
             ->and(round((float) $service->getProductsPerformance($filters)->sum('sold_amount'), 2))->toBe(round($net, 2));
+    });
+});
+
+describe('a return that happened before the refund was stored', function () {
+    it('keeps the figure it gave back at the time, in a sale with the IVA on top and a discount', function () {
+        vatPricing(false);
+        $product = vatProduct(54000, 19);
+        $sale = vatSale([[$product, 2]], 'percentage', 10);
+        $this->actingAs($this->admin)->post(route('sales.returns.store', $sale), ['products' => [['product_id' => $product->id, 'quantity' => 1]]])->assertRedirect();
+        $return = $sale->saleReturns()->firstOrFail();
+        SaleReturnProduct::query()->update(['refund_amount' => null]);
+        vatPricing(true);
+
+        $bytes = (string) base64_decode((string) $this->actingAs($this->admin)->getJson(route('print.return-receipt', $return))->assertOk()->json('data'), true);
+
+        expect($bytes)->toContain('64.260')->not->toContain('57.834');
+
+        $this->actingAs($this->admin)->get(route('sales.show', $sale))
+            ->assertInertia(fn ($page) => $page->where('sale.saleReturns.0.products.0.pivot.refund_amount', fn ($amount) => abs((float) $amount - 64260.0) < 0.001));
+    });
+
+    it('works the returns of a sale out in one pass, not one query per return', function () {
+        vatPricing(true);
+        $product = vatProduct(54000, 19);
+        $sale = vatSale([[$product, 4]]);
+        foreach ([1, 2] as $units) {
+            $this->actingAs($this->admin)->post(route('sales.returns.store', $sale), ['products' => [['product_id' => $product->id, 'quantity' => $units]]])->assertRedirect();
+        }
+        SaleReturnProduct::query()->update(['refund_amount' => null]);
+        $admin = $this->admin;
+
+        DB::enableQueryLog();
+        $this->actingAs($admin)->get(route('sales.show', $sale))->assertOk();
+        $withThree = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'sale_return'))->count();
+        DB::disableQueryLog();
+
+        expect($withThree)->toBeLessThanOrEqual(4);
+    });
+});
+
+describe('the credit note of a price with the IVA included', function () {
+    it('keeps the unit price of the invoice it corrects and closes to the cent with what goes back', function () {
+        vatPricing(true);
+        $sale = vatSale([[vatProduct(100, 19), 3]]);
+        $account = EinvoicingAccount::factory()->make();
+        $builder = app(BillPayloadBuilder::class);
+
+        $invoice = $builder->build($sale, $account, 1, 'REF')['payload']['items'][0];
+        $note = $builder->buildCreditNote($sale, $account, 1, 'NC', 'SETP1', 1, [$sale->saleProducts()->firstOrFail()->product_id => 1], 10000, 'Devolución')['payload']['items'][0];
+
+        expect($invoice['price'])->toBe('84.04')
+            ->and($note['price'])->toBe('84.04')
+            ->and($note['discount_amount'])->toBe('0.01')
+            ->and(round((float) $note['price'] * (float) $note['quantity'] - (float) $note['discount_amount'], 2))->toBe(84.03);
     });
 });

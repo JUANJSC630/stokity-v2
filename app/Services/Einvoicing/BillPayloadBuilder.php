@@ -94,7 +94,7 @@ class BillPayloadBuilder
 
     /**
      * The body of POST /v2/credit-notes/validate for units that go back: a partial return (concept 1) or the
-     * annulment of what is left of the invoice (concept 2). The note carries the same prices, IVA and discount
+     * annulment of what is left of the invoice (concept 2). The note carries the same unit prices as the lines of the invoice it corrects, with the same IVA and discount
      * logic as the invoice, and adds up to what the customer gets back, $targetCents, exactly like the invoice
      * adds up to what was paid.
      *
@@ -212,11 +212,15 @@ class BillPayloadBuilder
         $quantity = $units ?? (int) $line->quantity;
         $residualCents = 0;
         if ($includesVat) {
-            // The base of the whole line is what the sale says; the unit price is that base rounded up to the cent
-            // and what the rounding adds goes out as a discount of the line, so the line is worth its base exactly.
-            $baseCents = VatMath::split(self::cents($line->price) * $quantity, $rate)['base_cents'];
-            $unitCents = (int) ceil($baseCents / $quantity);
-            $residualCents = $unitCents * $quantity - $baseCents;
+            // The unit price is the one of the line of the invoice: the base of the whole line the sale says, rounded up
+            // to the cent. A credit note for some of its units keeps that price, and what the rounding adds goes out
+            // as a discount of its line, so every line is worth its base to the cent.
+            $soldUnits = max(1, (int) $line->quantity);
+            $soldBaseCents = VatMath::split(self::cents($line->price) * $soldUnits, $rate)['base_cents'];
+            $unitCents = (int) ceil($soldBaseCents / $soldUnits);
+            $wantedBaseCents = VatMath::split(self::cents($line->price) * $quantity, $rate)['base_cents'];
+            $residualCents = max(0, $unitCents * $quantity - $wantedBaseCents);
+            $baseCents = $unitCents * $quantity - $residualCents;
         } else {
             $unitCents = self::cents($line->price);
             $baseCents = $unitCents * $quantity;

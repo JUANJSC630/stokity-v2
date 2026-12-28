@@ -15,9 +15,9 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Negocio', href: '/settings/busi
 
 const PRICES_CHANGE_WARNING = {
     included:
-        'Desde ahora el precio de cada producto será lo que paga el cliente, con el IVA ya incluido. Un producto de $54.000 con IVA de 19 % pasa de cobrarse $64.260 a cobrarse $54.000. Las ventas ya hechas no cambian, y las cotizaciones guardadas se vuelven a calcular al cobrarlas.',
+        'Desde ahora el precio de cada producto será lo que paga el cliente, con el IVA ya incluido. Un producto de $54.000 con IVA de 19 % pasa de cobrarse $64.260 a cobrarse $54.000. Las ventas ya hechas no cambian, y las cotizaciones y los apartados abiertos conservan su modo y su precio cotizado: el cambio vale para las ventas nuevas.',
     excluded:
-        'Desde ahora el IVA se suma al precio de cada producto al cobrar. Un producto de $54.000 con IVA de 19 % pasa de cobrarse $54.000 a cobrarse $64.260. Las ventas ya hechas no cambian, y las cotizaciones guardadas se vuelven a calcular al cobrarlas.',
+        'Desde ahora el IVA se suma al precio de cada producto al cobrar. Un producto de $54.000 con IVA de 19 % pasa de cobrarse $54.000 a cobrarse $64.260. Las ventas ya hechas no cambian, y las cotizaciones y los apartados abiertos conservan su modo y su precio cotizado: el cambio vale para las ventas nuevas.',
 };
 
 interface PriceModeChange {
