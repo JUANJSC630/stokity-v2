@@ -424,12 +424,64 @@ describe('the discount of a quote when its lines change', function () {
         expect($quote->fresh()->status)->toBe('completed');
     });
 
-    it('keeps a percentage exempt whatever the lines, since it is the same share', function () {
+    it('keeps a percentage exempt only while the sale is not worth more than when it was saved', function () {
         $quote = capBigQuote('percentage', 25);
 
+        $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $quote), capLines(10, 'percentage', 25))->assertSessionHasNoErrors();
         $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $quote), capLines(2, 'percentage', 25))->assertSessionHasNoErrors();
         $this->actingAs($this->vendedor)->post(route('sales.complete', $quote), capLines(2, 'percentage', 25))->assertSessionHasNoErrors();
         expect($quote->fresh()->status)->toBe('completed');
+    });
+
+    it('goes back to the cap when lines are added to a quote with a percentage', function () {
+        $quote = capBigQuote('percentage', 50);
+
+        $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $quote), capLines(11, 'percentage', 50))->assertSessionHasErrors('discount_value');
+        expect(session('errors')->first('discount_value'))->toContain('hasta 10%');
+        $this->actingAs($this->vendedor)->post(route('sales.complete', $quote), capLines(30, 'percentage', 50))->assertSessionHasErrors('discount_value');
+        expect($quote->fresh()->status)->toBe('pending')->and((float) $quote->fresh()->discount_value)->toBe(50.0);
+
+        $this->actingAs($this->administrador)->patch(route('sales.pending.update', $quote), capLines(11, 'percentage', 50))->assertSessionHasNoErrors();
+    });
+});
+
+describe('a line at $0 already accepted in a quote', function () {
+    beforeEach(function () {
+        $this->free = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'sale_price' => 0, 'stock' => 5, 'tax' => 0, 'status' => true, 'type' => 'producto', 'variable_price' => false,
+        ]);
+        $this->quote = Sale::factory()->create([
+            'branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $this->vendedor->id, 'status' => 'pending', 'net' => 10000, 'total' => 10000,
+        ]);
+        $this->quote->saleProducts()->create(['product_id' => $this->product->id, 'quantity' => 1, 'price' => 10000, 'subtotal' => 10000]);
+        $this->quote->saleProducts()->create(['product_id' => $this->free->id, 'quantity' => 1, 'price' => 0, 'subtotal' => 0]);
+        $this->lines = [
+            ['id' => $this->product->id, 'quantity' => 1, 'price' => 10000, 'subtotal' => 1],
+            ['id' => $this->free->id, 'quantity' => 1, 'price' => 0, 'subtotal' => 0],
+        ];
+    });
+
+    it('can still be edited and charged', function () {
+        $body = ['payment_method' => 'cash', 'amount_paid' => 10000, 'change_amount' => 0, 'net' => 1, 'total' => 1, 'discount_type' => 'none', 'discount_value' => 0, 'products' => $this->lines];
+
+        $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $this->quote), $body)->assertSessionHasNoErrors();
+        $this->actingAs($this->vendedor)->post(route('sales.complete', $this->quote), $body)->assertSessionHasNoErrors();
+        expect($this->quote->fresh()->status)->toBe('completed');
+    });
+
+    it('does not let a new line at $0 in, and the credit route refuses it', function () {
+        $other = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'sale_price' => 0, 'stock' => 5, 'tax' => 0, 'status' => true, 'type' => 'producto', 'variable_price' => false,
+        ]);
+        $body = ['payment_method' => 'cash', 'amount_paid' => 10000, 'change_amount' => 0, 'net' => 1, 'total' => 1, 'discount_type' => 'none', 'discount_value' => 0,
+            'products' => [...$this->lines, ['id' => $other->id, 'quantity' => 1, 'price' => 0, 'subtotal' => 0]]];
+
+        $this->actingAs($this->vendedor)->patch(route('sales.pending.update', $this->quote), $body)->assertSessionHasErrors('products.2.price');
+
+        $this->actingAs($this->vendedor)->post(route('credits.store'), [
+            'type' => 'layaway', 'client_id' => $this->client->id, 'branch_id' => $this->branch->id,
+            'items' => [['product_id' => $this->free->id, 'quantity' => 1, 'unit_price' => 0, 'subtotal' => 0]],
+        ])->assertSessionHasErrors('items.0.unit_price');
     });
 });
 

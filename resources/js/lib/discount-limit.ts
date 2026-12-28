@@ -13,7 +13,7 @@ interface DiscountCheck {
 }
 
 /** A cap as people read it, without a trailing ".0": 10 → "10%". */
-export const percentLabel = (percent: number) => `${Number(percent.toFixed(2))}%`;
+export const percentLabel = (percent: number) => `${String(Number(percent.toFixed(2))).replace('.', ',')}%`;
 
 /**
  * Mirrors SalePricingService::discountErrors, which has the last word: why this discount cannot be given, or null.
@@ -45,4 +45,41 @@ export function discountProblem({ lines, type, value, cap, exempt = false }: Dis
     return saleTotals(lines, type, typed).total <= 0
         ? 'El descuento deja la venta en $0. Baja el descuento: una venta con descuento siempre debe cobrar algo.'
         : null;
+}
+
+export interface SavedQuoteDiscount {
+    type: string;
+    value: number;
+    /** What the lines of the quote came to, with IVA, when it was saved. */
+    gross: number;
+}
+
+interface ExemptionCheck {
+    lines: { subtotal: number; tax?: number | null }[];
+    type: DiscountType;
+    value: string | number;
+    /** Percentage of the wholesale client of the sale, when it has one. */
+    wholesaleRate?: number | null;
+    quote?: SavedQuoteDiscount | null;
+}
+
+const toCents = (amount: number) => Math.round(amount * 100);
+
+/**
+ * Mirrors SalePricingService: a discount that is not the user's to decide, so neither the permission nor the cap
+ * applies. Up to the rate of the wholesale client; or the one a quote was saved with, while the sale takes off no more
+ * than then (a percentage while the sale is not worth more, a fixed amount while it is not worth less), compared in
+ * cents as the server does.
+ */
+export function isDiscountExempt({ lines, type, value, wholesaleRate = null, quote = null }: ExemptionCheck): boolean {
+    const typed = Number(value) || 0;
+
+    if (type === 'percentage' && wholesaleRate && wholesaleRate > 0 && Math.round(typed * 1_000_000) <= Math.round(wholesaleRate * 1_000_000)) {
+        return true;
+    }
+    if (!quote || quote.type !== type || toCents(quote.value) !== toCents(typed)) {
+        return false;
+    }
+
+    return type === 'percentage' ? toCents(grossOf(lines)) <= toCents(quote.gross) : toCents(grossOf(lines)) >= toCents(quote.gross);
 }
