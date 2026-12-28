@@ -11,12 +11,13 @@ interface AppShellProps {
 }
 
 export function AppShell({ children, variant = 'header', collapseOnTablet = false }: AppShellProps) {
-    const isOpen = usePage<SharedData>().props.sidebarOpen;
+    const { sidebarOpen: isOpen, sidebarSaved = false } = usePage<SharedData>().props;
     const isTablet = useMediaQuery('(max-width: 1023px)');
-    const collapse = collapseOnTablet && isTablet;
+    const collapse = collapseOnTablet && isTablet && !sidebarSaved;
     const [open, setOpen] = useState(isOpen && !collapse);
 
-    // Follows a tablet that turns, without touching the preference saved in the cookie: only the menu button writes it.
+    // A tablet starts collapsed only while the user has never chosen: once the menu button wrote the cookie, that choice
+    // wins on every page. A tablet that turns is followed without touching the cookie.
     useEffect(() => {
         setOpen(isOpen && !collapse);
     }, [isOpen, collapse]);

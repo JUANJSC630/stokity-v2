@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../app-shell';
 
-vi.mock('@inertiajs/react', () => ({ usePage: () => ({ props: { sidebarOpen: true } }) }));
+const shared = vi.hoisted(() => ({ sidebarOpen: true, sidebarSaved: false }));
+
+vi.mock('@inertiajs/react', () => ({ usePage: () => ({ props: { sidebarOpen: shared.sidebarOpen, sidebarSaved: shared.sidebarSaved } }) }));
 
 const screenOf = { width: 1440, listeners: new Set<() => void>() };
 
@@ -25,6 +27,8 @@ const shell = (collapseOnTablet: boolean) =>
 
 beforeEach(() => {
     screenOf.width = 1440;
+    shared.sidebarOpen = true;
+    shared.sidebarSaved = false;
     screenOf.listeners.clear();
     document.cookie = 'sidebar_state=; max-age=0; path=/';
     vi.stubGlobal('matchMedia', (query: string) => ({
@@ -70,5 +74,45 @@ describe('AppShell', () => {
         fireEvent.click(screen.getByRole('button'));
 
         expect(screen.getByRole('button')).toHaveTextContent('expanded');
+    });
+
+    it('keeps the menu open on a tablet when the user opened it, also after navigating to another page', () => {
+        screenOf.width = 800;
+        const first = shell(true);
+        expect(screen.getByRole('button')).toHaveTextContent('collapsed');
+
+        fireEvent.click(screen.getByRole('button'));
+        expect(screen.getByRole('button')).toHaveTextContent('expanded');
+        expect(document.cookie).toContain('sidebar_state=true');
+        first.unmount();
+
+        shared.sidebarOpen = true;
+        shared.sidebarSaved = true;
+        shell(true);
+
+        expect(screen.getByRole('button')).toHaveTextContent('expanded');
+    });
+
+    it('keeps the menu closed after the user closed it, on a tablet and on a desktop', () => {
+        shared.sidebarOpen = false;
+        shared.sidebarSaved = true;
+
+        screenOf.width = 800;
+        const tablet = shell(true);
+        expect(screen.getByRole('button')).toHaveTextContent('collapsed');
+        tablet.unmount();
+
+        screenOf.width = 1440;
+        shell(true);
+        expect(screen.getByRole('button')).toHaveTextContent('collapsed');
+    });
+
+    it('collapses a tablet only while there is no saved choice', () => {
+        screenOf.width = 800;
+        shared.sidebarSaved = false;
+
+        shell(true);
+
+        expect(screen.getByRole('button')).toHaveTextContent('collapsed');
     });
 });

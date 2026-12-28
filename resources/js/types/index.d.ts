@@ -96,6 +96,8 @@ export interface SharedData {
     auth: Auth;
     ziggy: Config & { location: string };
     sidebarOpen: boolean;
+    /** The user chose open or closed at some point: the cookie exists, and the default for a tablet no longer applies. */
+    sidebarSaved?: boolean;
     flash: {
         success?: string | null;
         error?: string | null;
