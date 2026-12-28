@@ -1844,7 +1844,7 @@ export default function PosIndex({
                                             type="button"
                                             onClick={handleSaveQuote}
                                             disabled={submitting || cart.length === 0 || discountError !== null}
-                                            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-40 md:h-10 md:text-xs dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-40 lg:h-10 lg:text-xs dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
                                         >
                                             <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
                                             <span className="truncate">{activePendingId ? 'Actualizar cotización' : 'Guardar cotización'}</span>
@@ -1865,7 +1865,7 @@ export default function PosIndex({
                                                     setShowCreditModal(true);
                                                 }}
                                                 disabled={submitting || cart.length === 0}
-                                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 transition-colors hover:bg-blue-100 disabled:opacity-40 md:h-10 md:text-xs dark:border-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
+                                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 transition-colors hover:bg-blue-100 disabled:opacity-40 lg:h-10 lg:text-xs dark:border-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
                                             >
                                                 <HandCoins className="size-4 shrink-0" aria-hidden="true" />
                                                 <span className="truncate">Vender a crédito</span>
