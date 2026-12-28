@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { router } from '@inertiajs/react';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 
 interface Product {
@@ -30,15 +30,18 @@ export default function SaleReturnForm({ saleId, products, open, onClose, onSucc
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
 
-    // Actualizar formProducts cuando cambien los productos o cuando se abra el modal
-    React.useEffect(() => {
+    // The form starts clean each time it opens. It must not restart when the page hands over a new array with the same
+    // lines (Inertia re-renders the page with the answer of the server), or the message of that answer would be erased.
+    const latestProducts = useRef(products);
+    latestProducts.current = products;
+    useEffect(() => {
         if (open) {
-            setFormProducts(products.map((p) => ({ ...p, returnQuantity: 0 })));
+            setFormProducts(latestProducts.current.map((p) => ({ ...p, returnQuantity: 0 })));
             setReason('');
             setError(null);
             setSuccess(null);
         }
-    }, [products, open]);
+    }, [open]);
 
     const handleQuantityChange = (id: number, value: number) => {
         setFormProducts(formProducts.map((p) => (p.id === id ? { ...p, returnQuantity: value } : p)));
