@@ -206,9 +206,8 @@ class DrugInfoService
         // LIKE narrows the candidates; the exact comparison below keeps
         // "Vitamina B1" from matching a product that only has "Vitamina B12".
         return Product::query()
-            ->where('status', true)
+            ->visibleInPos($user)
             ->whereKeyNot($product->id)
-            ->when($user->isRestrictedToOwnBranch(), fn (Builder $q) => $q->where('branch_id', $user->branch_id))
             ->whereHas('drugInfo', function (Builder $info) use ($ingredients) {
                 $info->where(function (Builder $any) use ($ingredients) {
                     // The accent-free variant also catches "ACETAMINOFEN" on

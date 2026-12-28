@@ -151,8 +151,28 @@ describe('who can open it', function () {
         $product = sheetProduct($world, 'Advil 400', FULL_SHEET, ['branch_id' => $world['other_branch']->id]);
         $seller = sheetUser($world, ['pos.access', 'sales.create']);
 
-        $this->actingAs($seller)->getJson(route('pos.drug-sheet', $product))->assertForbidden();
+        $this->actingAs($seller)->getJson(route('pos.drug-sheet', $product))->assertNotFound();
         $this->actingAs($world['admin'])->getJson(route('pos.drug-sheet', $product))->assertOk();
+    });
+
+    it('opens exactly what the POS search lists: same rule for a product of another branch and an inactive one', function () {
+        $world = sheetWorld('Droguería Misma Regla');
+        $own = sheetProduct($world, 'Ibuprofeno propio', FULL_SHEET);
+        $other = sheetProduct($world, 'Ibuprofeno otra sede', FULL_SHEET, ['branch_id' => $world['other_branch']->id]);
+        $inactive = sheetProduct($world, 'Ibuprofeno inactivo', FULL_SHEET, ['status' => false]);
+        $seller = sheetUser($world, ['pos.access', 'sales.create']);
+
+        foreach ([$seller, $world['admin']] as $user) {
+            $listed = collect($this->actingAs($user)->getJson(route('api.products.search', ['q' => 'Ibuprofeno']))->assertOk()->json())->pluck('id');
+            foreach ([$own, $other, $inactive] as $product) {
+                $status = $this->actingAs($user)->getJson(route('pos.drug-sheet', $product))->getStatusCode();
+                expect($status === 200)->toBe($listed->contains($product->id), "{$product->name} for user {$user->id}");
+            }
+        }
+
+        $this->actingAs($seller)->getJson(route('pos.drug-sheet', $other))->assertNotFound();
+        $this->actingAs($world['admin'])->getJson(route('pos.drug-sheet', $other))->assertOk();
+        $this->actingAs($world['admin'])->getJson(route('pos.drug-sheet', $inactive))->assertNotFound();
     });
 
     it('sends a visitor to the login', function () {

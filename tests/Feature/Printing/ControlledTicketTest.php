@@ -86,6 +86,22 @@ function controlledTicketLines(Sale $sale, int $width): array
     return explode("\n", mb_convert_encoding((string) $plain, 'UTF-8', 'CP850'));
 }
 
+/** @return list<string> the lines the thermal ticket printed under the product, joined back where the paper wrapped them */
+function controlledTicketBlock(Sale $sale, int $width): array
+{
+    $lines = controlledTicketLines($sale, $width);
+    $start = collect($lines)->search(fn (string $line) => str_starts_with($line, '  Fórmula:'));
+    $block = [];
+    foreach (array_slice($lines, $start) as $line) {
+        if (! str_starts_with($line, '  ')) {
+            break;
+        }
+        $block[] = substr($line, 2);
+    }
+
+    return $block;
+}
+
 describe('the thermal ticket of a controlled product', function () {
     it('prints the prescription number and the lot under the product on both paper widths', function (int $width, int $cols) {
         $sale = sellControlled(['controlled' => 2]);
@@ -135,6 +151,18 @@ describe('the thermal ticket of a controlled product', function () {
         $joined = str_replace("\n  ", '', implode("\n", $lines));
         expect($joined)->toContain('Fórmula:'.$long)->toContain('Lote:LOTE-MUY-LARGO-'.str_repeat('X', 40));
     })->with([[58, 32], [80, 48]]);
+
+    it('wraps the detail of a lot too, when the quantity and the date do not fit the paper', function () {
+        app(TenantManager::class)->runAs($this->world['tenant'], fn () => ProductBatch::query()->where('batch_number', 'L-1')->update(['batch_number' => 'LOTE-'.str_repeat('7', 24), 'quantity_received' => 100_000, 'quantity_remaining' => 100_000]));
+        app(TenantManager::class)->runAs($this->world['tenant'], fn () => Product::query()->whereKey($this->world['controlled']->id)->update(['stock' => 100_017]));
+
+        $sale = sellControlled(['controlled' => 99_999], ['prescription_number' => 'RX-1']);
+
+        foreach (controlledTicketLines($sale, 58) as $line) {
+            expect(mb_strlen($line))->toBeLessThanOrEqual(32);
+        }
+        expect(str_replace("\n  ", ' ', implode("\n", controlledTicketLines($sale, 58))))->toContain('x99.999 vence 28/01/27');
+    });
 
     it('adds no data of the patient: the name stays where the ticket already put it and the document and the prescriber stay out', function () {
         $text = implode("\n", controlledTicketLines(sellControlled(['controlled' => 1]), 80));
@@ -187,34 +215,97 @@ describe('the thermal ticket of a controlled product', function () {
     });
 });
 
-describe('the sale page that feeds the ticket printed from the browser', function () {
-    it('sends the prescription number and the lots with the controlled line only', function () {
+describe('after a return', function () {
+    it('keeps the lots as dispensed and says how many units came back', function () {
+        $sale = sellControlled(['controlled' => 5]);
+        $this->actingAs($this->world['admin'])->post(route('sales.returns.store', $sale), ['products' => [['product_id' => $this->world['controlled']->id, 'quantity' => 2]], 'reason' => 'Error'])->assertSessionHasNoErrors();
+
+        $block = controlledTicketBlock($sale, 58);
+
+        expect($block)->toBe(['Fórmula: RX-2026-001', 'Lote: L-1 x3 vence 28/01/27', 'Lote: L-2 x2 vence 28/12/27', 'Devuelto: 2 de 5']);
+    });
+});
+
+describe('the lines a sale page and a ticket share', function () {
+    it('says the same on the thermal ticket and on the sale page, on both papers', function (int $width) {
         $sale = sellControlled(['controlled' => 5, 'plain' => 1]);
 
         $this->actingAs($this->world['admin'])->get(route('sales.show', $sale))->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('sale.saleProducts.0.dispensing', [
-                'prescription_number' => 'RX-2026-001',
-                'lots' => [
-                    ['batch_number' => 'L-1', 'expires_at' => '2027-01-28', 'quantity' => 3],
-                    ['batch_number' => 'L-2', 'expires_at' => '2027-12-28', 'quantity' => 2],
-                ],
-            ])
-            ->where('sale.saleProducts.1.dispensing', null));
-    });
+            ->where('sale.saleProducts.0.controlled_lines', ['Fórmula: RX-2026-001', 'Lote: L-1 x3 vence 28/01/27', 'Lote: L-2 x2 vence 28/12/27'])
+            ->where('sale.saleProducts.1.controlled_lines', null));
 
-    it('sends nothing of the register beyond the prescription number and the lots', function () {
+        expect(controlledTicketBlock($sale, $width))->toBe(['Fórmula: RX-2026-001', 'Lote: L-1 x3 vence 28/01/27', 'Lote: L-2 x2 vence 28/12/27']);
+    })->with([58, 80]);
+
+    it('uses the latest entry that was not annulled when a line was registered twice', function () {
         $sale = sellControlled(['controlled' => 1]);
+        app(TenantManager::class)->runAs($this->world['tenant'], function () {
+            $first = ControlledDispensing::query()->firstOrFail();
+            $copy = $first->replicate();
+            $copy->prescription_number = 'RX-CORREGIDA';
+            $copy->save();
+            $annulled = $first->replicate();
+            $annulled->prescription_number = 'RX-ANULADA';
+            $annulled->annulled_at = now();
+            $annulled->save();
+        });
 
-        $json = $this->actingAs($this->world['admin'])->get(route('sales.show', $sale))->getContent();
+        $text = implode("\n", controlledTicketLines($sale, 58));
 
-        expect($json)->not->toContain('Dra. Ficticia')->not->toContain('prescriber_name')->not->toContain('patient_document')->not->toContain('patient_name');
-    });
-
-    it('sends nothing while the module is off', function () {
-        $sale = sellControlled(['controlled' => 1]);
-        $this->world['tenant']->forceFill(['features' => []])->save();
-
-        $this->actingAs($this->world['admin'])->get(route('sales.show', $sale))->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('sale.saleProducts.0.dispensing', null));
+        expect($text)->toContain('RX-CORREGIDA')->not->toContain('RX-2026-001')->not->toContain('RX-ANULADA');
     });
 });
+
+describe('who receives the lines in the sale page', function () {
+    it('gives them to whoever reads the register and to the seller of the sale', function (string $who) {
+        $sale = sellControlled(['controlled' => 1]);
+        $user = $who === 'register' ? controlledTicketUser(['sales.view', 'controlled_drugs.view_register']) : controlledTicketUser(['sales.view', 'sales.create']);
+        if ($who === 'seller') {
+            app(TenantManager::class)->runAs($this->world['tenant'], fn () => Sale::query()->whereKey($sale->id)->update(['seller_id' => $user->id]));
+        }
+
+        $this->actingAs($user)->get(route('sales.show', $sale))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('sale.saleProducts.0.controlled_lines.0', 'Fórmula: RX-2026-001'));
+    })->with(['register', 'seller']);
+
+    it('keeps them from someone who may only see sales', function () {
+        $sale = sellControlled(['controlled' => 1]);
+        $viewer = controlledTicketUser(['sales.view']);
+
+        $response = $this->actingAs($viewer)->get(route('sales.show', $sale));
+
+        $response->assertInertia(fn (AssertableInertia $page) => $page->where('sale.saleProducts.0.controlled_lines', null));
+        expect($response->getContent())->not->toContain('RX-2026-001')->not->toContain('L-1');
+    });
+
+    it('still prints them for whoever may print that sale', function () {
+        $sale = sellControlled(['controlled' => 1]);
+        $viewer = controlledTicketUser(['sales.view']);
+
+        $response = $this->actingAs($viewer)->getJson(route('print.receipt', [$sale, 'width' => 58]))->assertOk();
+
+        expect((string) base64_decode((string) $response->json('data'), true))->toContain('RX-2026-001');
+    });
+
+    it('gives the thermal and web lines of a sale without controlled lines as nothing at all', function () {
+        $sale = sellControlled(['plain' => 1], []);
+
+        $this->actingAs($this->world['admin'])->get(route('sales.show', $sale))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('sale.saleProducts.0.controlled_lines', null));
+    });
+});
+
+/**
+ * @param  list<string>  $permissions
+ */
+function controlledTicketUser(array $permissions): User
+{
+    return app(TenantManager::class)->runAs(test()->world['tenant'], function () use ($permissions) {
+        $user = User::factory()->create(['role' => 'vendedor', 'status' => true, 'branch_id' => test()->world['admin']->branch_id]);
+        $role = App\Models\Role::findOrCreate('Custom '.uniqid(), 'web');
+        $role->forceFill(['data_scope' => 'branch', 'is_system' => false])->save();
+        $user->assignRole($role->syncPermissions($permissions));
+
+        return $user;
+    });
+}

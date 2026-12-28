@@ -43,6 +43,7 @@ const SHORTCUTS: [string, string][] = [
     ['Buscar producto', '/'],
     ['Moverse entre productos', '↑ ↓'],
     ['Agregar producto resaltado', 'Enter'],
+    ['Ver la ficha del producto resaltado', 'Alt + I'],
     ['Limpiar búsqueda', 'Esc'],
     ['Elegir cliente', 'F2'],
     ['Cambiar método de pago', 'F4'],
@@ -198,7 +199,7 @@ export function ProductSearchPanel({
                             </button>
                         </div>
                         <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
-                            {SHORTCUTS.map(([label, key]) => (
+                            {SHORTCUTS.filter(([, key]) => key !== 'Alt + I' || onOpenDrugSheet !== undefined).map(([label, key]) => (
                                 <div key={key} className="flex justify-between">
                                     <span className="text-muted-foreground">{label}</span>
                                     <kbd className="rounded border px-1.5 font-mono">{key}</kbd>
@@ -232,10 +233,7 @@ export function ProductSearchPanel({
                                 role="option"
                                 aria-selected={index === activeIndex}
                                 onMouseMove={() => index !== activeIndex && onActiveIndexChange(index)}
-                                className={cn(
-                                    'flex items-stretch transition-colors hover:bg-muted/60',
-                                    index === activeIndex && 'bg-[var(--brand-primary-soft)]/60',
-                                )}
+                                className={cn('flex items-stretch', index === activeIndex && 'bg-[var(--brand-primary-soft)]/60')}
                             >
                                 <button
                                     type="button"
@@ -244,7 +242,7 @@ export function ProductSearchPanel({
                                     aria-current={index === activeIndex ? 'true' : undefined}
                                     disabled={outOfStock}
                                     aria-label={`Agregar ${product.name} al carrito, ${formatPrice(product.sale_price)}${product.list_price ? `, con ${Number(product.discount_percent)} % de descuento` : ''}`}
-                                    className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted disabled:opacity-50"
+                                    className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none focus-visible:ring-inset active:bg-muted disabled:opacity-50 disabled:hover:bg-transparent"
                                 >
                                     {product.image_url ? (
                                         <img
@@ -326,15 +324,18 @@ export function ProductSearchPanel({
                                     </span>
                                 </button>
                                 {hasSheet && (
-                                    <button
-                                        type="button"
-                                        onClick={(event) => onOpenDrugSheet(product, event.currentTarget)}
-                                        aria-label={`Ver ficha de ${product.name}`}
-                                        title="Ficha del medicamento"
-                                        className="flex w-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground active:bg-muted"
-                                    >
-                                        <Info className="size-5" aria-hidden="true" />
-                                    </button>
+                                    <div className="flex shrink-0 items-center border-l border-border/50 px-1">
+                                        <button
+                                            type="button"
+                                            onClick={(event) => onOpenDrugSheet(product, event.currentTarget)}
+                                            aria-label={`Ver ficha de ${product.name}`}
+                                            aria-keyshortcuts="Alt+I"
+                                            title="Ficha del medicamento (Alt + I con el producto resaltado)"
+                                            className="flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none active:bg-muted"
+                                        >
+                                            <Info className="size-5" aria-hidden="true" />
+                                        </button>
+                                    </div>
                                 )}
                             </div>
                         );

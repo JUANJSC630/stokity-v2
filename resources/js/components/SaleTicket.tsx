@@ -1,6 +1,6 @@
 import { ElectronicDocumentBlock, type ElectronicTicketDocument } from '@/components/electronic-document-block';
 import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
-import { type Branch, type ControlledTicketEntry, type CreditStatement, type CreditStatus } from '@/types';
+import { type Branch, type CreditStatement, type CreditStatus } from '@/types';
 import React from 'react';
 import QRCode from 'react-qr-code';
 
@@ -58,7 +58,7 @@ interface SaleTicketProps {
             quantity: number;
             price: number;
             subtotal?: number;
-            dispensing?: ControlledTicketEntry | null;
+            controlled_lines?: string[] | null;
             product?: { name: string } | null;
         }>;
         net: number;
@@ -95,17 +95,6 @@ function shortDate(day: string): string {
 function longDate(day: string): string {
     const [year, month, date] = day.split('-');
     return `${date}/${month}/${year}`;
-}
-
-/** Under a controlled product: the prescription number and each lot its units left from, as the thermal ticket prints them. */
-function controlledLines(entry: ControlledTicketEntry): string[] {
-    return [
-        `Fórmula: ${entry.prescription_number}`,
-        ...entry.lots.map(
-            (lot) =>
-                `Lote: ${lot.batch_number} x${String(lot.quantity).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${lot.expires_at ? ` vence ${shortDate(lot.expires_at)}` : ''}`,
-        ),
-    ];
 }
 
 function fmtDate(dateString: string | undefined | null): string {
@@ -247,12 +236,11 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
                         <span style={{ textAlign: 'right' }}>{fmt(sp.price)}</span>
                         <span style={{ textAlign: 'right' }}>{fmt(sp.subtotal ?? sp.price * sp.quantity)}</span>
                     </div>
-                    {sp.dispensing &&
-                        controlledLines(sp.dispensing).map((line, index) => (
-                            <div key={index} style={{ ...mono, paddingLeft: '2ch', overflowWrap: 'anywhere' }}>
-                                {line}
-                            </div>
-                        ))}
+                    {sp.controlled_lines?.map((line, index) => (
+                        <div key={index} style={{ ...mono, paddingLeft: '2ch', overflowWrap: 'anywhere' }}>
+                            {line}
+                        </div>
+                    ))}
                 </React.Fragment>
             ))}
 

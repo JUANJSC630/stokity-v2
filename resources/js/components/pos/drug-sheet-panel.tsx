@@ -24,7 +24,10 @@ interface DrugSheet {
     }>;
 }
 
-type State = { status: 'loading' } | { status: 'ready'; data: DrugSheet } | { status: 'error'; message: string; retry: boolean };
+type Outcome = { status: 'ready'; data: DrugSheet } | { status: 'error'; message: string; retry: boolean } | { status: 'expired' };
+
+/** What the panel holds: the outcome belongs to one product, so one that is not the current product is never shown. */
+type Held = { forId: number; outcome: Outcome };
 
 interface DrugSheetPanelProps {
     /** The product whose sheet is shown; it stays set while the panel slides out so the content does not vanish first. */
@@ -42,15 +45,22 @@ const FAILURES: Record<number, string> = {
     404: 'Este producto no tiene ficha del medicamento.',
 };
 
-async function loadSheet(id: number, signal: AbortSignal): Promise<State> {
+const isJson = (response: Response): boolean => (response.headers?.get('content-type') ?? 'application/json').includes('json');
+
+async function loadSheet(id: number, signal: AbortSignal): Promise<Outcome> {
     try {
         const response = await fetch(route('pos.drug-sheet', id), {
             signal,
             headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         });
 
+        if (response.status === 401 || response.status === 419) {
+            return { status: 'expired' };
+        }
+
         if (response.ok) {
-            return { status: 'ready', data: (await response.json()) as DrugSheet };
+            // A session that ended redirects to the login page, which answers 200 with HTML.
+            return response.redirected || !isJson(response) ? { status: 'expired' } : { status: 'ready', data: (await response.json()) as DrugSheet };
         }
 
         return {
@@ -79,7 +89,7 @@ function SheetSkeleton() {
 
 /** Slide-over with the medicine sheet of a product, so the cashier reads it without leaving the sale or losing the cart. */
 export function DrugSheetPanel({ product, open, onOpenChange, onSearch, onCloseAutoFocus }: DrugSheetPanelProps) {
-    const [state, setState] = useState<State>({ status: 'loading' });
+    const [held, setHeld] = useState<Held | null>(null);
     const [attempt, setAttempt] = useState(0);
     const productId = product?.id ?? null;
 
@@ -89,17 +99,21 @@ export function DrugSheetPanel({ product, open, onOpenChange, onSearch, onCloseA
         }
 
         const controller = new AbortController();
-        setState({ status: 'loading' });
-        loadSheet(productId, controller.signal).then((next) => {
+        loadSheet(productId, controller.signal).then((outcome) => {
             if (!controller.signal.aborted) {
-                setState(next);
+                setHeld({ forId: productId, outcome });
             }
         });
 
         return () => controller.abort();
     }, [open, productId, attempt]);
 
-    const data = state.status === 'ready' ? state.data : null;
+    const outcome = held !== null && held.forId === productId ? held.outcome : null;
+    const retry = () => {
+        setHeld(null);
+        setAttempt((current) => current + 1);
+    };
+    const data = outcome?.status === 'ready' ? outcome.data : null;
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
@@ -113,15 +127,27 @@ export function DrugSheetPanel({ product, open, onOpenChange, onSearch, onCloseA
                 </SheetHeader>
 
                 <div className="min-h-0 flex-1 overflow-y-auto">
-                    {state.status === 'loading' && <SheetSkeleton />}
+                    {outcome === null && <SheetSkeleton />}
 
-                    {state.status === 'error' && (
+                    {outcome?.status === 'expired' && (
                         <div role="alert" className="flex flex-col items-start gap-3 px-5 py-6 text-sm">
-                            <p className="text-red-700 dark:text-red-400">{state.message}</p>
-                            {state.retry && (
+                            <p className="text-destructive">Tu sesión venció, vuelve a iniciar sesión.</p>
+                            <a
+                                href={route('login')}
+                                className="inline-flex h-11 items-center rounded-xl border border-border px-4 font-medium hover:bg-muted"
+                            >
+                                Iniciar sesión
+                            </a>
+                        </div>
+                    )}
+
+                    {outcome?.status === 'error' && (
+                        <div role="alert" className="flex flex-col items-start gap-3 px-5 py-6 text-sm">
+                            <p className="text-destructive">{outcome.message}</p>
+                            {outcome.retry && (
                                 <button
                                     type="button"
-                                    onClick={() => setAttempt((current) => current + 1)}
+                                    onClick={retry}
                                     className="h-11 rounded-xl border border-border px-4 font-medium hover:bg-muted"
                                 >
                                     Reintentar

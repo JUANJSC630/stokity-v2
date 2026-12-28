@@ -27,7 +27,7 @@ function renderPanel(props: Partial<React.ComponentProps<typeof DrugSheetPanel>>
 }
 
 beforeAll(() => {
-    vi.stubGlobal('route', (name: string, id: number) => `/${name}/${id}`);
+    vi.stubGlobal('route', (name: string, id?: number) => (name === 'login' ? '/login' : `/${name}/${id}`));
 });
 
 beforeEach(() => {
@@ -188,5 +188,71 @@ describe('DrugSheetPanel', () => {
         );
 
         await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalled());
+    });
+
+    it('never shows the sheet of a product under the name of another one: open A, close, open B', async () => {
+        let second: (value: Response) => void = () => {};
+        vi.mocked(fetch)
+            .mockResolvedValueOnce(answer(200, sheet))
+            .mockReturnValueOnce(new Promise((done) => (second = done)));
+        const view = renderPanel();
+        await screen.findByText('Pfizer');
+
+        view.rerender(<DrugSheetPanel product={{ id: 5, name: 'Advil 400' }} open={false} onOpenChange={vi.fn()} onSearch={vi.fn()} />);
+        view.rerender(<DrugSheetPanel product={{ id: 6, name: 'Aspirina' }} open onOpenChange={vi.fn()} onSearch={vi.fn()} />);
+
+        expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Aspirina');
+        expect(screen.queryByText('Pfizer')).toBeNull();
+        expect(screen.queryByText('Ibuprofeno MK 400')).toBeNull();
+        expect(screen.getByRole('status')).toHaveTextContent('Cargando la ficha');
+
+        await act(async () => second(answer(200, { ...sheet, sheet: { ...sheet.sheet, laboratory: 'Bayer' }, same_ingredient: [] })));
+        expect(screen.getByText('Bayer')).toBeInTheDocument();
+    });
+
+    it('drops the late answer of A once B is open', async () => {
+        let first: (value: Response) => void = () => {};
+        vi.mocked(fetch)
+            .mockReturnValueOnce(new Promise((done) => (first = done)))
+            .mockReturnValueOnce(new Promise(() => {}));
+        const view = renderPanel();
+
+        view.rerender(<DrugSheetPanel product={{ id: 5, name: 'Advil 400' }} open={false} onOpenChange={vi.fn()} onSearch={vi.fn()} />);
+        view.rerender(<DrugSheetPanel product={{ id: 6, name: 'Aspirina' }} open onOpenChange={vi.fn()} onSearch={vi.fn()} />);
+        await act(async () => first(answer(200, sheet)));
+
+        expect(screen.queryByText('Pfizer')).toBeNull();
+        expect(screen.getByRole('status')).toBeInTheDocument();
+    });
+
+    it.each([
+        ['401', () => answer(401)],
+        ['419', () => answer(419)],
+        [
+            'a redirect to the login page that answers 200 with HTML',
+            () => ({ ...answer(200), redirected: true, headers: new Headers({ 'content-type': 'text/html' }) }) as unknown as Response,
+        ],
+        [
+            'an HTML page without a redirect flag',
+            () => ({ ...answer(200), headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }) }) as unknown as Response,
+        ],
+    ])('tells the session ended, with a link to log in and no retry, on %s', async (_name, response) => {
+        vi.mocked(fetch).mockResolvedValueOnce(response());
+        renderPanel();
+
+        const alert = await screen.findByRole('alert');
+
+        expect(alert).toHaveTextContent('Tu sesión venció, vuelve a iniciar sesión.');
+        expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute('href', '/login');
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+        expect(alert.querySelector('p')).toHaveClass('text-destructive');
+    });
+
+    it('keeps retry for a failure that retrying can fix', async () => {
+        vi.mocked(fetch).mockResolvedValueOnce(answer(503));
+        renderPanel();
+
+        expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).toBeNull();
     });
 });

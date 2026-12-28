@@ -1014,7 +1014,7 @@ class PrintController extends Controller
      *
      * @param  float  $returned  money given back on the sale's returns, printed on a reprint
      * @param  array<string, mixed>|null  $credit  the statement of the credit the sale belongs to (CreditSale::statement())
-     * @param  array<int, array{prescription_number: string, lots: list<array{batch_number: string, expires_at: string|null, quantity: int}>}>  $controlled  what each controlled line says, by sale line id
+     * @param  array<int, list<string>>  $controlled  what each controlled line says (ControlledDispensingService::ticketLines), by sale line id
      */
     private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = [], float $returned = 0.0, ?ElectronicDocument $electronic = null, ?array $credit = null, array $controlled = []): void
     {
@@ -1468,42 +1468,18 @@ class PrintController extends Controller
     }
 
     /**
-     * Under a controlled product: the number of the prescription and each lot its units left from. Nothing of the patient.
+     * Under a controlled product: its prescription and lot lines, wrapped to the paper and never shortened, since what
+     * identifies a prescription or a lot must be read whole.
      *
-     * @param  array{prescription_number: string, lots: list<array{batch_number: string, expires_at: string|null, quantity: int}>}  $entry
+     * @param  list<string>  $lines
      */
-    private function printControlledLine(Printer $p, array $entry, int $cols): void
+    private function printControlledLine(Printer $p, array $lines, int $cols): void
     {
-        $width = $cols - 2;
-        $lines = $this->labelled('Fórmula:', $entry['prescription_number'], $width);
-
-        foreach ($entry['lots'] as $lot) {
-            $detail = 'x'.number_format($lot['quantity'], 0, ',', '.').($lot['expires_at'] !== null ? ' vence '.Carbon::parse($lot['expires_at'])->format('d/m/y') : '');
-            $number = $this->labelled('Lote:', $lot['batch_number'], $width);
-
-            if (count($number) === 1 && mb_strlen($number[0].' '.$detail) <= $width) {
-                $lines[] = $number[0].' '.$detail;
-            } else {
-                array_push($lines, ...$number, ...[$detail]);
+        foreach ($lines as $line) {
+            foreach ($this->wrapLines($this->stripControlBytes($line), $cols - 2, PHP_INT_MAX) as $piece) {
+                $p->text('  '.$piece."\n");
             }
         }
-
-        foreach ($lines as $line) {
-            $p->text('  '.$line."\n");
-        }
-    }
-
-    /**
-     * "Label: value" on one line, or the label and then the value cut in pieces of the paper width. A number that
-     * identifies a prescription or a lot is never shortened.
-     *
-     * @return list<string>
-     */
-    private function labelled(string $label, string $value, int $width): array
-    {
-        $value = $this->stripControlBytes($value);
-
-        return mb_strlen($label.' '.$value) <= $width ? [$label.' '.$value] : [$label, ...mb_str_split($value, $width)];
     }
 
     /**

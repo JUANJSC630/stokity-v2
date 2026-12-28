@@ -295,4 +295,50 @@ describe('the medicine sheet from the POS search', () => {
         fireEvent.click(await screen.findByRole('button', { name: /Agregar Advil 400/ }));
         await waitFor(() => expect(screen.getByLabelText('Cantidad de Advil 400')).toBeInTheDocument());
     });
+
+    it('opens the sheet of the highlighted result with Alt + I from the search box, and gives the focus back to it', async () => {
+        await results();
+        const box = screen.getByLabelText('Buscar producto');
+        box.focus();
+
+        fireEvent.keyDown(window, { key: 'i', code: 'KeyI', altKey: true });
+        const dialog = await screen.findByRole('dialog', { name: 'Ficha del medicamento' });
+        expect(await within(dialog).findByText('Pfizer')).toBeInTheDocument();
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await waitFor(() => expect(box).toHaveFocus());
+    });
+
+    it('does nothing with Alt + I when the highlighted result has no sheet, or the module is off', async () => {
+        renderPos();
+        search('crema');
+        vi.mocked(fetch).mockImplementation((async (url: string) =>
+            String(url).includes('payment-methods') ? answer(methods) : answer([plain])) as never);
+        search('cre');
+        await screen.findByRole('button', { name: /Agregar Crema dental/ }, { timeout: 2000 });
+
+        fireEvent.keyDown(window, { key: 'i', code: 'KeyI', altKey: true });
+
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('reaches the sheet button with Tab after its product, with the shortcut told and a visible focus ring', async () => {
+        await results();
+        const add = screen.getByRole('button', { name: /^Agregar Advil 400/ });
+        const sheetButton = screen.getByRole('button', { name: 'Ver ficha de Advil 400' });
+
+        expect(add.compareDocumentPosition(sheetButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(sheetButton).toHaveAttribute('aria-keyshortcuts', 'Alt+I');
+        expect(sheetButton.className).toContain('focus-visible:ring-2');
+        expect(add).toHaveAttribute('aria-current', 'true');
+        expect(sheetButton).not.toHaveAttribute('aria-current');
+    });
+
+    it('lists the shortcut in the help only while the module is on', async () => {
+        await results();
+        fireEvent.keyDown(window, { key: '?' });
+
+        expect(screen.getByText('Alt + I')).toBeInTheDocument();
+    });
 });
