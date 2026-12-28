@@ -284,10 +284,11 @@ describe('who receives the lines in the sale page', function () {
             'only POS' => controlledTicketUser(['pos.access', 'sales.create']),
             'only sales.view' => controlledTicketUser(['sales.view']),
             'register reader' => controlledTicketUser(['sales.view', 'controlled_drugs.view_register']),
-            'default encargado' => app(TenantManager::class)->runAs($this->world['tenant'], fn () => User::factory()->create(['role' => 'encargado', 'status' => true, 'branch_id' => $this->world['admin']->branch_id])),
-            'another administrator' => app(TenantManager::class)->runAs($this->world['tenant'], fn () => User::factory()->create(['role' => 'administrador', 'status' => true, 'branch_id' => $this->world['admin']->branch_id])),
+            'encargado without the register' => controlledTicketUser(['pos.access', 'sales.view', 'sales.create'], 'encargado'),
+            'encargado with the register' => controlledTicketUser(['pos.access', 'sales.view', 'controlled_drugs.view_register'], 'encargado'),
+            'administrator with the register' => controlledTicketUser(['sales.view', 'controlled_drugs.view_register'], 'administrador'),
             'seller of the sale' => $this->world['admin'],
-            'encargado who sold it' => app(TenantManager::class)->runAs($this->world['tenant'], fn () => User::factory()->create(['role' => 'encargado', 'status' => true, 'branch_id' => $this->world['admin']->branch_id])),
+            'encargado who sold it' => controlledTicketUser(['pos.access', 'sales.view', 'sales.create'], 'encargado'),
         };
         if ($who === 'encargado who sold it') {
             app(TenantManager::class)->runAs($this->world['tenant'], fn () => Sale::query()->whereKey($sale->id)->update(['seller_id' => $user->id]));
@@ -303,8 +304,9 @@ describe('who receives the lines in the sale page', function () {
         'only POS' => ['only POS', false],
         'only sales.view' => ['only sales.view', false],
         'register reader' => ['register reader', true],
-        'default encargado' => ['default encargado', false],
-        'another administrator' => ['another administrator', true],
+        'encargado without the register' => ['encargado without the register', false],
+        'encargado with the register' => ['encargado with the register', true],
+        'administrator with the register' => ['administrator with the register', true],
         'seller of the sale' => ['seller of the sale', true],
         'encargado who sold it' => ['encargado who sold it', true],
     ]);
@@ -329,13 +331,13 @@ describe('who receives the lines in the sale page', function () {
 /**
  * @param  list<string>  $permissions
  */
-function controlledTicketUser(array $permissions): User
+function controlledTicketUser(array $permissions, string $label = 'vendedor'): User
 {
-    return app(TenantManager::class)->runAs(test()->world['tenant'], function () use ($permissions) {
-        $user = User::factory()->create(['role' => 'vendedor', 'status' => true, 'branch_id' => test()->world['admin']->branch_id]);
+    return app(TenantManager::class)->runAs(test()->world['tenant'], function () use ($permissions, $label) {
+        $user = User::factory()->create(['role' => $label, 'status' => true, 'branch_id' => test()->world['admin']->branch_id]);
         $role = App\Models\Role::findOrCreate('Custom '.uniqid(), 'web');
         $role->forceFill(['data_scope' => 'branch', 'is_system' => false])->save();
-        $user->assignRole($role->syncPermissions($permissions));
+        $user->syncRoles([$role->syncPermissions($permissions)]);
 
         return $user;
     });

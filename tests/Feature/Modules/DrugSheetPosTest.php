@@ -130,10 +130,11 @@ describe('what the sheet carries', function () {
 });
 
 describe('who can open it', function () {
-    it('lets the default sellers and managers, who work at the POS, open it', function (string $role) {
+    it('lets anyone with access to the POS open it, whatever their role is called', function (string $role) {
         $world = sheetWorld("Droguería {$role}");
         $product = sheetProduct($world, 'Advil 400', FULL_SHEET);
-        $user = app(TenantManager::class)->runAs($world['tenant'], fn () => User::factory()->create(['role' => $role, 'branch_id' => $world['branch']->id, 'status' => true]));
+        $user = sheetUser($world, ['pos.access', 'sales.create']);
+        $user->forceFill(['role' => $role])->save();
 
         $this->actingAs($user)->getJson(route('pos.drug-sheet', $product))->assertOk();
     })->with(['encargado', 'vendedor']);
