@@ -157,6 +157,7 @@ beforeAll(() => {
 beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    localStorage.clear();
     env.onDetect = null;
     serverWith(collar, aretes, agotada, arreglo, caja);
 });

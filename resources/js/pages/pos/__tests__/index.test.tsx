@@ -250,6 +250,7 @@ beforeAll(() => {
 beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    localStorage.clear();
     page.flash = {};
     page.moduleConfig = {};
     page.permissions = [
@@ -379,7 +380,7 @@ describe('POS: cart and totals', () => {
         await search('NO-EXISTE');
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No se encontró «NO-EXISTE»'));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No se encontró «NO-EXISTE»', expect.anything()));
         expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
     });
 

@@ -33,6 +33,8 @@ const MAX_DIGITS = 6;
 /** Why a typed quantity cannot go to the cart, or null when it can. `max` is null for services, which have no stock. */
 export function quantityError(draft: string, max: number | null): string | null {
     if (draft === '') return 'Escribe la cantidad';
+    if (/[.,]/.test(draft)) return 'La cantidad debe ser un número entero, sin decimales';
+    if (draft.includes('-')) return 'La cantidad no puede ser negativa';
     const quantity = Number(draft);
     if (quantity < 1) return 'La cantidad mínima es 1';
     if (max !== null && quantity > max) return max === 1 ? 'Solo hay 1 disponible' : `Solo hay ${max} disponibles`;
@@ -59,11 +61,12 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
     useEffect(() => () => reportValidity.current?.(true), []);
 
     const typeQuantity = (value: string) => {
-        const digits = value.replace(/\D/g, '').slice(0, MAX_DIGITS);
-        setDraft(digits);
-        const nextError = quantityError(digits, maxQuantity);
+        // Letters are left out, but a point, a comma or a minus sign stay on screen so the box says why it cannot take them.
+        const typed = value.replace(/[^\d.,-]/g, '').slice(0, MAX_DIGITS + 2);
+        setDraft(typed);
+        const nextError = quantityError(typed, maxQuantity);
         onValidityChange?.(nextError === null);
-        if (nextError === null) onTypeQuantity(Number(digits));
+        if (nextError === null) onTypeQuantity(Number(typed));
     };
 
     /** Back to the quantity in the cart: Escape, or a button that sets the quantity itself. */

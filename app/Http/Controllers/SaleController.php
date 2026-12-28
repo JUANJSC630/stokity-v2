@@ -159,6 +159,8 @@ class SaleController extends Controller
         ], [
             'payment_method.in' => 'El método de pago seleccionado no es válido. Por favor, selecciona un método de pago válido.',
             'products.*.price.max' => PriceLimit::message('El precio'),
+            'products.*.quantity.integer' => 'La cantidad debe ser un número entero, sin decimales.',
+            'products.*.quantity.min' => 'La cantidad mínima es 1.',
         ]);
 
         $user = Auth::user();
@@ -373,6 +375,8 @@ class SaleController extends Controller
         ], [
             'payment_method.in' => 'El método de pago seleccionado no es válido.',
             'products.*.price.max' => PriceLimit::message('El precio'),
+            'products.*.quantity.integer' => 'La cantidad debe ser un número entero, sin decimales.',
+            'products.*.quantity.min' => 'La cantidad mínima es 1.',
         ]);
 
         $priced = $this->pricing->priceLines(
@@ -519,6 +523,8 @@ class SaleController extends Controller
             'products.*.subtotal' => 'required|numeric|min:0',
         ], [
             'products.*.price.max' => PriceLimit::message('El precio'),
+            'products.*.quantity.integer' => 'La cantidad debe ser un número entero, sin decimales.',
+            'products.*.quantity.min' => 'La cantidad mínima es 1.',
         ]);
 
         $discountType = $validated['discount_type'] ?? 'none';

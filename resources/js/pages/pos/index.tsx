@@ -29,6 +29,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { usePolling } from '@/hooks/use-polling';
 import { usePrinter } from '@/hooks/use-printer';
 import { useSavedCart } from '@/hooks/use-saved-cart';
+import { useScanQueue, type ScanOutcome } from '@/hooks/use-scan-queue';
 import { useSound } from '@/hooks/use-sound';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
@@ -38,8 +39,10 @@ import { discountProblem, percentLabel } from '@/lib/discount-limit';
 import { formatCurrency, toDateInput } from '@/lib/format';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
+import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, writePaymentMethod } from '@/lib/pos-payment-method';
 import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
+import { scanBlockReason } from '@/lib/pos-scan';
 import { grossOf, saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type ProductControlFlags, type SharedData } from '@/types';
@@ -131,6 +134,12 @@ const savedQuoteDiscount = (quote: PendingSale) => ({
 const SALE_ERROR_TOASTS = ['pos-discount', 'pos-error', ...Array.from({ length: 10 }, (_, i) => `pos-error-${i}`)];
 const dismissSaleErrors = () => SALE_ERROR_TOASTS.forEach((id) => toast.dismiss(id));
 
+const searchProductsByCode = async (query: string): Promise<Product[]> => {
+    const res = await fetch(route('api.products.search') + '?' + new URLSearchParams({ q: query }));
+    if (!res.ok) throw new Error('search');
+    return res.json();
+};
+
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'POS', href: '/pos' }];
 
 export default function PosIndex({
@@ -162,7 +171,16 @@ export default function PosIndex({
     // Cart lines whose quantity box shows an error: the cart still holds their last valid quantity, so nothing can be charged or saved.
     const [invalidQuantityIds, setInvalidQuantityIds] = useState<ReadonlySet<number>>(() => new Set());
     const [clientId, setClientId] = useState(defaultClientId);
-    const [paymentMethod, setPaymentMethod] = useState('');
+    const paymentKey = paymentMethodKey(auth.user, defaultBranchId);
+    const [paymentMethod, setPaymentMethod] = useState(() => readPaymentMethod(paymentKey));
+    const [paymentMethods, setPaymentMethods] = useState<{ code: string; name: string }[]>([]);
+    const choosePaymentMethod = useCallback(
+        (code: string) => {
+            setPaymentMethod(code);
+            writePaymentMethod(paymentKey, code);
+        },
+        [paymentKey],
+    );
     // Lazy-initialized from the default client so a wholesale client that
     // happens to be pre-selected on mount (e.g. no "Consumidor final" seeded,
     // or it was itself marked wholesale) still gets its discount applied
@@ -218,9 +236,8 @@ export default function PosIndex({
     const clientRef = useRef<HTMLInputElement>(null);
     const searchTimeout = useRef<NodeJS.Timeout | null>(null);
     const abortRef = useRef<AbortController | null>(null);
-    // The query the current results belong to, and a query whose Enter arrived before its results (barcode scanners).
+    // The query the current results belong to.
     const resultsQueryRef = useRef<string | null>(null);
-    const pendingEnterRef = useRef<string | null>(null);
 
     // Credit mini-modal
     const [showCreditModal, setShowCreditModal] = useState(false);
@@ -326,12 +343,13 @@ export default function PosIndex({
     // --- Product search ---
     useEffect(() => {
         if (searchTimeout.current) clearTimeout(searchTimeout.current);
-        if (pendingEnterRef.current !== query) pendingEnterRef.current = null;
         const hasFilter = selectedType !== '' || selectedCategory !== '';
         if (!query || query.trim().length < 1) {
             if (!hasFilter) {
+                abortRef.current?.abort();
                 resultsQueryRef.current = null;
                 setResults([]);
+                setSearching(false);
                 return;
             }
         }
@@ -670,7 +688,6 @@ export default function PosIndex({
             setCart([]);
             setAmountPaid(0);
             setAmountPaidDisplay('');
-            setPaymentMethod('');
             setNotes('');
             handleClientChange(defaultClientId, true);
             setFormKey((k) => k + 1);
@@ -812,11 +829,7 @@ export default function PosIndex({
         async (code: string): Promise<ScanResult> => {
             let product: Product | null;
             try {
-                product = await resolveScannedProduct<Product>(code, async (query) => {
-                    const res = await fetch(route('api.products.search') + '?' + new URLSearchParams({ q: query }));
-                    if (!res.ok) throw new Error('search');
-                    return res.json();
-                });
+                product = await resolveScannedProduct<Product>(code, searchProductsByCode);
             } catch {
                 playSound('error');
                 return { kind: 'error', text: 'No se pudo buscar el producto. Revisa tu conexión.' };
@@ -842,6 +855,58 @@ export default function PosIndex({
         [addToCart, playSound],
     );
 
+    // What a scanner or the keyboard sends in a burst: each code waits its turn, and one that cannot be sold only warns.
+    const processScannedCode = useCallback(
+        async (code: string): Promise<ScanOutcome> => {
+            const product = await resolveScannedProduct<Product>(code, searchProductsByCode);
+            if (!product) {
+                playSound('error');
+                return { problem: `No se encontró «${code}»` };
+            }
+
+            const blocked = scanBlockReason(product);
+            if (blocked) {
+                playSound('error');
+                return { problem: blocked };
+            }
+
+            const inCart = cartRef.current.find((item) => item.product.id === product.id)?.quantity ?? 0;
+            if (product.type !== 'servicio' && inCart > 0 && inCart >= sellableStock(product)) {
+                playSound('warning');
+                return { problem: `Stock máximo: ${product.name}` };
+            }
+
+            return addToCart(product) === 'needs-price' ? { hold: true } : {};
+        },
+        [addToCart, playSound],
+    );
+    const scanQueue = useScanQueue(processScannedCode, (message) => toast.error(message, { id: `pos-scan-${message}` }));
+    const { enqueue: enqueueScan, resume: resumeScanQueue } = scanQueue;
+    useEffect(() => {
+        if (varPriceProduct === null) resumeScanQueue();
+    }, [varPriceProduct, resumeScanQueue]);
+
+    const cyclePayment = useCallback(
+        (step: 1 | -1) => {
+            if (cart.length === 0 || paymentMethods.length === 0) {
+                toast('Agrega un producto para elegir el método de pago', { id: 'pos-payment-method' });
+                return;
+            }
+            const next = cyclePaymentMethod(
+                paymentMethods.map((method) => method.code),
+                paymentMethod,
+                step,
+            );
+            if (next === null) return;
+            choosePaymentMethod(next);
+            toast.success(`Método de pago: ${paymentMethods.find((method) => method.code === next)?.name ?? next}`, {
+                id: 'pos-payment-method',
+                duration: 1500,
+            });
+        },
+        [cart.length, paymentMethods, paymentMethod, choosePaymentMethod],
+    );
+
     // --- Keyboard shortcuts ---
     useEffect(() => {
         function onKeyDown(e: KeyboardEvent) {
@@ -856,7 +921,6 @@ export default function PosIndex({
                 return;
             }
             if (e.key === 'Escape' && document.activeElement === searchRef.current) {
-                pendingEnterRef.current = null;
                 resultsQueryRef.current = null;
                 setQuery('');
                 setResults([]);
@@ -869,12 +933,24 @@ export default function PosIndex({
             }
             if (e.key === 'Enter' && document.activeElement === searchRef.current) {
                 e.preventDefault();
-                if (resultsQueryRef.current === query) {
-                    if (results.length > 0) addToCart(results[activeIndex] ?? results[0]);
-                } else if (query.trim() !== '') {
-                    // A scanner sends Enter right after the code, before the search answers: add it when it does.
-                    pendingEnterRef.current = query;
+                if (resultsQueryRef.current === query && results.length > 0) {
+                    addToCart(results[activeIndex] ?? results[0]);
+                    return;
                 }
+                // A scanner sends Enter right after the code, before the search answers, and the next code right after that:
+                // the box is emptied now and each code waits its turn.
+                const code = (searchRef.current?.value ?? query).trim();
+                if (code !== '') {
+                    resultsQueryRef.current = null;
+                    setQuery('');
+                    setResults([]);
+                    enqueueScan(code);
+                }
+                return;
+            }
+            if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                if (!e.repeat && document.querySelector('[role="listbox"]') === null) cyclePayment(e.shiftKey ? -1 : 1);
                 return;
             }
             if (e.key === 'F2') {
@@ -894,25 +970,12 @@ export default function PosIndex({
         }
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [query, results, activeIndex, addToCart, cart, paymentMethod, amountPaid, total, handleSubmit]);
+    }, [query, results, activeIndex, addToCart, cart, paymentMethod, amountPaid, total, handleSubmit, enqueueScan, cyclePayment]);
 
     // A new list of results starts on its first product.
     useEffect(() => {
         setActiveIndex(0);
     }, [results]);
-
-    // Completes an Enter that arrived before its search results.
-    useEffect(() => {
-        const pending = pendingEnterRef.current;
-        if (pending === null || resultsQueryRef.current !== pending) return;
-        pendingEnterRef.current = null;
-        if (results.length > 0) {
-            addToCart(results[0]);
-        } else {
-            playSound('error');
-            toast.error(`No se encontró «${pending}»`);
-        }
-    }, [results, addToCart, playSound]);
 
     // Auto-focus search on mount
     useEffect(() => {
@@ -1042,7 +1105,6 @@ export default function PosIndex({
         setNotes('');
         setCart([]);
         handleClientChange(defaultClientId, true);
-        setPaymentMethod('');
         setAmountPaid(0);
         setAmountPaidDisplay('');
         setFormKey((k) => k + 1);
@@ -1076,7 +1138,6 @@ export default function PosIndex({
             setNotes('');
             setAmountPaid(0);
             setAmountPaidDisplay('');
-            setPaymentMethod('');
             handleClientChange(defaultClientId, true);
             setFormKey((k) => k + 1);
             setActivePendingId(null);
@@ -1557,7 +1618,9 @@ export default function PosIndex({
                                         <PaymentMethodSelect
                                             key={formKey}
                                             value={paymentMethod || undefined}
-                                            onValueChange={setPaymentMethod}
+                                            onValueChange={choosePaymentMethod}
+                                            onMethodsLoaded={setPaymentMethods}
+                                            dropUnavailable
                                             label=""
                                             placeholder="Método de pago *"
                                             required

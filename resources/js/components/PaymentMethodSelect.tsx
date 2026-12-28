@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { cn } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 
-interface PaymentMethod {
+export interface PaymentMethod {
     id: number;
     name: string;
     code: string;
@@ -30,6 +30,10 @@ interface PaymentMethodSelectProps {
     placeholder?: string;
     /** Extra classes for the trigger, e.g. a taller touch target. */
     triggerClassName?: string;
+    /** Called with the active methods once they are known, so the screen can offer a shortcut to move through them. */
+    onMethodsLoaded?: (methods: PaymentMethod[]) => void;
+    /** A value that is not among the active methods (a remembered one that was turned off) gives way to the default instead of staying shown. */
+    dropUnavailable?: boolean;
 }
 
 export default function PaymentMethodSelect({
@@ -40,6 +44,8 @@ export default function PaymentMethodSelect({
     label = 'Método de Pago',
     placeholder = 'Seleccione método de pago',
     triggerClassName,
+    onMethodsLoaded,
+    dropUnavailable = false,
 }: PaymentMethodSelectProps) {
     const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
     const [loading, setLoading] = useState(true);
@@ -51,16 +57,18 @@ export default function PaymentMethodSelect({
                 if (response.ok) {
                     const data: PaymentMethod[] = await response.json();
                     setPaymentMethods(data);
+                    onMethodsLoaded?.(data);
 
                     // Auto-select default when no value is set:
                     // prefer 'cash', otherwise the first available method.
+                    const defaultMethod = data.find((m) => m.code === 'cash') ?? data[0];
                     if (!value && data.length > 0) {
-                        const defaultMethod = data.find((m) => m.code === 'cash') ?? data[0];
                         onValueChange(defaultMethod.code);
                     } else if (value && !data.some((m) => m.code === value)) {
                         // The saved method is no longer in the active list: use its current equivalent when there is one.
                         const equivalent = data.find((m) => m.code === EQUIVALENT_CODES[value]);
                         if (equivalent) onValueChange(equivalent.code);
+                        else if (dropUnavailable && defaultMethod) onValueChange(defaultMethod.code);
                     }
                 } else {
                     console.error('Error fetching payment methods:', response.statusText);
