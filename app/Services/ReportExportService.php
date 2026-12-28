@@ -93,7 +93,7 @@ class ReportExportService
 
         // Top products
         if (count($topProducts) > 0) {
-            $html .= '<div class="section"><h3>PRODUCTOS MÁS VENDIDOS</h3>
+            $html .= '<div class="section"><h3>PRODUCTOS MÁS VENDIDOS (lo vendido, incluye ventas a crédito)</h3>
                 <table><thead><tr><th>Código</th><th>Nombre del Producto</th><th class="number">Cantidad Vendida</th><th class="currency">Monto Total</th><th class="number">Número de Ventas</th></tr></thead><tbody>';
             foreach ($topProducts as $product) {
                 $html .= '<tr><td>'.e($product->code).'</td><td>'.e($product->name).'</td><td class="number">'.$product->total_quantity.'</td><td class="currency">$ '.number_format($product->total_amount, 2, ',', '.').'</td><td class="number">'.$product->sales_count.'</td></tr>';
@@ -180,7 +180,7 @@ class ReportExportService
 
             if (count($topProducts) > 0) {
                 $this->writeRow($h, []);
-                $this->writeRow($h, ['--- PRODUCTOS MÁS VENDIDOS ---']);
+                $this->writeRow($h, ['--- PRODUCTOS MÁS VENDIDOS (lo vendido, incluye ventas a crédito) ---']);
                 $this->writeRow($h, ['Código', 'Producto', 'Cantidad Vendida', 'Monto Total', 'Num. Ventas']);
                 foreach ($topProducts as $product) {
                     $this->writeRow($h, [$product->code, $product->name, $product->total_quantity, round($product->total_amount, 2), $product->sales_count]);

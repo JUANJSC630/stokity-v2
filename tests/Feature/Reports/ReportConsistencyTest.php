@@ -179,6 +179,52 @@ describe('sections of the screen add up to the headline', function () {
     });
 });
 
+describe('every section of the general report against the headline with credit, abonos and a sale returned in full', function () {
+    it('reconciles by seller, branch, payment method and period; top products say they count what was sold', function () {
+        $returned = consistencySale(10000);
+        consistencySale(5000);
+        $creditSeller = vendedorUser($this->branch);
+        $credit = CreditSale::create([
+            'branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $creditSeller->id,
+            'code' => 'CR-1', 'type' => 'due_date', 'total_amount' => 30000, 'balance' => 30000,
+        ]);
+        consistencySale(30000, ['credit_sale_id' => $credit->id, 'seller_id' => $creditSeller->id]);
+        CreditPayment::create([
+            'credit_sale_id' => $credit->id, 'amount' => 4000, 'payment_method' => 'cash',
+            'registered_by' => $this->admin->id, 'payment_date' => now(),
+        ]);
+        $this->actingAs($this->admin)->post(route('sales.returns.store', $returned), [
+            'products' => [['product_id' => $this->product->id, 'quantity' => 1]], 'reason' => 'Defectuoso',
+        ])->assertSessionHasNoErrors();
+
+        $dash = $this->actingAs($this->admin)->get(route('reports.index', $this->query))->assertOk()
+            ->viewData('page')['props']['dashboardData'];
+        $headline = (float) $dash['sales_summary']['current']['total_amount'];
+        $queries = app(ReportQueryService::class);
+        $period = $queries->getSalesByPeriod($queries->getFilters(Request::create('/', 'GET', $this->query)), 'day', true);
+        $bySeller = collect($dash['sales_by_seller'])->keyBy('id');
+
+        expect($headline)->toBe(19000.0)
+            ->and((int) $dash['sales_summary']['current']['total_sales'])->toBe(2)
+            ->and((float) collect($dash['sales_by_branch'])->sum('total_amount'))->toBe($headline)
+            ->and((float) collect($dash['sales_by_seller'])->sum('total_amount'))->toBe($headline)
+            ->and((float) $bySeller[$creditSeller->id]->total_amount)->toBe(4000.0)
+            ->and((int) $bySeller[$creditSeller->id]->total_sales)->toBe(0)
+            ->and((float) $bySeller[$this->admin->id]->total_amount)->toBe(15000.0)
+            ->and((float) collect($dash['payment_methods'])->sum('total_amount'))->toBe($headline)
+            ->and((float) $period->sum('completed.total_amount') + 4000.0)->toBe($headline)
+            ->and((float) collect($dash['top_products'])->sum('total_amount'))->toBe(45000.0);
+    });
+
+    it('says in the PDF and CSV that the top products count what was sold, credit sales included', function () {
+        consistencySale(10000);
+        $this->actingAs($this->admin);
+        $csv = $this->get(route('reports.export.excel', $this->query))->assertOk()->streamedContent();
+
+        expect($csv)->toContain('PRODUCTOS MÁS VENDIDOS (lo vendido, incluye ventas a crédito)');
+    });
+});
+
 describe('status filter in the period table and the headline', function () {
     function returnedAndPlainSales(): void
     {

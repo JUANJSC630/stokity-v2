@@ -71,6 +71,20 @@ class CreditPaymentIncome
     }
 
     /**
+     * Abonos are credited to the seller who granted the credit.
+     *
+     * @return Collection<int, float> seller id => income of that seller's credits
+     */
+    public function bySeller(DateTimeInterface|string $from, DateTimeInterface|string $to, ?int $branchId = null): Collection
+    {
+        return $this->payments($from, $to, $branchId)
+            ->selectRaw('cs.seller_id as seller_id, SUM(cp.amount) as total')
+            ->groupBy('cs.seller_id')
+            ->get()
+            ->mapWithKeys(fn ($row) => [(int) $row->seller_id => (float) $row->total]);
+    }
+
+    /**
      * @return Collection<int, \stdClass> rows of branch_id (int), payment_method (string), count (int) and total (float)
      */
     public function byBranchAndMethod(DateTimeInterface|string $from, DateTimeInterface|string $to, ?int $branchId = null): Collection

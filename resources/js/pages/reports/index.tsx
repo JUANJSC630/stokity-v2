@@ -359,7 +359,10 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
 
                     <TabsContent value="overview">
                         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                            <Section title="Productos Más Vendidos" description="Top productos por volumen de ventas">
+                            <Section
+                                title="Productos Más Vendidos"
+                                description="Top productos por unidades; cuenta lo vendido, incluidas las ventas a crédito"
+                            >
                                 <RankList>
                                     {dashboardData.top_products.slice(0, 5).map((product) => (
                                         <RankRow
@@ -393,7 +396,10 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                     </TabsContent>
 
                     <TabsContent value="products">
-                        <Section title="Productos Más Vendidos" description="Top 20 productos con mayor volumen de ventas">
+                        <Section
+                            title="Productos Más Vendidos"
+                            description="Top 20 productos por unidades; cuenta lo vendido, incluidas las ventas a crédito"
+                        >
                             <RankList>
                                 {dashboardData.top_products.map((product) => (
                                     <RankRow
@@ -426,7 +432,10 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                     </TabsContent>
 
                     <TabsContent value="sellers">
-                        <Section title="Vendedores" description="Lo que vendió cada persona, incluidas las ventas a crédito y sin contar abonos">
+                        <Section
+                            title="Vendedores"
+                            description="Ingresos de cada persona: sus ventas, y las ventas a crédito que dio suman por sus abonos"
+                        >
                             <RankList>
                                 {dashboardData.sales_by_seller.map((seller) => (
                                     <RankRow

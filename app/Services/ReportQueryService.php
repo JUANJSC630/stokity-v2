@@ -307,8 +307,9 @@ class ReportQueryService
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
             $this->applyDbFilters($query, $filters);
+            $this->leaveCreditSalesOut($query, $filters);
 
-            return $query->join('users', 'sales.seller_id', '=', 'users.id')
+            $sellers = $query->join('users', 'sales.seller_id', '=', 'users.id')
                 ->when($this->tenantId(), fn ($q, $tid) => $q->where('users.tenant_id', $tid))
                 ->select([
                     'users.id',
@@ -319,9 +320,34 @@ class ReportQueryService
                     DB::raw('AVG(sales.total) as average_sale'),
                 ])
                 ->groupBy('users.id', 'users.name', 'users.email')
-                ->orderBy('total_amount', 'desc')
-                ->limit(10)
-                ->get();
+                ->get()
+                ->keyBy('id');
+
+            if ($this->countsCreditIncome($filters)) {
+                // As in the headline, a credit sale brings no income by itself: its abonos go to the seller who granted it.
+                $abonosBySeller = app(CreditPaymentIncome::class)->bySeller(...$this->creditIncomeRange($filters, $filters['branch_id'] ?? null));
+                $missing = $abonosBySeller->keys()->diff($sellers->keys());
+                $users = $missing->isEmpty() ? collect() : DB::table('users')
+                    ->whereIn('id', $missing->all())
+                    ->when($this->tenantId(), fn ($q, $tid) => $q->where('tenant_id', $tid))
+                    ->get(['id', 'name', 'email'])
+                    ->keyBy('id');
+
+                foreach ($abonosBySeller as $sellerId => $abonos) {
+                    $row = $sellers->get($sellerId);
+
+                    if ($row === null && ($user = $users->get($sellerId))) {
+                        $row = (object) ['id' => (int) $user->id, 'name' => $user->name, 'email' => $user->email, 'total_sales' => 0, 'total_amount' => 0.0, 'average_sale' => 0.0];
+                    }
+
+                    if ($row) {
+                        $row->total_amount = (float) $row->total_amount + $abonos;
+                        $sellers->put($sellerId, $row);
+                    }
+                }
+            }
+
+            return $sellers->sortByDesc('total_amount')->take(10)->values();
         });
     }
 
