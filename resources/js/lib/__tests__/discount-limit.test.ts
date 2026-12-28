@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discountProblem, percentLabel } from '../discount-limit';
+import { discountProblem, isDiscountExempt, percentLabel } from '../discount-limit';
 import { saleTotals } from '../sale-totals';
 
 const sale = [{ subtotal: 20000, tax: 0 }];
@@ -68,12 +68,41 @@ describe('the cap to the peso', () => {
 
 describe('percentLabel', () => {
     it('drops a trailing .0', () => {
-        expect([percentLabel(10), percentLabel(12.5), percentLabel(100)]).toEqual(['10%', '12.5%', '100%']);
+        expect([percentLabel(10), percentLabel(12.5), percentLabel(100)]).toEqual(['10%', '12,5%', '100%']);
     });
 });
 
 describe('saleTotals with a percentage above 100', () => {
     it('never shows a saving bigger than the sale', () => {
         expect(saleTotals([{ subtotal: 150, tax: 0 }], 'percentage', '150').savings).toBe(150);
+    });
+});
+
+describe('isDiscountExempt', () => {
+    const lines = (subtotal: number) => [{ subtotal, tax: 0 }];
+
+    it('exempts a percentage up to the wholesale rate, never above it', () => {
+        expect(isDiscountExempt({ lines: lines(1000), type: 'percentage', value: 15, wholesaleRate: 15 })).toBe(true);
+        expect(isDiscountExempt({ lines: lines(1000), type: 'percentage', value: 10, wholesaleRate: 15 })).toBe(true);
+        expect(isDiscountExempt({ lines: lines(1000), type: 'percentage', value: 15.01, wholesaleRate: 15 })).toBe(false);
+        expect(isDiscountExempt({ lines: lines(1000), type: 'fixed', value: 100, wholesaleRate: 15 })).toBe(false);
+        expect(isDiscountExempt({ lines: lines(1000), type: 'percentage', value: 15, wholesaleRate: null })).toBe(false);
+    });
+
+    it('exempts the percentage of a quote only while the sale is not worth more than when it was saved', () => {
+        const quote = { type: 'percentage', value: 50, gross: 100000 };
+
+        expect(isDiscountExempt({ lines: lines(100000), type: 'percentage', value: 50, quote })).toBe(true);
+        expect(isDiscountExempt({ lines: lines(20000), type: 'percentage', value: 50, quote })).toBe(true);
+        expect(isDiscountExempt({ lines: lines(100001), type: 'percentage', value: 50, quote })).toBe(false);
+        expect(isDiscountExempt({ lines: lines(100000), type: 'percentage', value: 51, quote })).toBe(false);
+    });
+
+    it('exempts the fixed discount of a quote only while the sale is not worth less', () => {
+        const quote = { type: 'fixed', value: 25000, gross: 100000 };
+
+        expect(isDiscountExempt({ lines: lines(100000), type: 'fixed', value: 25000, quote })).toBe(true);
+        expect(isDiscountExempt({ lines: lines(120000), type: 'fixed', value: 25000, quote })).toBe(true);
+        expect(isDiscountExempt({ lines: lines(99999), type: 'fixed', value: 25000, quote })).toBe(false);
     });
 });

@@ -1475,3 +1475,49 @@ describe('POS: a warning of an earlier attempt does not stay on screen', () => {
         expect(toast.dismiss).not.toHaveBeenCalledWith();
     });
 });
+
+describe('POS: exempt discounts do not show the cap', () => {
+    const percentInput = () => screen.getAllByPlaceholderText('0').find((i) => (i as HTMLInputElement).type === 'number') as HTMLInputElement;
+
+    it('shows no maximum and sets no max on the box while the wholesale rate is the discount', async () => {
+        renderPos({ discountCap: 10 });
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.change(clientSelect(), { target: { value: '2' } });
+
+        expect(percentInput()).not.toHaveAttribute('max');
+        expect(screen.queryByText(/^Máximo/)).not.toBeInTheDocument();
+
+        fireEvent.change(percentInput(), { target: { value: '16' } });
+        expect(percentInput()).toHaveAttribute('max', '10');
+        expect(screen.getByText('Máximo 10%')).toBeInTheDocument();
+    });
+
+    it('shows no maximum for the discount of a quote while it is not worth more, and the cap once lines grow', async () => {
+        renderPos({ pendingSalesCount: 1, discountCap: 5 });
+        fireEvent.click(screen.getByTitle('Cotizaciones pendientes'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Cargar' }));
+
+        expect(percentInput()).not.toHaveAttribute('max');
+        expect(screen.queryByText(/^Máximo/)).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Aumentar cantidad de Collar/ }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('hasta 5%');
+        expect(percentInput()).toHaveAttribute('max', '5');
+    });
+
+    it('keeps a discount typed by hand when the client changes, and clears the one that came from the wholesale rate', async () => {
+        renderPos({ discountCap: 100 });
+        await addProduct('co', 'Collar de perlas Luna');
+
+        fireEvent.change(discountSelect(), { target: { value: 'percentage' } });
+        fireEvent.change(percentInput(), { target: { value: '7' } });
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        expect(percentInput()).toHaveValue(7);
+
+        fireEvent.change(clientSelect(), { target: { value: '2' } });
+        expect(percentInput()).toHaveValue(15);
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        expect(screen.queryByPlaceholderText('0')).not.toBeInTheDocument();
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 45.000');
+    });
+});

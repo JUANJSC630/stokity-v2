@@ -188,6 +188,24 @@ describe('Sales create', () => {
         await waitFor(() => expect(totalOf()).toContain('$ 38.250'));
     });
 
+    it('keeps a discount typed by hand when the client changes, and drops only the one from the wholesale rate', async () => {
+        render(<Create {...props} />);
+        await addFromSearch('co', 'Collar de perlas Luna');
+        fireEvent.click(screen.getByRole('button', { name: 'Porcentaje %' }));
+        fireEvent.change(screen.getByLabelText('Porcentaje de descuento'), { target: { value: '7' } });
+
+        await pickClient('María Gómez');
+        expect(screen.getByLabelText('Porcentaje de descuento')).toHaveValue(7);
+
+        await pickClient('Ferretería Mayor');
+        expect(screen.getByLabelText('Porcentaje de descuento')).toHaveValue(15);
+        expect(screen.getByLabelText('Porcentaje de descuento')).not.toHaveAttribute('max');
+        expect(screen.queryByText(/^Máximo/)).not.toBeInTheDocument();
+
+        await pickClient('María Gómez');
+        expect(screen.queryByLabelText('Porcentaje de descuento')).not.toBeInTheDocument();
+    });
+
     it('shows no discount section to a role without the permission', () => {
         page.permissions = [];
         render(<Create {...props} />);

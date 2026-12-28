@@ -34,7 +34,7 @@ import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
-import { discountProblem, percentLabel } from '@/lib/discount-limit';
+import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-limit';
 import { formatCurrency, toDateInput } from '@/lib/format';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
@@ -167,7 +167,6 @@ export default function PosIndex({
     // happens to be pre-selected on mount (e.g. no "Consumidor final" seeded,
     // or it was itself marked wholesale) still gets its discount applied
     // without requiring the cashier to reselect it from the dropdown.
-    // The discount a quote was saved with was decided when it was written, not by whoever charges it.
     const quoteDiscounts = useRef(new Map<number, { type: string; value: number; gross: number }>());
     const defaultDiscount = resolveWholesaleDiscount(sortedClients.find((c) => String(c.id) === defaultClientId));
     const [discountType, setDiscountType] = useState<'none' | 'percentage' | 'fixed'>(() => defaultDiscount?.type ?? 'none');
@@ -181,20 +180,17 @@ export default function PosIndex({
     // F1: switching clients always recalculates the default discount for
     // the newly selected client — a wholesale client gets their % applied,
     // anyone else resets to no discount. The discount picker below stays
-    // fully editable for whoever may discount, so the cashier can still clear
-    // or adjust it for a one-off sale that isn't wholesale.
-    const isSavedDiscount = (type: string, value: string | number) => {
-        const saved = activePendingId === null ? undefined : quoteDiscounts.current.get(activePendingId);
-        return !!saved && saved.type === type && saved.value === Number(value);
-    };
+    // fully editable (no permission gate on it today), so the cashier can
+    // still clear or adjust it for a one-off sale that isn't wholesale.
     const handleClientChange = (id: string, force = false) => {
+        const previous = resolveWholesaleDiscount(sortedClients.find((c) => String(c.id) === clientId));
         setClientId(id);
         const client = sortedClients.find((c) => String(c.id) === id);
         const suggestion = resolveWholesaleDiscount(client);
         if (suggestion) {
             setDiscountType(suggestion.type);
             setDiscountValue(suggestion.value);
-        } else if (force || !isSavedDiscount(discountType, discountValue)) {
+        } else if (force || (!!previous && discountType === previous.type && Number(discountValue) === Number(previous.value))) {
             setDiscountType('none');
             setDiscountValue('0');
         }
@@ -290,18 +286,20 @@ export default function PosIndex({
     const wholesaleDiscountActive =
         !!wholesaleSuggestion && discountType === wholesaleSuggestion.type && Number(discountValue) === Number(wholesaleSuggestion.value);
     const savedDiscount = activePendingId === null ? undefined : quoteDiscounts.current.get(activePendingId);
+    const discountLines = cart.map((i) => ({ subtotal: i.subtotal, tax: i.product.tax }));
+    const discountExempt = isDiscountExempt({
+        lines: discountLines,
+        type: discountType,
+        value: discountValue,
+        wholesaleRate: wholesaleSuggestion ? Number(wholesaleSuggestion.value) : null,
+        quote: savedDiscount,
+    });
     const discountError = discountProblem({
-        lines: cart.map((i) => ({ subtotal: i.subtotal, tax: i.product.tax })),
+        lines: discountLines,
         type: discountType,
         value: discountValue,
         cap: discountCap,
-        exempt:
-            (!!wholesaleSuggestion && discountType === 'percentage' && Number(discountValue) <= Number(wholesaleSuggestion.value)) ||
-            (!!savedDiscount &&
-                discountType === savedDiscount.type &&
-                Number(discountValue) === savedDiscount.value &&
-                (discountType === 'percentage' ||
-                    grossOf(cart.map((i) => ({ subtotal: i.subtotal, tax: i.product.tax }))) >= savedDiscount.gross - 0.005)),
+        exempt: discountExempt,
     });
 
     // Ref to printer so we can access it inside router.post callbacks without stale closures
@@ -640,7 +638,7 @@ export default function PosIndex({
             const saleId = pageFlash?.last_sale_id;
             const saleCode = pageFlash?.last_sale_code;
 
-            // Toast with change amount and link to sale. One at a time: the next sale replaces it, and no warning of an earlier attempt stays next to it.
+            // Toast with change amount and link to sale. One at a time: the next sale replaces it.
             toast.dismiss('pos-cart');
             dismissSaleErrors();
             toast.success(
@@ -1503,7 +1501,7 @@ export default function PosIndex({
                                                     type="number"
                                                     inputMode="decimal"
                                                     min={0}
-                                                    max={discountCap}
+                                                    max={discountExempt ? undefined : discountCap}
                                                     aria-label="Porcentaje de descuento"
                                                     aria-invalid={discountError !== null}
                                                     value={discountValue === '0' ? '' : discountValue}
@@ -1512,7 +1510,7 @@ export default function PosIndex({
                                                     placeholder="0"
                                                 />
                                             ))}
-                                        {discountType !== 'none' && (
+                                        {discountType !== 'none' && !discountExempt && (
                                             <span className="text-xs text-muted-foreground">
                                                 Máximo {percentLabel(discountCap)}
                                                 {discountType === 'fixed' && ' de la venta'}

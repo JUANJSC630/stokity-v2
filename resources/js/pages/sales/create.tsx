@@ -13,7 +13,7 @@ import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePermissions } from '@/hooks/use-permissions';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct, searchProductsByCode } from '@/lib/barcode-scanner';
-import { discountProblem, percentLabel } from '@/lib/discount-limit';
+import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-limit';
 import { formatCurrency } from '@/lib/format';
 import { saleTotals } from '@/lib/sale-totals';
 import { cn } from '@/lib/utils';
@@ -350,12 +350,19 @@ export default function Create({ branches, clients, discountCap }: Props) {
 
     const totalValue = parseFloat(form.data.total) || 0;
     const clientRate = resolveWholesaleDiscount(clients.find((c) => String(c.id) === form.data.client_id));
+    const discountLines = saleProducts.map((sp) => ({ subtotal: sp.subtotal, tax: sp.product.tax }));
+    const discountExempt = isDiscountExempt({
+        lines: discountLines,
+        type: form.data.discount_type,
+        value: form.data.discount_value,
+        wholesaleRate: clientRate ? Number(clientRate.value) : null,
+    });
     const discountError = discountProblem({
-        lines: saleProducts.map((sp) => ({ subtotal: sp.subtotal, tax: sp.product.tax })),
+        lines: discountLines,
         type: form.data.discount_type,
         value: form.data.discount_value,
         cap: discountCap,
-        exempt: !!clientRate && form.data.discount_type === 'percentage' && Number(form.data.discount_value) <= Number(clientRate.value),
+        exempt: discountExempt,
     });
     const discountApplied = form.data.discount_type !== 'none' && parseFloat(form.data.discount_amount) > 0;
     const itemCount = saleProducts.reduce((sum, sp) => sum + sp.quantity, 0);
@@ -513,11 +520,18 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                             value={form.data.client_id || ''}
                                             onValueChange={(value) => {
                                                 const rate = resolveWholesaleDiscount(clients.find((c) => String(c.id) === value));
+                                                const cameFromRate =
+                                                    !!clientRate &&
+                                                    form.data.discount_type === clientRate.type &&
+                                                    Number(form.data.discount_value) === Number(clientRate.value);
                                                 form.setData((data) => ({
                                                     ...data,
                                                     client_id: value,
-                                                    discount_type: rate ? rate.type : 'none',
-                                                    discount_value: rate ? rate.value : '0',
+                                                    ...(rate
+                                                        ? { discount_type: rate.type, discount_value: rate.value }
+                                                        : cameFromRate
+                                                          ? { discount_type: 'none' as const, discount_value: '0' }
+                                                          : {}),
                                                 }));
                                             }}
                                             options={clientsWithAnonymous}
@@ -711,7 +725,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                                             type="number"
                                                             inputMode="decimal"
                                                             min={0}
-                                                            max={discountCap}
+                                                            max={discountExempt ? undefined : discountCap}
                                                             step={1}
                                                             placeholder="0"
                                                             value={form.data.discount_value === '0' ? '' : form.data.discount_value}
@@ -726,7 +740,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                                     )}
                                                 </div>
                                             )}
-                                            {form.data.discount_type !== 'none' && (
+                                            {form.data.discount_type !== 'none' && !discountExempt && (
                                                 <p className="text-xs text-muted-foreground">
                                                     Máximo {percentLabel(discountCap)}
                                                     {form.data.discount_type === 'fixed' && ' de la venta'}

@@ -97,9 +97,12 @@ class SalePricingService
         }
 
         $cap = DiscountCap::percentFor($user);
-        $isExempt = $this->isWholesaleRate($type, $value, $clientId) || $this->isSavedQuoteDiscount($existing, $type, $value, $priced['gross']);
+        $exempt = null;
+        $isExempt = function () use (&$exempt, $type, $value, $clientId, $existing, $priced): bool {
+            return $exempt ??= $this->isWholesaleRate($type, $value, $clientId) || $this->isSavedQuoteDiscount($existing, $type, $value, $priced['gross']);
+        };
 
-        if (! $isExempt && $cap <= 0) {
+        if ($cap <= 0 && ! $isExempt()) {
             return ['discount_type' => 'No tienes permiso para aplicar descuentos.'];
         }
 
@@ -115,7 +118,7 @@ class SalePricingService
 
         $allowedPesos = floor(round($gross * $cap / 100, 6));
 
-        if (! $isExempt && ($type === 'fixed' ? round($value, 2) > $allowedPesos : round($value, 6) > $cap)) {
+        if (($type === 'fixed' ? round($value, 2) > $allowedPesos : round($value, 6) > $cap) && ! $isExempt()) {
             $limit = $type === 'fixed' ? ' ($'.number_format($allowedPesos, 0, ',', '.').' en esta venta)' : '';
 
             return ['discount_value' => 'Tu rol permite descuentos de hasta '.DiscountCap::display($cap).$limit.'. Para uno mayor, pide que haga la venta alguien con un tope más alto.'];
@@ -134,8 +137,8 @@ class SalePricingService
     }
 
     /**
-     * The quote keeps the discount it was saved with only while it takes off no larger a share of the sale than then:
-     * a percentage is the same share whatever the lines; a fixed amount is, as long as the sale is worth as much.
+     * The quote keeps the discount it was saved with only while the sale takes off no more than it did when it was
+     * saved: a percentage while the sale is not worth more, a fixed amount while it is not worth less.
      */
     private function isSavedQuoteDiscount(?Sale $existing, string $type, float $value, float $gross): bool
     {
@@ -143,15 +146,11 @@ class SalePricingService
             return false;
         }
 
-        if ($type === 'percentage') {
-            return true;
-        }
-
         /** @var Collection<int, SaleProduct> $saved */
         $saved = $existing->saleProducts()->with('product')->get();
-        $savedGross = $saved->sum(fn (SaleProduct $line): float => $this->withTax((float) $line->subtotal, (float) ($line->product->tax ?? 0)));
+        $savedGross = round($saved->sum(fn (SaleProduct $line): float => $this->withTax((float) $line->subtotal, (float) ($line->product->tax ?? 0))), 2);
 
-        return $saved->isNotEmpty() && round($gross, 2) >= round($savedGross, 2);
+        return $saved->isNotEmpty() && ($type === 'percentage' ? round($gross, 2) <= $savedGross : round($gross, 2) >= $savedGross);
     }
 
     /**
@@ -285,7 +284,9 @@ class SalePricingService
 
         $catalogPrice = $product->effectivePrice();
 
-        if (round((float) $product->sale_price, 2) <= 0) {
+        $isAccepted = $acceptedPrice !== null && abs($requested - $acceptedPrice) < self::PRICE_TOLERANCE;
+
+        if (round((float) $product->sale_price, 2) <= 0 && ! $isAccepted) {
             $error = "{$product->name} no tiene precio de venta, así que no se puede cobrar. Asígnale un precio en el catálogo.";
 
             return $requested;
@@ -295,8 +296,8 @@ class SalePricingService
             return $catalogPrice;
         }
 
-        if ($acceptedPrice !== null && abs($requested - $acceptedPrice) < self::PRICE_TOLERANCE) {
-            return round($acceptedPrice, 2);
+        if ($isAccepted) {
+            return round((float) $acceptedPrice, 2);
         }
 
         $error = "El precio de {$product->name} es ".number_format($catalogPrice, 0, ',', '.').'. Actualiza el carrito.';
