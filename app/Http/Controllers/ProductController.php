@@ -655,16 +655,16 @@ class ProductController extends Controller
                 throw ValidationException::withMessages(['stock' => StockMovement::notEnoughStockMessage((int) $request->stock, $previousStock)]);
             }
 
-            if ($request->operation === 'subtract' && $previousStock - $request->stock < (int) $locked->reserved_stock) {
-                throw ValidationException::withMessages(['stock' => StockMovement::heldByCreditsMessage((int) $request->stock, $previousStock, (int) $locked->reserved_stock)]);
-            }
-
             $newStock = match ($request->operation) {
                 'set' => $request->stock,
                 'add' => $previousStock + $request->stock,
                 'subtract' => $previousStock - $request->stock,
                 default => $previousStock,
             };
+
+            if ($held = $this->batches->withdrawalError($locked, $newStock)) {
+                throw ValidationException::withMessages(['stock' => $held]);
+            }
 
             $quantity = match ($request->operation) {
                 'add' => $request->stock,
@@ -910,10 +910,14 @@ class ProductController extends Controller
             $this->attachExpiry($products);
         }
 
-        $products->each(fn (Product $product) => $product->setAttribute('available_stock', $product->isService() ? null : BatchLedger::netOfReserved(
-            (int) ($product->expiry['sellable_stock'] ?? $product->stock),
-            $product,
-        )));
+        $products->each(function (Product $product): void {
+            $product->setAttribute('available_stock', $product->isService() ? null : BatchLedger::netOfReserved(
+                (int) ($product->expiry['sellable_stock'] ?? $product->stock),
+                $product,
+            ));
+            $product->setAttribute('held_stock', $product->heldByCredits());
+            $product->makeHidden('reserved_stock');
+        });
 
         if ($this->presentations->enabled()) {
             foreach ($products as $product) {

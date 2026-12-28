@@ -1,6 +1,6 @@
 import { ElectronicDocumentBlock, type ElectronicTicketDocument } from '@/components/electronic-document-block';
 import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
-import { type Branch, type CreditStatement } from '@/types';
+import { type Branch, type CreditStatement, type CreditStatus } from '@/types';
 import React from 'react';
 import QRCode from 'react-qr-code';
 
@@ -82,6 +82,7 @@ interface SaleTicketProps {
 }
 
 const CREDIT_PAYMENTS_SHOWN = 6;
+const CREDIT_CANCELLED: CreditStatus = 'cancelled';
 
 /** "28/12/26" from a Y-m-d day. */
 function shortDate(day: string): string {
@@ -144,6 +145,7 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
         </div>
     );
 
+    const omittedPayments = sale.credit ? sale.credit.payments.slice(0, Math.max(0, sale.credit.payments.length - CREDIT_PAYMENTS_SHOWN)) : [];
     const dateStr = fmtDate(sale.created_at ?? sale.date);
     const paymentLabel = sale.payment_method ? paymentMethodLabel(sale.payment_method) : '';
     const isCash = sale.payment_method === 'cash';
@@ -282,8 +284,11 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
                     <Sep />
                     <div style={{ fontWeight: 'bold', ...mono }}>Crédito {sale.credit.code}</div>
                     {Math.abs(sale.credit.total - sale.total) >= 1 && <Row label="Total crédito:" value={fmt(sale.credit.total)} />}
-                    {sale.credit.payments.length > CREDIT_PAYMENTS_SHOWN && (
-                        <div style={mono}>Abonos anteriores: {sale.credit.payments.length - CREDIT_PAYMENTS_SHOWN}</div>
+                    {omittedPayments.length > 0 && (
+                        <Row
+                            label={`Anteriores (${omittedPayments.length}):`}
+                            value={fmt(omittedPayments.reduce((sum, payment) => sum + payment.amount, 0))}
+                        />
                     )}
                     {sale.credit.payments.slice(-CREDIT_PAYMENTS_SHOWN).map((payment) => (
                         <Row
@@ -296,7 +301,7 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
                     <div style={{ fontWeight: 'bold' }}>
                         <Row label="Saldo:" value={fmt(sale.credit.balance)} />
                     </div>
-                    {sale.credit.status === 'cancelled' ? (
+                    {sale.credit.status === CREDIT_CANCELLED ? (
                         <div style={mono}>Crédito cancelado</div>
                     ) : (
                         sale.credit.due_date !== null &&

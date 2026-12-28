@@ -199,8 +199,11 @@ class CreditService
             $quantities[$item['product_id']] = ($quantities[$item['product_id']] ?? 0) + $item['quantity'];
         }
 
+        ksort($quantities);
+        $products = Product::lockInOrder(array_keys($quantities))->keyBy('id');
+
         foreach ($quantities as $productId => $quantity) {
-            $product = Product::lockForUpdate()->find($productId);
+            $product = $products->get($productId);
             if (! $product || $product->isService()) {
                 continue;
             }

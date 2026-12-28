@@ -17,6 +17,7 @@ use App\Services\RemoteImageFetcher;
 use App\Services\SaleRefunds;
 use App\Support\PaymentMethodGroup;
 use App\Support\PaymentMethodName;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
@@ -202,8 +203,8 @@ class PrintController extends Controller
             $p->setJustification(Printer::JUSTIFY_LEFT);
 
             $tz = 'America/Bogota';
-            $openedAt = \Carbon\Carbon::parse($session->opened_at)->setTimezone($tz);
-            $closedAt = $session->closed_at ? \Carbon\Carbon::parse($session->closed_at)->setTimezone($tz) : null;
+            $openedAt = Carbon::parse($session->opened_at)->setTimezone($tz);
+            $closedAt = $session->closed_at ? Carbon::parse($session->closed_at)->setTimezone($tz) : null;
 
             $p->setEmphasis(true);
             $p->text('Turno:   ');
@@ -1398,12 +1399,13 @@ class PrintController extends Controller
             $this->printTotalRow($p, 'Total crédito:', $this->formatMoney($credit['total']), $cols);
         }
 
-        if (count($payments) > $shown) {
-            $p->text($this->truncate('Abonos anteriores: '.(count($payments) - $shown), $cols)."\n");
+        $omitted = array_slice($payments, 0, max(0, count($payments) - $shown));
+        if ($omitted !== []) {
+            $this->printTotalRow($p, 'Anteriores ('.count($omitted).'):', $this->formatMoney(array_sum(array_column($omitted, 'amount'))), $cols);
         }
 
         foreach (array_slice($payments, -$shown) as $payment) {
-            $label = \Carbon\Carbon::parse($payment['date'])->format('d/m/y').' '.PaymentMethodName::of($payment['method']);
+            $label = Carbon::parse($payment['date'])->format('d/m/y').' '.PaymentMethodName::of($payment['method']);
             $this->printTotalRow($p, $label, $this->formatMoney($payment['amount']), $cols);
         }
 
@@ -1415,7 +1417,7 @@ class PrintController extends Controller
         if ($credit['status'] === CreditSale::STATUS_CANCELLED) {
             $p->text("Crédito cancelado\n");
         } elseif ($credit['due_date'] !== null && $credit['balance'] > 0) {
-            $this->printTotalRow($p, 'Fecha límite:', \Carbon\Carbon::parse($credit['due_date'])->format('d/m/Y'), $cols);
+            $this->printTotalRow($p, 'Fecha límite:', Carbon::parse($credit['due_date'])->format('d/m/Y'), $cols);
         }
     }
 

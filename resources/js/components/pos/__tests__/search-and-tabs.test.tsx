@@ -108,9 +108,9 @@ describe('ProductSearchPanel', () => {
         setup({
             query: 'dolex',
             results: [
-                { ...(products[0] as object), id: 8, name: 'Dolex', stock: 10, reserved_stock: 10, available_stock: 0 },
-                { ...(products[0] as object), id: 9, name: 'Loratadina', stock: 12, reserved_stock: 5, available_stock: 7 },
-                { ...(products[0] as object), id: 10, name: 'Ibuprofeno', stock: 4, reserved_stock: 0, available_stock: 4 },
+                { ...(products[0] as object), id: 8, name: 'Dolex', stock: 10, held_stock: 10, available_stock: 0 },
+                { ...(products[0] as object), id: 9, name: 'Loratadina', stock: 12, held_stock: 5, available_stock: 7 },
+                { ...(products[0] as object), id: 10, name: 'Ibuprofeno', stock: 4, held_stock: 0, available_stock: 4 },
             ] as never[],
         });
 

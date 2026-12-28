@@ -110,7 +110,12 @@ describe('the ticket of a sale made on credit', function () {
         $lines = ticketLines(creditTicket($this->admin, saleOfCredit($credit), 58));
         $rows = collect($lines)->filter(fn ($line) => str_starts_with($line, '28/12/26 '));
 
-        expect(implode("\n", $lines))->toContain('Abonos anteriores: 2')
+        $money = fn (string $line): int => (int) str_replace('.', '', substr($line, strrpos($line, '$') + 1));
+        $omitted = $money(collect($lines)->first(fn ($line) => str_starts_with($line, 'Anteriores (2):')));
+        $paid = $money(collect($lines)->first(fn ($line) => str_starts_with($line, 'Abonado:')));
+
+        expect($omitted + $rows->sum($money))->toBe($paid)->and($paid)->toBe(33000);
+        expect(collect($lines)->first(fn ($line) => str_starts_with($line, 'Anteriores (2):')))->toEndWith('$6.000')
             ->and($rows)->toHaveCount(6)
             ->and($rows->first())->toEndWith('$2.000')
             ->and($rows->last())->toEndWith('$7.000')
