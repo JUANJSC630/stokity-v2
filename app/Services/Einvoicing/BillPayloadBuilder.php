@@ -9,6 +9,7 @@ use App\Models\EinvoicingAccount;
 use App\Models\Sale;
 use App\Models\SaleProduct;
 use App\Support\DiscountSpread;
+use App\Support\VatMath;
 
 /**
  * Turns a completed sale into the body of POST /v2/bills/validate.
@@ -19,6 +20,10 @@ use App\Support\DiscountSpread;
  * proportion to their value with taxes and sent as each line's discount
  * before taxes. The cents that rounding leaves go in cash_rounding_amount,
  * which Factus accepts up to ±500. Every amount is handled in whole cents.
+ *
+ * When the prices of the sale carried their IVA, the price of an item on the invoice is the base of one unit (the
+ * price without its IVA, rounded to the cent), so an invoice and the credit notes of its units always say the same
+ * price; what that rounding leaves goes in cash_rounding_amount too.
  */
 class BillPayloadBuilder
 {
@@ -54,7 +59,7 @@ class BillPayloadBuilder
         }
 
         $totalCents = self::cents($sale->total);
-        $lines = $sale->saleProducts->map(fn (SaleProduct $line) => $this->line($line, $account))->values()->all();
+        $lines = $sale->saleProducts->map(fn (SaleProduct $line) => $this->line($line, $account, includesVat: (bool) $sale->prices_include_vat))->values()->all();
         $lines = $this->spreadDiscount($lines, $totalCents);
 
         $invoiceCents = array_sum(array_column($lines, 'total_cents'));
@@ -105,7 +110,7 @@ class BillPayloadBuilder
 
         $lines = $sale->saleProducts
             ->filter(fn (SaleProduct $line) => ($units[$line->product_id] ?? 0) > 0)
-            ->map(fn (SaleProduct $line) => $this->line($line, $account, (int) $units[$line->product_id]))
+            ->map(fn (SaleProduct $line) => $this->line($line, $account, (int) $units[$line->product_id], (bool) $sale->prices_include_vat))
             ->values()->all();
         if ($lines === [] || $targetCents <= 0) {
             throw new EinvoicingException('No hay nada que acreditar en esta nota crédito.');
@@ -189,7 +194,7 @@ class BillPayloadBuilder
         return VatTreatment::tryFrom((string) ($line->vat_treatment ?? data_get($line->product, 'vat_treatment') ?? $account->zero_rate_vat)) ?? VatTreatment::Excluded;
     }
 
-    private function line(SaleProduct $line, EinvoicingAccount $account, ?int $units = null): array
+    private function line(SaleProduct $line, EinvoicingAccount $account, ?int $units = null, bool $includesVat = false): array
     {
         $product = $line->product;
         if ($line->tax_rate === null) {
@@ -205,7 +210,8 @@ class BillPayloadBuilder
         }
 
         $quantity = $units ?? (int) $line->quantity;
-        $baseCents = self::cents($line->price) * $quantity;
+        $unitCents = $includesVat ? VatMath::split(self::cents($line->price), $rate)['base_cents'] : self::cents($line->price);
+        $baseCents = $unitCents * $quantity;
         // Excluded: outside the tax, no IVA element at all. Exempt and taxed carry IVA, the exempt one at 0 %.
         $excluded = ! $account->is_vat_responsible || ($rate === 0.0 && $this->treatmentOf($line, $account) === VatTreatment::Excluded);
         $rateOrNull = $excluded ? null : (int) $rate;
@@ -217,7 +223,7 @@ class BillPayloadBuilder
                 'name' => mb_substr((string) ($product?->name ?? 'Producto'), 0, 250),
                 'quantity' => number_format($quantity, 2, '.', ''),
                 'discount_rate' => '0.00',
-                'price' => self::money(self::cents($line->price)),
+                'price' => self::money($unitCents),
                 'unit_measure_code' => '94',
                 'standard_code' => '999',
                 'taxes' => $rateOrNull === null

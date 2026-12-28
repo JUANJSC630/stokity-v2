@@ -62,6 +62,7 @@ interface SaleTicketProps {
         }>;
         net: number;
         tax: number;
+        prices_include_vat?: boolean;
         discount_type?: string | null;
         discount_value?: number | null;
         discount_amount?: number | null;
@@ -215,15 +216,19 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sp.product?.name ?? 'Eliminado'}</span>
                     <span style={{ textAlign: 'right' }}>{sp.quantity}</span>
                     <span style={{ textAlign: 'right' }}>{fmt(sp.price)}</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(sp.subtotal ?? sp.price * sp.quantity)}</span>
+                    <span style={{ textAlign: 'right' }}>
+                        {fmt(sale.prices_include_vat ? sp.price * sp.quantity : (sp.subtotal ?? sp.price * sp.quantity))}
+                    </span>
                 </div>
             ))}
 
             <Sep />
 
             {/* ── Totals ── */}
-            <Row label="Subtotal:" value={fmt(sale.net)} />
-            {config.show_tax && <Row label="Impuesto:" value={fmt(sale.tax)} />}
+            {(!sale.prices_include_vat || config.show_tax) && (
+                <Row label={sale.prices_include_vat ? 'Base sin IVA:' : 'Subtotal:'} value={fmt(sale.net)} />
+            )}
+            {config.show_tax && <Row label={sale.prices_include_vat ? 'IVA incluido:' : 'Impuesto:'} value={fmt(sale.tax)} />}
             {(sale.discount_amount ?? 0) > 0 && (
                 <Row
                     label={

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\BusinessSetting;
 use App\Models\Client;
 use App\Models\Product;
 use App\Models\Sale;
@@ -11,6 +12,7 @@ use App\Support\DiscountCap;
 use App\Support\DiscountSpread;
 use App\Support\PaymentMethodGroup;
 use App\Support\PriceLimit;
+use App\Support\VatMath;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -21,10 +23,22 @@ use Illuminate\Validation\ValidationException;
  * a seller could post `price: 1`. Lines are priced from the catalog; only
  * variable-price services may take a price from the request, and only for
  * users holding `pos.sell_variable_price`.
+ *
+ * A business prices its catalog with the IVA included or on top of it (business_settings.prices_include_vat). The
+ * choice is read once per request, here, and every figure that follows from it (a line's stored subtotal, net, tax,
+ * total) is worked out by this class. Included: the price is what the customer pays, the base and the IVA come out of
+ * it and a line's stored subtotal is its base. On top: the IVA is added to the price and the stored subtotal is the
+ * price times the units.
  */
 class SalePricingService
 {
     private const PRICE_TOLERANCE = 0.01;
+
+    /** Whether the business prices its catalog with the IVA included; the one place that reads the setting. */
+    public function pricesIncludeVat(): bool
+    {
+        return (bool) BusinessSetting::getSettings()->prices_include_vat;
+    }
 
     /**
      * `list_price` is the catalog's list price when the line was sold with the product's promotion, null otherwise.
@@ -32,10 +46,11 @@ class SalePricingService
      * @param  list<array{id: int|string, quantity: int|string, price: float|int|string}>  $lines
      * @param  array<int, float>  $acceptedPrices  product id => price already saved on the quote being edited
      * @param  string  $errorKeyTemplate  sprintf template of the error key, receives the line index
-     * @return array{lines: list<array{id: int, quantity: int, price: float, subtotal: float, list_price: float|null}>, net: float, gross: float, errors: array<string, string>}
+     * @return array{lines: list<array{id: int, quantity: int, price: float, subtotal: float, list_price: float|null}>, net: float, gross: float, errors: array<string, string>, prices_include_vat: bool}
      */
     public function priceLines(User $user, array $lines, array $acceptedPrices = [], string $errorKeyTemplate = 'products.%d.price'): array
     {
+        $includesVat = $this->pricesIncludeVat();
         $products = Product::query()->whereIn('id', collect($lines)->pluck('id'))->get()->keyBy('id');
         $priced = [];
         $errors = [];
@@ -61,9 +76,17 @@ class SalePricingService
                 continue;
             }
 
-            $subtotal = round($price * $quantity, 2);
+            $lineTotal = round($price * $quantity, 2);
+            $subtotal = $lineTotal;
+            $lineGross = $this->withTax($lineTotal, (float) $product->tax);
+
+            if ($includesVat) {
+                $subtotal = VatMath::split(VatMath::cents($lineTotal), (float) $product->tax)['base_cents'] / 100;
+                $lineGross = $lineTotal;
+            }
+
             $net += $subtotal;
-            $gross += $this->withTax($subtotal, (float) $product->tax);
+            $gross += $lineGross;
             $priced[] = [
                 'id' => $product->id,
                 'quantity' => $quantity,
@@ -73,7 +96,7 @@ class SalePricingService
             ];
         }
 
-        return ['lines' => $priced, 'net' => round($net, 2), 'gross' => round($gross, 2), 'errors' => $errors];
+        return ['lines' => $priced, 'net' => round($net, 2), 'gross' => round($gross, 2), 'errors' => $errors, 'prices_include_vat' => $includesVat];
     }
 
     /**
@@ -83,7 +106,7 @@ class SalePricingService
      * one a quote already carried while it is not worth more of the sale than when it was saved, and nothing else.
      * No discount, exempt or not, may leave the sale at $0.
      *
-     * @param  array{lines: list<array{id: int, quantity: int, price: float, subtotal: float}>, net: float, gross: float, errors: array<string, string>}  $priced
+     * @param  array{lines: list<array{id: int, quantity: int, price: float, subtotal: float}>, net: float, gross: float, errors: array<string, string>, prices_include_vat?: bool}  $priced
      * @return array<string, string>
      */
     public function discountErrors(User $user, array $priced, string $type, float $value, ?Sale $existing = null, ?int $clientId = null): array
@@ -124,7 +147,7 @@ class SalePricingService
             return ['discount_value' => 'Tu rol permite descuentos de hasta '.DiscountCap::display($cap).$limit.'. Para uno mayor, pide que haga la venta alguien con un tope más alto.'];
         }
 
-        if ($this->totals($priced['lines'], $type, $value)['total'] <= 0) {
+        if ($this->totals($priced['lines'], $type, $value, $priced['prices_include_vat'] ?? false)['total'] <= 0) {
             return ['discount_value' => 'El descuento deja la venta en $0. Baja el descuento: una venta con descuento siempre debe cobrar algo.'];
         }
 
@@ -148,7 +171,9 @@ class SalePricingService
 
         /** @var Collection<int, SaleProduct> $saved */
         $saved = $existing->saleProducts()->with('product')->get();
-        $savedGross = round($saved->sum(fn (SaleProduct $line): float => $this->withTax((float) $line->subtotal, (float) ($line->product->tax ?? 0))), 2);
+        $savedGross = round($saved->sum(fn (SaleProduct $line): float => $existing->prices_include_vat
+            ? round((float) $line->price * (int) $line->quantity, 2)
+            : $this->withTax((float) $line->subtotal, (float) ($line->product->tax ?? 0))), 2);
 
         return $saved->isNotEmpty() && ($type === 'percentage' ? round($gross, 2) <= $savedGross : round($gross, 2) >= $savedGross);
     }
@@ -196,29 +221,32 @@ class SalePricingService
 
     /**
      * What the sale adds up to: net − discount_amount + tax = total, always. A discount comes off before the IVA, so
-     * it lowers the IVA too, and leaves the total in whole pesos; a sale without one is not rounded.
+     * it lowers the IVA too, and leaves the total in whole pesos; a sale without one is not rounded. With the IVA
+     * included the lines are worth what they cost, the net is their base and the IVA is what is left of the total.
      *
      * @param  list<array{id: int, quantity: int, price: float, subtotal: float}>  $pricedLines
-     * @return array{net: float, tax: float, discount_amount: float, total: float}
+     * @param  bool|null  $includesVat  how the lines were priced (see priceLines()); null follows the business
+     * @return array{net: float, tax: float, discount_amount: float, total: float, prices_include_vat: bool}
      */
-    public function totals(array $pricedLines, string $discountType, float $discountValue): array
+    public function totals(array $pricedLines, string $discountType, float $discountValue, ?bool $includesVat = null): array
     {
+        $includesVat ??= $this->pricesIncludeVat();
         $taxRates = Product::query()->whereIn('id', collect($pricedLines)->pluck('id'))->pluck('tax', 'id');
+
+        if ($includesVat) {
+            return $this->totalsWithVatIncluded($pricedLines, $taxRates->all(), $discountType, $discountValue);
+        }
+
         $net = round((float) collect($pricedLines)->sum('subtotal'), 2);
         $tax = (float) collect($pricedLines)->sum(fn ($line) => $line['subtotal'] * (($taxRates[$line['id']] ?? 0) / 100));
         $gross = $net + $tax;
-        $discount = match ($discountType) {
-            'percentage' => round($gross * ($discountValue / 100), 2),
-            'fixed' => min($discountValue, $gross),
-            default => 0,
-        };
+        $discount = $this->discountOn($gross, $discountType, $discountValue);
 
         if ($discount <= 0) {
-            return ['net' => $net, 'tax' => $tax, 'discount_amount' => 0.0, 'total' => $gross];
+            return ['net' => $net, 'tax' => $tax, 'discount_amount' => 0.0, 'total' => $gross, 'prices_include_vat' => false];
         }
 
-        $exact = max(0, round($gross - $discount, 2));
-        $total = round($exact) > $gross ? floor($exact) : round($exact);
+        $total = $this->wholePesos($gross, $discount);
 
         $lines = array_map(function (array $line) use ($taxRates): array {
             $rate = (float) ($taxRates[$line['id']] ?? 0);
@@ -233,7 +261,53 @@ class SalePricingService
             'tax' => $taxCents / 100,
             'discount_amount' => round($net + $taxCents / 100 - $total, 2),
             'total' => $total,
+            'prices_include_vat' => false,
         ];
+    }
+
+    /**
+     * @param  list<array{id: int, quantity: int, price: float, subtotal: float}>  $pricedLines
+     * @param  array<int|string, mixed>  $taxRates  product id => IVA rate
+     * @return array{net: float, tax: float, discount_amount: float, total: float, prices_include_vat: bool}
+     */
+    private function totalsWithVatIncluded(array $pricedLines, array $taxRates, string $discountType, float $discountValue): array
+    {
+        $lines = array_map(function (array $line) use ($taxRates): array {
+            $rate = (float) ($taxRates[$line['id']] ?? 0);
+            $grossCents = VatMath::cents(round($line['price'] * $line['quantity'], 2));
+
+            return ['base_cents' => VatMath::split($grossCents, $rate)['base_cents'], 'rate' => $rate, 'gross_cents' => $grossCents, 'included' => true];
+        }, $pricedLines);
+        $netCents = array_sum(array_column($lines, 'base_cents'));
+        $gross = array_sum(array_column($lines, 'gross_cents')) / 100.0;
+        $discount = $this->discountOn($gross, $discountType, $discountValue);
+        $total = $discount <= 0 ? $gross : $this->wholePesos($gross, $discount);
+        $taxCents = array_sum(array_column(DiscountSpread::over($lines, (int) round($total * 100)), 'tax_cents'));
+
+        return [
+            'net' => $netCents / 100.0,
+            'tax' => $taxCents / 100.0,
+            'discount_amount' => $discount <= 0 ? 0.0 : round(($netCents + $taxCents) / 100 - $total, 2),
+            'total' => $total,
+            'prices_include_vat' => true,
+        ];
+    }
+
+    private function discountOn(float $gross, string $type, float $value): float
+    {
+        return match ($type) {
+            'percentage' => round($gross * ($value / 100), 2),
+            'fixed' => min($value, $gross),
+            default => 0,
+        };
+    }
+
+    /** What the sale charges once a discount is taken off: whole pesos, never more than it was worth. */
+    private function wholePesos(float $gross, float $discount): float
+    {
+        $exact = max(0, round($gross - $discount, 2));
+
+        return round($exact) > $gross ? floor($exact) : round($exact);
     }
 
     /**

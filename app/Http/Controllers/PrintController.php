@@ -435,7 +435,7 @@ class PrintController extends Controller
                 $saleLine = $sale->saleProducts->firstWhere('product_id', $product->id);
                 $lineTotal = $product->pivot->refund_amount !== null
                     ? (float) $product->pivot->refund_amount
-                    : (float) ($saleLine->price ?? 0) * $qty * (1 + ($product->tax ?? 0) / 100);
+                    : (float) ($saleLine->price ?? 0) * $qty * ($sale->prices_include_vat ? 1 : 1 + ($product->tax ?? 0) / 100);
                 $refunded += $lineTotal;
 
                 $this->printItemLine($p, $product->name, $qty, $qty > 0 ? $lineTotal / $qty : 0, $lineTotal, $charsPerLine);
@@ -623,6 +623,7 @@ class PrintController extends Controller
         $sale->created_at = now()->setTimezone('America/Bogota');
         $sale->net = 24500;
         $sale->tax = 1500;
+        $sale->prices_include_vat = false;
         $sale->discount_type = 'percentage';
         $sale->discount_value = 10;
         $sale->discount_amount = 2600;
@@ -1077,7 +1078,7 @@ class PrintController extends Controller
                 $item->product?->name ?? 'Producto', // @phpstan-ignore nullsafe.neverNull
                 (int) $item->quantity,
                 (float) $item->price,
-                (float) ($item->subtotal ?? ($item->price * $item->quantity)),
+                $sale->prices_include_vat ? round((float) $item->price * (int) $item->quantity, 2) : (float) ($item->subtotal ?? ($item->price * $item->quantity)),
                 $cols,
                 $item->list_price !== null ? (float) $item->list_price : null,
             );
@@ -1086,10 +1087,12 @@ class PrintController extends Controller
         $p->text($sep."\n");
 
         // ── Totals ───────────────────────────────────────────────────────────
-        $this->printTotalRow($p, 'Subtotal:', $this->formatMoney($sale->net), $cols);
+        if (! $sale->prices_include_vat || $cfg['show_tax']) {
+            $this->printTotalRow($p, $sale->prices_include_vat ? 'Base sin IVA:' : 'Subtotal:', $this->formatMoney($sale->net), $cols);
+        }
 
         if ($cfg['show_tax'] && (float) $sale->tax > 0) {
-            $this->printTotalRow($p, 'Impuesto:', $this->formatMoney($sale->tax), $cols);
+            $this->printTotalRow($p, $sale->prices_include_vat ? 'IVA incluido:' : 'Impuesto:', $this->formatMoney($sale->tax), $cols);
         }
 
         if ($sale->discount_type !== 'none' && (float) $sale->discount_amount > 0) {

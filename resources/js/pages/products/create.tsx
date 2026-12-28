@@ -9,6 +9,7 @@ import {
     MoneyField,
     NumberField,
     PromotionFields,
+    salePriceCopy,
     SwitchRow,
     TaxField,
     TypeSwitch,
@@ -31,7 +32,7 @@ import AppLayout from '@/layouts/app-layout';
 import { purchasePriceError, salePriceError } from '@/lib/product-price';
 import { cn } from '@/lib/utils';
 import { type Branch, type BreadcrumbItem, type Category, type ProductTag, type Supplier } from '@/types';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { ArrowLeft, Loader2, Save, Sparkles } from 'lucide-react';
 import { useState } from 'react';
@@ -140,6 +141,14 @@ export default function Create({
     useScrollToError(form.errors);
 
     const isService = form.data.type === 'servicio';
+    const { business } = usePage<{ business?: { prices_include_vat?: boolean } }>().props;
+    const priceCopy = salePriceCopy({
+        includesVat: Boolean(business?.prices_include_vat),
+        isService,
+        variablePrice: form.data.variable_price,
+        price: Number(form.data.sale_price) || 0,
+        tax: form.data.tax,
+    });
 
     // Generar código automáticamente usando axios
     const handleGenerateCode = async () => {
@@ -401,11 +410,11 @@ export default function Create({
                             />
                             <MoneyField
                                 id="sale_price"
-                                label={isService ? 'Precio base' : 'Precio de venta'}
+                                label={priceCopy.label}
                                 required
                                 value={form.data.sale_price}
                                 error={form.errors.sale_price}
-                                hint="Precio al que se vende al cliente."
+                                hint={priceCopy.hint}
                                 onChange={(v) => {
                                     form.setData('sale_price', v);
                                     form.clearErrors('sale_price');

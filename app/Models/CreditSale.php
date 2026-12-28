@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property int $id
+ * @property bool $prices_include_vat Whether the prices of its items carried their IVA when it was made
  * @property int|null $sale_id
  * @property int $client_id
  * @property int $branch_id
@@ -43,6 +44,7 @@ class CreditSale extends Model
         'code',
         'type',
         'total_amount',
+        'prices_include_vat',
         'amount_paid',
         'balance',
         'installments_count',
@@ -54,6 +56,7 @@ class CreditSale extends Model
 
     protected $casts = [
         'total_amount' => 'decimal:2',
+        'prices_include_vat' => 'boolean',
         'amount_paid' => 'decimal:2',
         'balance' => 'decimal:2',
         'installment_amount' => 'decimal:2',

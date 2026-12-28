@@ -39,7 +39,7 @@ afterEach(fn () => app(TenantManager::class)->forget());
 /**
  * @return array{tenant: Tenant, admin: User, branch: Branch, category: Category, account: EinvoicingAccount}
  */
-function pharmWorld(string $name = 'Farmacia Piloto', bool $moduleOn = true, int $range = 389): array
+function pharmWorld(string $name = 'Farmacia Piloto', bool $moduleOn = true, int $range = 389, bool $pricesIncludeVat = false): array
 {
     $tenant = app(TenantProvisioner::class)->create([
         'business_name' => $name,
@@ -53,8 +53,8 @@ function pharmWorld(string $name = 'Farmacia Piloto', bool $moduleOn = true, int
     $branch = Branch::allTenants()->findOrFail($admin->branch_id);
     $branch->forceFill(['einvoice_numbering_range_id' => $range])->save();
 
-    return app(TenantManager::class)->runAs($tenant->fresh(), function () use ($tenant, $admin, $branch, $name) {
-        BusinessSetting::getSettings()->forceFill(['name' => $name, 'nit' => '1113656855-7'])->save();
+    return app(TenantManager::class)->runAs($tenant->fresh(), function () use ($tenant, $admin, $branch, $name, $pricesIncludeVat) {
+        BusinessSetting::getSettings()->forceFill(['name' => $name, 'nit' => '1113656855-7', 'prices_include_vat' => $pricesIncludeVat])->save();
 
         return [
             'tenant' => $tenant->fresh(),
@@ -1498,6 +1498,20 @@ describe('credit sales', function () {
 
         return app(TenantManager::class)->runAs($world['tenant'], fn () => CreditSale::latest('id')->firstOrFail()->sale);
     }
+
+    it('invoices a credit of a business that prices with the IVA included for the price it owes', function () {
+        $simulator = (new FactusSimulator)->install();
+        $world = pharmWorld(pricesIncludeVat: true);
+        $sale = creditSaleOf($this, $world);
+
+        ask($this, $world, $sale)->assertSessionHas('success');
+
+        $payload = $simulator->accepted()[0];
+        expect(billOf($world, $sale)->status)->toBe('validated')
+            ->and($payload['payment_details'][0]['amount'])->toBe('20000.00')
+            ->and($payload['items'][0]['price'])->toBe('8403.36')
+            ->and(FactusSimulator::totalOf($payload))->toEqualWithDelta(20000.0, 0.5);
+    });
 
     it('invoices an installments credit as a sale on credit, with its due date', function () {
         $simulator = (new FactusSimulator)->install();

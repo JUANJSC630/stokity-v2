@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Batches\BatchIntent;
 use App\Services\ControlledDispensingService;
 use App\Services\StockMovementService;
+use App\Support\VatMath;
 
 /**
  * Strategy for Layaway and Hold credit types.
@@ -68,6 +69,7 @@ class DeferredSaleStrategy implements CreditStrategyInterface
             'client_id' => $credit->client_id,
             'seller_id' => $credit->seller_id,
             'tax' => 0,
+            'prices_include_vat' => $credit->prices_include_vat,
             'discount_type' => 'none',
             'discount_value' => 0,
             'discount_amount' => 0,
@@ -83,18 +85,20 @@ class DeferredSaleStrategy implements CreditStrategyInterface
 
         // Recalculate tax and create sale products
         $totalTax = 0;
+        $totalNet = 0;
         foreach ($credit->items as $item) {
             $product = Product::lockForUpdate()->find($item->product_id);
             $productTax = $product ? ($product->tax ?? 0) : 0;
-            $itemTax = $item->subtotal * ($productTax / 100);
-            $totalTax += $itemTax;
+            $amounts = VatMath::saleLine((bool) $credit->prices_include_vat, (float) $item->subtotal, (float) $productTax);
+            $totalTax += $amounts['tax'];
+            $totalNet += $amounts['subtotal'];
 
             $sale->saleProducts()->create([
                 'product_id' => $item->product_id,
                 'quantity' => $item->quantity,
                 'price' => $item->unit_price,
                 'purchase_price_snapshot' => $item->purchase_price_snapshot,
-                'subtotal' => $item->subtotal,
+                'subtotal' => $amounts['subtotal'],
             ]);
 
             // Deduct real stock and release reservation
@@ -120,8 +124,9 @@ class DeferredSaleStrategy implements CreditStrategyInterface
         }
 
         // Update sale tax and total
-        $gross = $credit->total_amount + $totalTax;
+        $gross = $credit->prices_include_vat ? (float) $credit->total_amount : $credit->total_amount + $totalTax;
         $sale->update([
+            'net' => $credit->prices_include_vat ? round($totalNet, 2) : $credit->total_amount,
             'tax' => $totalTax,
             'total' => $gross,
             'amount_paid' => $gross,

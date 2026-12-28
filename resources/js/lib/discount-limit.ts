@@ -10,6 +10,8 @@ interface DiscountCheck {
     cap: number;
     /** The discount is not the user's to decide: the wholesale rate of the client, or the one a quote already carried. */
     exempt?: boolean;
+    /** The prices of the lines carry their IVA (business_settings.prices_include_vat). */
+    includesVat?: boolean;
 }
 
 /** A cap as people read it, without a trailing ".0": 10 → "10%". */
@@ -18,7 +20,7 @@ export const percentLabel = (percent: number) => `${String(Number(percent.toFixe
 /**
  * Mirrors SalePricingService::discountErrors, which has the last word: why this discount cannot be given, or null.
  */
-export function discountProblem({ lines, type, value, cap, exempt = false }: DiscountCheck): string | null {
+export function discountProblem({ lines, type, value, cap, exempt = false, includesVat = false }: DiscountCheck): string | null {
     const typed = Number(value) || 0;
 
     if (type === 'none' || typed <= 0 || lines.length === 0) {
@@ -28,7 +30,7 @@ export function discountProblem({ lines, type, value, cap, exempt = false }: Dis
         return 'El descuento no puede ser mayor al 100%.';
     }
 
-    const gross = grossOf(lines);
+    const gross = grossOf(lines, includesVat);
 
     if (type === 'fixed' && Math.round(typed * 100) > Math.round(gross * 100)) {
         return `El descuento (${formatPesos(typed)}) no puede ser mayor al total de la venta (${formatPesos(gross)}).`;
@@ -42,7 +44,7 @@ export function discountProblem({ lines, type, value, cap, exempt = false }: Dis
         return `Tu rol permite descuentos de hasta ${percentLabel(cap)}${inThisSale}. Para uno mayor, pide que haga la venta alguien con un tope más alto.`;
     }
 
-    return saleTotals(lines, type, typed).total <= 0
+    return saleTotals(lines, type, typed, includesVat).total <= 0
         ? 'El descuento deja la venta en $0. Baja el descuento: una venta con descuento siempre debe cobrar algo.'
         : null;
 }
@@ -61,6 +63,8 @@ interface ExemptionCheck {
     /** Percentage of the wholesale client of the sale, when it has one. */
     wholesaleRate?: number | null;
     quote?: SavedQuoteDiscount | null;
+    /** The prices of the lines carry their IVA (business_settings.prices_include_vat). */
+    includesVat?: boolean;
 }
 
 const toCents = (amount: number) => Math.round(amount * 100);
@@ -71,7 +75,7 @@ const toCents = (amount: number) => Math.round(amount * 100);
  * than then (a percentage while the sale is not worth more, a fixed amount while it is not worth less), compared in
  * cents as the server does.
  */
-export function isDiscountExempt({ lines, type, value, wholesaleRate = null, quote = null }: ExemptionCheck): boolean {
+export function isDiscountExempt({ lines, type, value, wholesaleRate = null, quote = null, includesVat = false }: ExemptionCheck): boolean {
     const typed = Number(value) || 0;
 
     if (type === 'percentage' && wholesaleRate && wholesaleRate > 0 && Math.round(typed * 1_000_000) <= Math.round(wholesaleRate * 1_000_000)) {
@@ -81,5 +85,7 @@ export function isDiscountExempt({ lines, type, value, wholesaleRate = null, quo
         return false;
     }
 
-    return type === 'percentage' ? toCents(grossOf(lines)) <= toCents(quote.gross) : toCents(grossOf(lines)) >= toCents(quote.gross);
+    const gross = toCents(grossOf(lines, includesVat));
+
+    return type === 'percentage' ? gross <= toCents(quote.gross) : gross >= toCents(quote.gross);
 }

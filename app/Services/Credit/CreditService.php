@@ -12,6 +12,7 @@ use App\Services\Credit\Strategies\DeferredSaleStrategy;
 use App\Services\Credit\Strategies\ImmediateSaleStrategy;
 use App\Services\Einvoicing\EinvoicingException;
 use App\Services\Einvoicing\ElectronicInvoiceService;
+use App\Services\SalePricingService;
 use App\Support\LockedTransaction;
 use Illuminate\Support\Facades\DB;
 
@@ -68,6 +69,7 @@ class CreditService
                 'code' => $code,
                 'type' => $data['type'],
                 'total_amount' => $totalAmount,
+                'prices_include_vat' => app(SalePricingService::class)->pricesIncludeVat(),
                 'amount_paid' => 0,
                 'balance' => $totalAmount,
                 'installments_count' => $data['installments_count'] ?? null,

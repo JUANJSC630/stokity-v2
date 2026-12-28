@@ -47,6 +47,7 @@ interface SaleReturnTicketProps {
         branch?: Branch | null;
         client?: { name: string } | null;
         seller?: { name: string } | null;
+        prices_include_vat?: boolean;
     };
     businessName?: string | null;
     businessNit?: string | null;
@@ -119,9 +120,11 @@ const SaleReturnTicket: React.FC<SaleReturnTicketProps> = ({
         </div>
     );
 
-    // The refund stored with the return is what the customer got back; old returns without it fall back to price + tax.
+    // The refund stored with the return is what the customer got back; old returns without it fall back to the price, plus its tax when the prices did not carry it.
     const lineTotal = (p: SaleReturnTicketProps['saleReturn']['products'][number]) =>
-        p.refund !== undefined && p.refund !== null ? Number(p.refund) : p.price * p.quantity * (1 + (p.tax ?? 0) / 100);
+        p.refund !== undefined && p.refund !== null
+            ? Number(p.refund)
+            : p.price * p.quantity * (sale.prices_include_vat ? 1 : 1 + (p.tax ?? 0) / 100);
     const total = saleReturn.products.reduce((acc, p) => acc + lineTotal(p), 0);
 
     const name = businessName ?? sale.branch?.business_name ?? sale.branch?.name;

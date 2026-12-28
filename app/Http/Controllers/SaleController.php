@@ -181,7 +181,7 @@ class SaleController extends Controller
             return back()->withErrors($stockErrors)->withInput();
         }
 
-        $validated = [...$validated, ...$this->pricing->totals($validated['products'], $validated['discount_type'], (float) $validated['discount_value'])];
+        $validated = [...$validated, ...$this->pricing->totals($validated['products'], $validated['discount_type'], (float) $validated['discount_value'], $priced['prices_include_vat'])];
 
         // Generate unique sale code: timestamp + random (with retry on collision)
         do {
@@ -323,6 +323,7 @@ class SaleController extends Controller
                 'product_count' => $sale->saleProducts->count(),
                 'net' => $sale->net,
                 'total' => $sale->total,
+                'prices_include_vat' => $sale->prices_include_vat,
                 'notes' => $sale->notes,
                 'created_at' => $sale->created_at,
                 'products' => $sale->saleProducts->map(fn ($sp) => [
@@ -330,7 +331,7 @@ class SaleController extends Controller
                     'product_name' => $sp->product?->name,
                     'quantity' => $sp->quantity,
                     'price' => $sp->price,
-                    'subtotal' => $sp->subtotal,
+                    'subtotal' => round((float) $sp->price * (int) $sp->quantity, 2),
                     'tax' => $sp->product?->tax ?? 0,
                     'stock' => $sp->product?->stock,
                     'image_url' => $sp->product?->image_url ?? null,
@@ -412,7 +413,7 @@ class SaleController extends Controller
         // Recalculate discount, tax and total server-side (prevent frontend manipulation)
         $discountType = $validated['discount_type'] ?? 'none';
         $discountValue = (float) ($validated['discount_value'] ?? 0);
-        $totals = $this->pricing->totals($products, $discountType, $discountValue);
+        $totals = $this->pricing->totals($products, $discountType, $discountValue, $priced['prices_include_vat']);
         $payment = $this->pricing->settlePayment($validated['payment_method'], (float) $validated['amount_paid'], $totals['total']);
 
         try {
@@ -541,7 +542,7 @@ class SaleController extends Controller
             ...$this->pricing->discountErrors($user, $priced, $discountType, $discountValue, $sale, (int) $sale->client_id),
         ]);
 
-        $totals = $this->pricing->totals($priced['lines'], $discountType, $discountValue);
+        $totals = $this->pricing->totals($priced['lines'], $discountType, $discountValue, $priced['prices_include_vat']);
 
         $purchasePrices = Product::whereIn('id', collect($priced['lines'])->pluck('id'))
             ->pluck('purchase_price', 'id');
@@ -890,6 +891,7 @@ class SaleController extends Controller
             'seller_id' => $sale->seller_id,
             'quoted_by' => $sale->quoted_by_user_id !== null && $sale->quoted_by_user_id !== $sale->seller_id ? $sale->quotedBy?->name : null,
             'tax' => $sale->tax,
+            'prices_include_vat' => $sale->prices_include_vat,
             'discount_type' => $sale->discount_type,
             'discount_value' => $sale->discount_value,
             'discount_amount' => $sale->discount_amount,

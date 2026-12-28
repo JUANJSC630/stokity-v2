@@ -51,6 +51,7 @@ class TenantProvisioner
                 BusinessSetting::create([
                     'name' => $data['business_name'],
                     'currency_symbol' => '$',
+                    'prices_include_vat' => true,
                 ]);
 
                 $branch = Branch::create([

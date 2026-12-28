@@ -13,6 +13,7 @@ import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
 import { printTicketHtml } from '@/lib/browser-print';
 import { formatCurrency, formatDateTime } from '@/lib/format';
+import { vatLabels, vatSplit } from '@/lib/sale-totals';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Product as ProductType, type Sale, type SaleProduct, type SaleReturn } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -496,7 +497,11 @@ export default function Show({
                                                         </td>
                                                         <td className="px-4 py-3 text-right text-sm text-muted-foreground tabular-nums">
                                                             {sp.product?.tax
-                                                                ? `${formatCurrency((sp.product.tax * sp.price * sp.quantity) / 100)} (${sp.product.tax}%)`
+                                                                ? `${formatCurrency(
+                                                                      sale.prices_include_vat
+                                                                          ? vatSplit(sp.price * sp.quantity, sp.product.tax).tax
+                                                                          : (sp.product.tax * sp.price * sp.quantity) / 100,
+                                                                  )} (${sp.product.tax}%${sale.prices_include_vat ? ' incluido' : ''})`
                                                                 : '—'}
                                                         </td>
                                                         <td className="px-5 py-3 text-right text-sm font-medium tabular-nums">
@@ -745,8 +750,10 @@ export default function Show({
                         {/* Summary */}
                         <Panel title="Resumen">
                             <dl className="flex flex-col gap-2 px-5 pb-5">
-                                <TotalLine label="Subtotal" value={formatCurrency(originalNetValue)} />
-                                {originalTaxValue > 0 && <TotalLine label="Impuesto" value={formatCurrency(originalTaxValue)} />}
+                                <TotalLine label={vatLabels(Boolean(sale.prices_include_vat)).net} value={formatCurrency(originalNetValue)} />
+                                {originalTaxValue > 0 && (
+                                    <TotalLine label={vatLabels(Boolean(sale.prices_include_vat)).tax} value={formatCurrency(originalTaxValue)} />
+                                )}
                                 {sale.discount_amount > 0 && (
                                     <TotalLine
                                         label={`Descuento${sale.discount_type === 'percentage' ? ` (${sale.discount_value}%)` : ''}`}

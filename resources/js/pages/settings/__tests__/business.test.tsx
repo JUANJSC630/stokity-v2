@@ -113,7 +113,51 @@ const business = {
     require_cash_session: false,
 };
 
+const cashSwitch = () => document.getElementById('require_cash_session') as HTMLElement;
+const vatSwitch = () => document.getElementById('prices_include_vat') as HTMLElement;
+
 describe('Business settings', () => {
+    it('warns what changes before the prices start to include the IVA, and posts only once it is accepted', async () => {
+        render(<BusinessSettings business={business as never} />);
+
+        fireEvent.click(vatSwitch());
+        expect(screen.getByText(/Cambia el total que se cobra desde la próxima venta\./)).toHaveTextContent(
+            'pasa de cobrarse $64.260 a cobrarse $54.000',
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+        expect(await screen.findByText('¿Cobrar con el IVA incluido en el precio?')).toBeInTheDocument();
+        expect(env.post).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sí, cambiar cómo se cobra' }));
+
+        await waitFor(() => expect(env.post).toHaveBeenCalled());
+        expect(env.post.mock.calls[0][2]).toMatchObject({ prices_include_vat: true });
+    });
+
+    it('does not save anything when the change of prices is declined', async () => {
+        render(<BusinessSettings business={{ ...business, prices_include_vat: true } as never} />);
+
+        expect(vatSwitch()).toHaveAttribute('aria-checked', 'true');
+        fireEvent.click(vatSwitch());
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+        expect(await screen.findByText('¿Sumar el IVA al precio al cobrar?')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+        await waitFor(() => expect(screen.queryByText('¿Sumar el IVA al precio al cobrar?')).not.toBeInTheDocument());
+        expect(env.post).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing when the way of pricing is left as it was', () => {
+        render(<BusinessSettings business={{ ...business, prices_include_vat: true } as never} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(env.post.mock.calls[0][2]).toMatchObject({ prices_include_vat: true });
+    });
+
     it('loads the business data', () => {
         render(<BusinessSettings business={business as never} />);
 
@@ -125,7 +169,9 @@ describe('Business settings', () => {
         expect(screen.getByLabelText('Red social')).toHaveValue('@cueros');
         expect(screen.getByLabelText('Símbolo de moneda')).toHaveValue('$');
         expect(screen.getByAltText('Vista previa de logo del negocio')).toHaveAttribute('src', 'https://blob.test/logo.png');
-        expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+        expect(cashSwitch()).toHaveAttribute('aria-checked', 'false');
+        expect(vatSwitch()).toHaveAttribute('aria-checked', 'false');
+        expect(screen.getByText('Los precios son sin IVA: el IVA de cada producto se suma al cobrar.')).toBeInTheDocument();
     });
 
     it('fills the empty optional fields with blanks and the currency with "$"', () => {
@@ -145,7 +191,7 @@ describe('Business settings', () => {
         render(<BusinessSettings business={business as never} />);
 
         fireEvent.change(screen.getByLabelText('Nombre del negocio'), { target: { value: 'Cueros SAS' } });
-        fireEvent.click(screen.getByRole('switch'));
+        fireEvent.click(cashSwitch());
         fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
 
         expect(env.post).toHaveBeenCalledWith(
@@ -154,6 +200,7 @@ describe('Business settings', () => {
             expect.objectContaining({
                 name: 'Cueros SAS',
                 require_cash_session: true,
+                prices_include_vat: false,
                 logo: null,
                 logo_url: 'https://blob.test/logo.png',
                 _method: 'POST',

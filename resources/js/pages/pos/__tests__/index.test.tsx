@@ -13,6 +13,7 @@ import PosIndex from '../index';
 const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
     moduleConfig: {} as Record<string, boolean>,
+    includesVat: false,
     permissions: [
         'credits.create',
         'pos.apply_discount',
@@ -33,7 +34,7 @@ vi.mock('@inertiajs/react', () => ({
         props: {
             auth: { user: { id: page.userId, branch_id: 1 }, permissions: page.permissions },
             flash: page.flash,
-            business: { module_config: page.moduleConfig, brand_color: '#C4686F' },
+            business: { module_config: page.moduleConfig, brand_color: '#C4686F', prices_include_vat: page.includesVat },
         },
     })),
 }));
@@ -253,6 +254,7 @@ beforeEach(() => {
     localStorage.clear();
     page.flash = {};
     page.moduleConfig = {};
+    page.includesVat = false;
     page.permissions = [
         'credits.create',
         'pos.apply_discount',
@@ -298,6 +300,31 @@ describe('POS: cart and totals', () => {
         expect(screen.getByText('Impuesto')).toBeInTheDocument();
         expect(screen.getAllByText(hasText('$ 7.315'), { selector: 'span' }).length).toBeGreaterThan(0);
         expect(normalize(submitButton().textContent)).toContain('Cobrar $ 45.815');
+    });
+
+    it('charges the price as it is when the business prices with the IVA included, and shows the base and the IVA inside it', async () => {
+        page.includesVat = true;
+        renderPos();
+        await addProduct('ar', 'Aretes dorados');
+
+        expect(screen.getByText('Base sin IVA')).toBeInTheDocument();
+        expect(screen.getByText('IVA incluido')).toBeInTheDocument();
+        expect(screen.queryByText('Impuesto')).not.toBeInTheDocument();
+        expect(screen.getAllByText(hasText('$ 32.353'), { selector: 'span' }).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(hasText('$ 6.147'), { selector: 'span' }).length).toBeGreaterThan(0);
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 38.500');
+    });
+
+    it('takes the discount of a business that prices with the IVA included off the price, not off the price plus IVA', async () => {
+        page.includesVat = true;
+        renderPos();
+        await addProduct('ar', 'Aretes dorados');
+        fireEvent.change(discountSelect(), { target: { value: 'percentage' } });
+        fireEvent.change(screen.getAllByPlaceholderText('0').find((i) => (i as HTMLInputElement).type === 'number') as HTMLInputElement, {
+            target: { value: '10' },
+        });
+
+        expect(normalize(submitButton().textContent)).toContain('Cobrar $ 34.650');
     });
 
     it('sums the quantity of the same product and stops at its stock', async () => {

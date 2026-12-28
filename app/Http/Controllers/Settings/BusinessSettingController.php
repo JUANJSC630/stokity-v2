@@ -40,6 +40,7 @@ class BusinessSettingController extends Controller
             'brand_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'brand_color_secondary' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'require_cash_session' => 'nullable|boolean',
+            'prices_include_vat' => 'sometimes|boolean',
         ]);
 
         $settings = BusinessSetting::getSettings();

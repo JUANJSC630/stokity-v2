@@ -131,6 +131,23 @@ describe('Sales show', () => {
         expect(within(summary).getByText('$ 13.700')).toBeInTheDocument();
     });
 
+    it('names the base and the IVA inside the price when the sale was made with the IVA included', () => {
+        renderShow({ prices_include_vat: true, net: 32352.94, tax: 6147.06, total: 38500, discount_type: 'none', discount_amount: 0 });
+
+        expect(screen.getByText('Base sin IVA')).toBeInTheDocument();
+        expect(screen.getByText('IVA incluido')).toBeInTheDocument();
+        expect(screen.queryByText('Impuesto', { selector: 'dt' })).not.toBeInTheDocument();
+        expect(screen.getAllByText(/\$\s*6\.147\s*\(19%\s*incluido\)/).length).toBeGreaterThan(0);
+    });
+
+    it('keeps saying Subtotal and Impuesto for a sale made with the IVA on top', () => {
+        renderShow();
+
+        expect(screen.getByText('Subtotal', { selector: 'dt' })).toBeInTheDocument();
+        expect(screen.getByText('Impuesto', { selector: 'dt' })).toBeInTheDocument();
+        expect(screen.queryByText('IVA incluido')).not.toBeInTheDocument();
+    });
+
     it('links the client to its page and shows notes', () => {
         renderShow();
 

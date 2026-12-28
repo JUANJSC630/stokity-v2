@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 
+/**
+ * @property bool $prices_include_vat Whether the prices of the catalog carry their IVA (new businesses) or the IVA goes on top (businesses from before)
+ */
 class BusinessSetting extends Model
 {
     use BelongsToTenant, HasFactory;
@@ -61,12 +64,14 @@ class BusinessSetting extends Model
         'brand_color',
         'brand_color_secondary',
         'require_cash_session',
+        'prices_include_vat',
         'ticket_config',
         'module_config',
     ];
 
     protected $casts = [
         'ticket_config' => 'array',
+        'prices_include_vat' => 'boolean',
         'module_config' => 'array',
         // Not fillable: only the super admin sets it (optional "presentations" module).
         'unit_price_rounding' => 'integer',

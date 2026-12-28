@@ -11,7 +11,10 @@ class DiscountSpread
     /**
      * Each line takes a share of the discount in proportion to its value with IVA; the last one takes what is left.
      *
-     * @param  list<array{base_cents: int, rate: float|int|null, gross_cents: int}>  $lines  their value before and with IVA
+     * A line marked `included` is one whose price already carried its IVA: what is left of it after its share of the
+     * discount is split again, so base + IVA is still exactly what the customer pays for it.
+     *
+     * @param  list<array{base_cents: int, rate: float|int|null, gross_cents: int, included?: bool}>  $lines  their value before and with IVA
      * @return list<array{discount_cents: int, tax_cents: int}> discount before IVA and IVA of each line
      */
     public static function over(array $lines, int $totalCents): array
@@ -25,6 +28,13 @@ class DiscountSpread
         foreach ($lines as $index => $line) {
             $share = min($line['gross_cents'], $index === $last ? $remaining : self::proportion($discountCents, $line['gross_cents'], $grossCents));
             $remaining -= $share;
+
+            if ($line['included'] ?? false) {
+                $left = VatMath::split($line['gross_cents'] - $share, $line['rate']);
+                $spread[$index] = ['discount_cents' => $line['base_cents'] - $left['base_cents'], 'tax_cents' => $left['tax_cents']];
+
+                continue;
+            }
 
             // The rate in hundredths of a percent keeps the arithmetic in whole numbers.
             $rate = (int) round(($line['rate'] ?? 0) * 100);
