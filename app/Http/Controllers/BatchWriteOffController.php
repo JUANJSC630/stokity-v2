@@ -6,7 +6,6 @@ use App\Http\Requests\WriteOffBatchRequest;
 use App\Models\BatchMovement;
 use App\Models\Product;
 use App\Models\ProductBatch;
-use App\Models\StockMovement;
 use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
 use App\Services\StockMovementService;
@@ -57,10 +56,8 @@ class BatchWriteOffController extends Controller
                 ]);
             }
 
-            if ($locked->stock - $quantity < (int) $locked->reserved_stock) {
-                throw ValidationException::withMessages([
-                    'quantity' => StockMovement::heldByCreditsMessage($quantity, $locked->stock, (int) $locked->reserved_stock),
-                ]);
+            if ($held = $this->ledger->withdrawalError($locked, $locked->stock - $quantity)) {
+                throw ValidationException::withMessages(['quantity' => $held]);
             }
 
             $previousStock = $locked->stock;

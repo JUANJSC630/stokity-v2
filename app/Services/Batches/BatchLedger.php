@@ -130,6 +130,29 @@ class BatchLedger
         return self::netOfReserved($this->sellable($product), $product);
     }
 
+    /**
+     * Why the stock of a locked product cannot go down to $newStock: it would leave fewer sellable units than credits in
+     * "Reservado" hold. Units that could never be sold (expired lots) may always go, so writing them off is allowed
+     * while the good units cover what is held, or when the withdrawal takes no good unit.
+     */
+    public function withdrawalError(Product $locked, int $newStock): ?string
+    {
+        $held = (int) $locked->reserved_stock;
+        if ($held <= 0 || $newStock >= $locked->stock || $locked->isService()) {
+            return null;
+        }
+
+        $after = clone $locked;
+        $after->stock = $newStock;
+        $sellableAfter = $this->sellable($after);
+
+        if ($sellableAfter >= $held || $sellableAfter >= $this->sellable($locked)) {
+            return null;
+        }
+
+        return StockMovement::heldByCreditsMessage($newStock, $held);
+    }
+
     public static function netOfReserved(int $sellable, Product $product): int
     {
         return max(0, $sellable - $product->heldByCredits());

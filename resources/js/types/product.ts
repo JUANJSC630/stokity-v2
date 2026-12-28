@@ -11,8 +11,8 @@ export interface Product {
     stock: number;
     /** Units a sale may take now: the stock minus expired lots and minus what credits in "Reservado" hold. */
     available_stock?: number | null;
-    /** Units that credits in "Reservado" hold (the POS search only). */
-    reserved_stock?: number | null;
+    /** Units that credits in "Reservado" hold, counted by the server (the POS search only). */
+    held_stock?: number | null;
     min_stock: number;
     image: string | null;
     image_url: string;

@@ -15,6 +15,9 @@ use App\Models\User;
 use App\Tenancy\TenantManager;
 use App\Tenancy\TenantProvisioner;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 
 function holdFor(User $user, Product $product, Client $client, Branch $branch, int $quantity, string $type = 'hold'): TestResponse
@@ -183,6 +186,65 @@ describe('a credit in Reservado holds its units', function () {
 
         expect($this->product->fresh()->reserved_stock)->toBe(0);
     });
+
+    it('writes nothing when the third line of a Separado cannot be delivered', function () {
+        $category = Category::factory()->create();
+        [$a, $b, $c] = collect(['A', 'B', 'C'])->map(fn ($name) => Product::factory()->create([
+            'branch_id' => $this->branch->id, 'category_id' => $category->id, 'name' => "Atomic {$name}", 'sale_price' => 9000, 'stock' => 5, 'reserved_stock' => 0, 'tax' => 0, 'status' => true, 'type' => 'producto',
+        ]))->all();
+        $this->actingAs($this->admin)->post(route('credits.store'), [
+            'type' => 'layaway', 'client_id' => $this->client->id, 'branch_id' => $this->branch->id,
+            'items' => collect([$a, $b, $c])->map(fn ($p) => ['product_id' => $p->id, 'quantity' => 2, 'unit_price' => 9000, 'subtotal' => 18000])->all(),
+        ])->assertSessionHasNoErrors();
+        $credit = CreditSale::firstOrFail();
+        $c->forceFill(['stock' => 1])->save();
+        $movements = StockMovement::count();
+
+        $this->actingAs($this->admin)->post(route('credits.payments.store', $credit), ['amount' => 54000, 'payment_method' => 'cash'])->assertSessionHasErrors();
+
+        expect(errorsOf())->toContain('Atomic C')
+            ->and(Sale::count())->toBe(0)
+            ->and(StockMovement::count())->toBe($movements)
+            ->and([$a->fresh()->stock, $b->fresh()->stock, $c->fresh()->stock])->toBe([5, 5, 1])
+            ->and([$a->fresh()->reserved_stock, $b->fresh()->reserved_stock])->toBe([2, 2])
+            ->and($credit->fresh()->status)->toBe(CreditSale::STATUS_ACTIVE);
+    });
+
+    it('locks the products in id order whatever order the request lists them', function () {
+        $category = Category::factory()->create();
+        $low = Product::factory()->create(['branch_id' => $this->branch->id, 'category_id' => $category->id, 'sale_price' => 9000, 'stock' => 5, 'tax' => 0, 'status' => true, 'type' => 'producto']);
+        $high = Product::factory()->create(['branch_id' => $this->branch->id, 'category_id' => $category->id, 'sale_price' => 9000, 'stock' => 5, 'tax' => 0, 'status' => true, 'type' => 'producto']);
+        $lockOrder = function (callable $request): array {
+            $recording = false;
+            $ids = [];
+            Event::listen(TransactionBeginning::class, function () use (&$recording) {
+                $recording = true;
+            });
+            DB::listen(function ($query) use (&$recording, &$ids) {
+                if ($recording && preg_match('/from "products" where "id" in \(([^)]*)\)/', $query->sql) && str_contains($query->sql, 'order by "id"')) {
+                    $ids[] = $query->bindings;
+                }
+            });
+            $request();
+
+            return $ids;
+        };
+        $items = fn (array $products) => array_map(fn ($p) => ['product_id' => $p->id, 'quantity' => 1, 'unit_price' => 9000, 'subtotal' => 9000], $products);
+
+        $creditLocks = $lockOrder(fn () => $this->actingAs($this->admin)->post(route('credits.store'), [
+            'type' => 'hold', 'client_id' => $this->client->id, 'branch_id' => $this->branch->id, 'items' => $items([$high, $low]),
+        ])->assertSessionHasNoErrors());
+        $saleLocks = $lockOrder(fn () => $this->actingAs($this->admin)->post(route('sales.store'), [
+            'branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $this->admin->id, 'net' => 0, 'total' => 0, 'amount_paid' => 18000, 'change_amount' => 0,
+            'payment_method' => 'cash', 'date' => now()->format('Y-m-d H:i'), 'status' => 'completed', 'discount_type' => 'none', 'discount_value' => 0,
+            'products' => [['id' => $high->id, 'quantity' => 1, 'price' => 9000, 'subtotal' => 9000], ['id' => $low->id, 'quantity' => 1, 'price' => 9000, 'subtotal' => 9000]],
+        ])->assertSessionHasNoErrors());
+
+        expect($creditLocks)->not->toBeEmpty()->and($saleLocks)->not->toBeEmpty();
+        foreach ([...$creditLocks, ...$saleLocks] as $bindings) {
+            expect($bindings)->toBe([$low->id, $high->id]);
+        }
+    });
 });
 
 describe('what the search of the POS offers', function () {
@@ -196,6 +258,8 @@ describe('what the search of the POS offers', function () {
         $rows = collect($this->actingAs($admin)->getJson(route('api.products.search', ['q' => 'Zeta']))->assertOk()->json())->keyBy('id');
 
         expect($rows[$held->id]['available_stock'])->toBe(4)
+            ->and($rows[$held->id]['held_stock'])->toBe(6)
+            ->and($rows[$held->id])->not->toHaveKey('reserved_stock')
             ->and($rows[$held->id]['stock'])->toBe(10)
             ->and($rows[$service->id]['available_stock'])->toBeNull();
     });
@@ -218,7 +282,7 @@ describe('units that credits hold cannot be withdrawn by hand', function () {
     it('refuses a withdrawal that would dig into them', function (string $type) use ($withdraw) {
         $withdraw($type, 5)->assertSessionHasErrors('quantity');
 
-        expect(errorsOf())->toContain('6 están apartadas en créditos reservados')->toContain('solo puedes retirar 4')
+        expect(errorsOf())->toContain('No se puede dejar el stock en 5: hay 6 unidades apartadas en créditos; cancela o entrega esos créditos antes.')
             ->and($this->product->fresh()->stock)->toBe(10);
     })->with(['out', 'write_off', 'supplier_return']);
 
@@ -228,10 +292,26 @@ describe('units that credits hold cannot be withdrawn by hand', function () {
         expect($this->product->fresh()->stock)->toBe(6);
     });
 
-    it('keeps the physical count as the truth for an adjustment', function () use ($withdraw) {
-        $withdraw('adjustment', 3)->assertSessionHasNoErrors();
+    it('refuses a count or an adjustment that leaves fewer units than are held, and accepts one that covers them', function () use ($withdraw) {
+        $withdraw('adjustment', 3)->assertSessionHasErrors('quantity');
+        expect(errorsOf())->toContain('hay 6 unidades apartadas en créditos')->and($this->product->fresh()->stock)->toBe(10);
 
-        expect($this->product->fresh()->stock)->toBe(3);
+        $withdraw('adjustment', 6)->assertSessionHasNoErrors();
+        expect($this->product->fresh()->stock)->toBe(6);
+    });
+
+    it('refuses to set the stock below what is held from the product page', function () {
+        $this->actingAs($this->admin)->post(route('products.update-stock', $this->product), ['stock' => 3, 'operation' => 'set'])->assertSessionHasErrors('stock');
+        expect($this->product->fresh()->stock)->toBe(10);
+
+        $this->actingAs($this->admin)->post(route('products.update-stock', $this->product), ['stock' => 7, 'operation' => 'set'])->assertSessionHasNoErrors();
+        expect($this->product->fresh()->stock)->toBe(7);
+    });
+
+    it('never blocks an entry', function () use ($withdraw) {
+        $withdraw('ingreso', 5)->assertSessionHasNoErrors();
+
+        expect($this->product->fresh()->stock)->toBe(15);
     });
 
     it('refuses the same when subtracting from the product page', function () {
@@ -248,7 +328,7 @@ describe('units that credits hold cannot be withdrawn by hand', function () {
 
         $withdraw('out', 1)->assertSessionHasErrors('quantity');
 
-        expect(errorsOf())->toContain('Cancela o cobra el crédito primero');
+        expect(errorsOf())->toContain('cancela o entrega esos créditos antes');
     });
 });
 
@@ -328,7 +408,47 @@ describe('a Reservado credit with the optional lots module', function () {
 
         $this->actingAs($this->admin)->post(route('batches.write-off', $lot->id), ['quantity' => 3, 'reason' => 'damaged', 'destination' => 'write_off'])->assertSessionHasErrors('quantity');
 
-        expect(errorsOf())->toContain('solo puedes retirar 2');
+        expect(errorsOf())->toContain('No se puede dejar el stock en 5: hay 6 unidades apartadas');
         app(TenantManager::class)->runAs($this->tenant, fn () => expect($product->fresh()->stock)->toBe(8));
+    });
+
+    it('lets the expired units go while the good ones cover what is held, and refuses a withdrawal that takes good units', function (string $how) {
+        [$product, , , $credit] = lotsWorld($this->admin, $this->tenant, ['G' => [today()->addYear()->toDateString(), 8], 'E' => [today()->addDay()->toDateString(), 6]], 14, 6);
+        app(TenantManager::class)->runAs($this->tenant, fn () => ProductBatch::query()->where('batch_number', 'E')->update(['expires_at' => today()->subMonth()->toDateString()]));
+        $expired = app(TenantManager::class)->runAs($this->tenant, fn () => ProductBatch::query()->where('batch_number', 'E')->firstOrFail());
+        $good = app(TenantManager::class)->runAs($this->tenant, fn () => ProductBatch::query()->where('batch_number', 'G')->firstOrFail());
+
+        $writeOff = fn (ProductBatch $lot, int $quantity) => $this->actingAs($this->admin)->post(route('batches.write-off', $lot->id), ['quantity' => $quantity, 'reason' => 'damaged', 'destination' => 'write_off']);
+        $manual = fn (string $type, int $quantity) => $this->actingAs($this->admin)->post(route('stock-movements.store'), ['product_id' => $product->id, 'type' => $type, 'quantity' => $quantity, 'movement_date' => now()->format('Y-m-d')]);
+
+        if ($how === 'lot') {
+            $writeOff($expired, 6)->assertSessionHasNoErrors();
+        } else {
+            $manual($how, 6)->assertSessionHasNoErrors();
+        }
+        app(TenantManager::class)->runAs($this->tenant, fn () => expect($product->fresh()->stock)->toBe(8));
+
+        $writeOff($good, 3)->assertSessionHasErrors('quantity');
+        expect(errorsOf())->toContain('hay 6 unidades apartadas');
+        app(TenantManager::class)->runAs($this->tenant, fn () => expect($product->fresh()->stock)->toBe(8));
+    })->with(['lot', 'write_off', 'supplier_return']);
+
+    it('lets expired units go when the good ones are already short of what is held', function () {
+        [$product] = lotsWorld($this->admin, $this->tenant, ['G' => [today()->addYear()->toDateString(), 2], 'E' => [today()->addDay()->toDateString(), 6]], 8, 6);
+        app(TenantManager::class)->runAs($this->tenant, fn () => ProductBatch::query()->where('batch_number', 'E')->update(['expires_at' => today()->subMonth()->toDateString()]));
+        $expired = app(TenantManager::class)->runAs($this->tenant, fn () => ProductBatch::query()->where('batch_number', 'E')->firstOrFail());
+
+        $this->actingAs($this->admin)->post(route('batches.write-off', $expired->id), ['quantity' => 6, 'reason' => 'damaged', 'destination' => 'write_off'])->assertSessionHasNoErrors();
+
+        app(TenantManager::class)->runAs($this->tenant, fn () => expect($product->fresh()->only(['stock', 'reserved_stock']))->toBe(['stock' => 2, 'reserved_stock' => 6]));
+    });
+
+    it('offers the same available units on the credit form as the server accepts', function () {
+        [$product] = lotsWorld($this->admin, $this->tenant, ['G' => [today()->addYear()->toDateString(), 4], 'E' => [today()->addDay()->toDateString(), 6]], 10, 2);
+        app(TenantManager::class)->runAs($this->tenant, fn () => ProductBatch::query()->where('batch_number', 'E')->update(['expires_at' => today()->subMonth()->toDateString()]));
+
+        $rows = collect($this->actingAs($this->admin)->get(route('credits.create'))->assertOk()->viewData('page')['props']['products'])->keyBy('id');
+
+        expect($rows[$product->id]['available_stock'])->toBe(2)->and($rows[$product->id])->not->toHaveKey('reserved_stock');
     });
 });

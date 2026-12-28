@@ -217,6 +217,10 @@ class SaleController extends Controller
         $saleCode = null;
         try {
             LockedTransaction::run(function () use ($validated, $products, $isPending, $purchasePrices, $user, $prescription, &$saleId, &$saleCode) {
+                if (! $isPending) {
+                    Product::lockInOrder(array_column($products, 'id'));
+                }
+
                 $sale = Sale::create($validated);
                 $saleId = $sale->id;
                 $saleCode = $sale->code;
@@ -436,6 +440,8 @@ class SaleController extends Controller
                     'date' => now()->setTimezone('America/Bogota')->format('Y-m-d H:i'),
                     'session_id' => $openSession?->id,
                 ]);
+
+                Product::lockInOrder(array_column($products, 'id'));
 
                 // Replace products with current cart
                 $sale->saleProducts()->delete();
@@ -904,7 +910,7 @@ class SaleController extends Controller
             'updated_at' => $sale->updated_at,
             'deleted_at' => $sale->deleted_at,
             'credit_sale_id' => $sale->credit_sale_id,
-            'credit' => $sale->credit_sale_id ? $sale->creditSale?->statement() : null,
+            'credit' => $sale->creditSale?->statement(),
             'branch' => $sale->branch ? [
                 'id' => $sale->branch->id,
                 'name' => $sale->branch->name,
@@ -1231,12 +1237,13 @@ class SaleController extends Controller
                 continue;
             }
 
-            $available = $product->isService() ? null : $this->batches->available($product);
+            $sellable = $product->isService() ? null : $this->batches->sellable($product);
+            $available = $sellable === null ? null : BatchLedger::netOfReserved($sellable, $product);
             if ($available !== null && $available < $prod['quantity']) {
                 $key = is_int($index) ? "products.{$index}.quantity" : "stock_{$prod['id']}";
                 $errors[$key] = "{$product->name}: necesitas {$prod['quantity']}, "
                     .($available > 0 ? "solo hay {$available} disponible" : ($product->heldByCredits() > 0 ? 'sin stock libre' : 'sin stock'))
-                    .($this->batches->sellable($product) < $product->stock ? ' (sin contar unidades vencidas)' : '')
+                    .($sellable < $product->stock ? ' (sin contar unidades vencidas)' : '')
                     .$product->heldNote();
             }
         }

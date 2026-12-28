@@ -95,6 +95,7 @@ class CreditSaleController extends Controller
 
         $clients = Client::orderBy('name')->get();
 
+        $ledger = app(\App\Services\Batches\BatchLedger::class);
         $products = Product::where('status', true)
             ->when($user->isRestrictedToOwnBranch() && $user->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
             ->orderBy('name')
@@ -107,8 +108,7 @@ class CreditSaleController extends Controller
                 'list_price' => $p->activeDiscountPercent() > 0 ? $p->sale_price : null,
                 'discount_percent' => $p->activeDiscountPercent() > 0 ? $p->activeDiscountPercent() : null,
                 'stock' => $p->stock,
-                'reserved_stock' => $p->reserved_stock,
-                'available_stock' => $p->availableStock(),
+                'available_stock' => $p->isService() ? PHP_INT_MAX : $ledger->available($p),
                 'image_url' => $p->image_url,
                 'type' => $p->type,
                 'tax' => $p->tax,

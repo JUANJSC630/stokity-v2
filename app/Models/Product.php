@@ -400,6 +400,21 @@ class Product extends Model
         return $this;
     }
 
+    /**
+     * Locks the rows of these products in id order, whatever order the request lists them in, so two requests that
+     * share products never wait on each other in opposite order.
+     *
+     * @param  array<int, int|string>  $ids
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
+    public static function lockInOrder(array $ids): \Illuminate\Database\Eloquent\Collection
+    {
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+
+        return static::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+    }
+
     public function availableStock(): int
     {
         if ($this->isService()) {

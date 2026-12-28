@@ -38,7 +38,6 @@ interface CreditProduct {
     code: string;
     sale_price: number;
     stock: number;
-    reserved_stock: number;
     available_stock: number;
     image_url: string;
     type: string;

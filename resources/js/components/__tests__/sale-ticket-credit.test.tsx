@@ -1,3 +1,4 @@
+import type { CreditStatement } from '@/types';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import SaleTicket from '../SaleTicket';
@@ -12,7 +13,7 @@ const base = {
     payment_method: 'credito',
 };
 
-const credit = {
+const credit: CreditStatement = {
     code: 'CR-01-00001',
     status: 'active',
     total: 54000,
@@ -42,7 +43,7 @@ describe('SaleTicket of a sale made on credit', () => {
         const payments = Array.from({ length: 8 }, (_, index) => ({ id: index + 1, amount: 1000 * (index + 1), method: 'cash', date: '2026-12-28' }));
         render(<SaleTicket sale={{ ...base, credit: { ...credit, payments } }} />);
 
-        expect(screen.getByText('Abonos anteriores: 2')).toBeInTheDocument();
+        expect(screen.getByText('Anteriores (2):').nextSibling).toHaveTextContent('$3.000');
         expect(screen.getAllByText('28/12/26 Efectivo')).toHaveLength(6);
     });
 

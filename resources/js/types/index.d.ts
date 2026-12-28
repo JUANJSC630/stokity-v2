@@ -295,7 +295,7 @@ export interface ProductDrugInfo {
 /** What the client has paid and still owes on the credit a sale belongs to (the same figures as its ticket). */
 export interface CreditStatement {
     code: string;
-    status: string;
+    status: CreditStatus;
     total: number;
     paid: number;
     balance: number;

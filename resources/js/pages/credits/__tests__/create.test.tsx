@@ -49,7 +49,6 @@ const products = [
         code: 'COL-001',
         sale_price: 100000,
         stock: 10,
-        reserved_stock: 2,
         available_stock: 8,
         image_url: '',
         type: 'producto',
@@ -62,7 +61,6 @@ const products = [
         code: 'SRV-001',
         sale_price: 20000,
         stock: 0,
-        reserved_stock: 0,
         available_stock: 0,
         image_url: '',
         type: 'servicio',
@@ -147,7 +145,7 @@ describe('New credit: step 1 (client and products)', () => {
         render(
             <CreditCreate
                 clients={clients as never}
-                products={[{ ...products[0], id: 13, name: 'Anillo Sol', code: 'ANI-001', stock: 3, reserved_stock: 3, available_stock: 0 }] as never}
+                products={[{ ...products[0], id: 13, name: 'Anillo Sol', code: 'ANI-001', stock: 3, available_stock: 0 }] as never}
                 branchId={1}
             />,
         );

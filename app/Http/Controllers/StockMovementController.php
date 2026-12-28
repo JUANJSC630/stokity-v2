@@ -8,6 +8,7 @@ use App\Models\ProductPresentation;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Rules\TenantExists;
+use App\Services\Batches\BatchLedger;
 use App\Services\Batches\LotIntake;
 use App\Services\PresentationService;
 use App\Services\StockMovementService;
@@ -26,6 +27,7 @@ class StockMovementController extends Controller
         private StockMovementService $stockMovements,
         private LotIntake $lotIntake,
         private PresentationService $presentations,
+        private BatchLedger $ledger,
     ) {}
 
     /**
@@ -181,16 +183,16 @@ class StockMovementController extends Controller
                 throw ValidationException::withMessages(['quantity' => StockMovement::notEnoughStockMessage($quantity, $previousStock)]);
             }
 
-            if (in_array($request->type, ['out', 'write_off', 'supplier_return'], true) && $previousStock - $quantity < (int) $locked->reserved_stock) {
-                throw ValidationException::withMessages(['quantity' => StockMovement::heldByCreditsMessage($quantity, $previousStock, (int) $locked->reserved_stock)]);
-            }
-
             $newStock = match ($request->type) {
                 'ingreso' => $previousStock + $quantity,
                 'out', 'write_off', 'supplier_return' => $previousStock - $quantity,
                 'adjustment' => $quantity,
                 default => $previousStock,
             };
+
+            if ($held = $this->ledger->withdrawalError($locked, $newStock)) {
+                throw ValidationException::withMessages(['quantity' => $held]);
+            }
 
             $supplierId = $request->supplier_id ? (int) $request->supplier_id : null;
 
