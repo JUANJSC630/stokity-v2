@@ -86,7 +86,7 @@ class ClientController extends Controller
             'address' => 'nullable|string|max:255',
             'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('clients', 'email')->where($this->perTenant())],
             'birthdate' => 'nullable|date',
-        ]);
+        ], $this->duplicateMessages());
 
         $validated = array_merge($validated, $this->validatedWholesaleFields($request), $this->validatedFiscalFields($request));
 
@@ -94,6 +94,19 @@ class ClientController extends Controller
         // Si la petición es Inertia, devolver redirect para Inertia
 
         return redirect()->back()->with('success', 'Cliente creado exitosamente.');
+    }
+
+    /**
+     * What to say when the document or the email already belongs to another client of the business.
+     *
+     * @return array<string, string>
+     */
+    private function duplicateMessages(): array
+    {
+        return [
+            'document.unique' => 'Ya existe un cliente con ese documento.',
+            'email.unique' => 'Ya existe un cliente con ese correo.',
+        ];
     }
 
     /**
@@ -256,7 +269,7 @@ class ClientController extends Controller
             'address' => 'nullable|string|max:255',
             'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('clients', 'email')->ignore($client->id)->where($this->perTenant())],
             'birthdate' => 'nullable|date',
-        ]);
+        ], $this->duplicateMessages());
 
         $validated = array_merge($validated, $this->validatedWholesaleFields($request), $this->validatedFiscalFields($request));
 
