@@ -237,15 +237,21 @@ class SalePricingService
     }
 
     /**
-     * A sale (price plus tax) must fit the decimal(10,2) total of the sales table.
+     * A sale (price plus tax) must fit the decimal(10,2) total of the sales table, and must come to something: not
+     * even a variable-price service may be sold for $0.
      *
      * @param  array{gross: float}  $priced
+     * @param  string  $key  where the error goes: the field of the lines in the request
      * @return array<string, string>
      */
-    public function totalLimitErrors(array $priced): array
+    public function totalLimitErrors(array $priced, string $key = 'products'): array
     {
+        if ($priced['gross'] <= 0) {
+            return [$key => 'La venta no puede quedar en $0. Escribe el precio del servicio o quita la línea sin valor.'];
+        }
+
         return $priced['gross'] > PriceLimit::MAX
-            ? ['products' => PriceLimit::message('El total de la venta').' Divide la venta en dos.']
+            ? [$key => PriceLimit::message('El total de la venta').' Divide la venta en dos.']
             : [];
     }
 
