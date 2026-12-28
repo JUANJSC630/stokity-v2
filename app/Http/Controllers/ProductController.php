@@ -859,7 +859,7 @@ class ProductController extends Controller
         $q = $request->q ?? '';
         $ids = $request->input('ids') ?? [];
 
-        $query = Product::where('status', true);
+        $query = Product::query()->visibleInPos($user);
 
         if ($q !== '') {
             $query->where(function ($sub) use ($q) {
@@ -874,10 +874,6 @@ class ProductController extends Controller
 
         if ($ids !== []) {
             $query->whereIn('id', $ids);
-        }
-
-        if ($user->isRestrictedToOwnBranch() && $user->branch_id) {
-            $query->where('branch_id', $user->branch_id);
         }
 
         if ($request->filled('category_id')) {

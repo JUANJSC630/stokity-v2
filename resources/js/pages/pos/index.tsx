@@ -306,6 +306,12 @@ export default function PosIndex({
     const [drugSheetOpen, setDrugSheetOpen] = useState(false);
     const searchAfterSheet = useRef(false);
     const sheetOpener = useRef<HTMLElement | null>(null);
+    const drugSheetOn = moduleEnabled('drug_info');
+    const openDrugSheet = useCallback((product: Product, opener: HTMLElement | null) => {
+        sheetOpener.current = opener;
+        setDrugSheetProduct({ id: product.id, name: product.name });
+        setDrugSheetOpen(true);
+    }, []);
     const [openingAmount, setOpeningAmount] = useState('');
     const [openingNotes, setOpeningNotes] = useState('');
     const [submittingSession, setSubmittingSession] = useState(false);
@@ -1029,6 +1035,15 @@ export default function PosIndex({
             const tag = (e.target as HTMLElement).tagName;
             const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
+            if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyI') {
+                const highlighted = results[activeIndex];
+                if (drugSheetOn && highlighted?.drug_info) {
+                    e.preventDefault();
+                    openDrugSheet(highlighted, searchRef.current);
+                }
+                return;
+            }
+
             if (e.key === '/' && !isInput) {
                 e.preventDefault();
                 searchRef.current?.focus();
@@ -1092,7 +1107,21 @@ export default function PosIndex({
         }
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [query, results, activeIndex, addToCart, cart, paymentMethod, amountPaid, total, handleSubmit, enqueueScan, cyclePayment]);
+    }, [
+        query,
+        results,
+        activeIndex,
+        addToCart,
+        cart,
+        paymentMethod,
+        amountPaid,
+        total,
+        handleSubmit,
+        enqueueScan,
+        cyclePayment,
+        drugSheetOn,
+        openDrugSheet,
+    ]);
 
     // A new list of results starts on its first product.
     useEffect(() => {
@@ -1519,15 +1548,7 @@ export default function PosIndex({
                             activeIndex={activeIndex}
                             onActiveIndexChange={setActiveIndex}
                             onAdd={addToCart}
-                            onOpenDrugSheet={
-                                moduleEnabled('drug_info')
-                                    ? (product, opener) => {
-                                          sheetOpener.current = opener;
-                                          setDrugSheetProduct({ id: product.id, name: product.name });
-                                          setDrugSheetOpen(true);
-                                      }
-                                    : undefined
-                            }
+                            onOpenDrugSheet={drugSheetOn ? (product, opener) => openDrugSheet(product, opener) : undefined}
                             scanner={
                                 <ScanButton
                                     mode="continuous"

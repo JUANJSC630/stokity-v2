@@ -20,7 +20,7 @@ class PosDrugSheetController extends Controller
     {
         /** @var User $user */
         $user = Auth::user();
-        abort_if($user->isRestrictedToOwnBranch() && $product->branch_id !== $user->branch_id, 403, 'No tienes acceso a este producto.');
+        abort_unless(Product::query()->visibleInPos($user)->whereKey($product->id)->exists(), 404, 'Este producto no está disponible para ti.');
 
         $sheet = $this->drugInfo->sheetOf($product, $user);
         abort_if($sheet === null, 404, 'Este producto no tiene ficha del medicamento.');
