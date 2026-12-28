@@ -10,22 +10,23 @@ vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() 
 const DUPLICATE = 'Esta devolución ya quedó registrada hace unos segundos. Si es otra unidad, espera medio minuto e inténtalo de nuevo.';
 
 /** Like pages/sales/show.tsx: the array of products is rebuilt on every render of the page, and the page renders again whenever Inertia answers. */
-function Page({ onReady, remaining = 3 }: { onReady: (controls: { rerender: () => void; toggle: () => void }) => void; remaining?: number }) {
+function Page({ onReady }: { onReady: (controls: { rerender: () => void; toggle: () => void; setReturned: (n: number) => void }) => void }) {
     const [, setTick] = useState(0);
+    const [returned, setReturned] = useState(0);
     const [open, setOpen] = useState(true);
-    onReady({ rerender: () => setTick((t) => t + 1), toggle: () => setOpen((o) => !o) });
+    onReady({ rerender: () => setTick((t) => t + 1), toggle: () => setOpen((o) => !o), setReturned });
 
     return (
         <SaleReturnForm
             saleId={581}
             open={open}
             onClose={vi.fn()}
-            products={[{ id: 1, name: 'Producto A', quantity: remaining, alreadyReturned: 0 }].map((p) => ({ ...p }))}
+            products={[{ id: 1, name: 'Producto A', quantity: 3, alreadyReturned: returned }].map((p) => ({ ...p }))}
         />
     );
 }
 
-const controls = { rerender: () => {}, toggle: () => {} };
+const controls = { rerender: () => {}, toggle: () => {}, setReturned: (_n: number) => {} };
 const ready = (next: typeof controls) => Object.assign(controls, next);
 
 const rejectWith = (errors: Record<string, string>) =>
@@ -81,5 +82,36 @@ describe('SaleReturnForm when the page renders again', () => {
         act(() => controls.rerender());
 
         expect(screen.getByRole('alert')).toHaveTextContent('No se puede devolver más de lo vendido.');
+    });
+
+    it('brings the lines up to date when what was already returned changes under the open form, keeping what was typed', () => {
+        render(<Page onReady={ready} />);
+        fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '1' } });
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Se dañó' } });
+
+        act(() => controls.setReturned(1));
+
+        expect(screen.getAllByRole('spinbutton')[0]).toHaveValue(1);
+        expect(screen.getByRole('textbox')).toHaveValue('Se dañó');
+    });
+
+    it('never leaves more to return than what remains after the data changes', async () => {
+        rejectWith({ products: DUPLICATE });
+        render(<Page onReady={ready} />);
+        fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '3' } });
+
+        act(() => controls.setReturned(2));
+
+        expect(screen.getAllByRole('spinbutton')[0]).toHaveValue(1);
+    });
+
+    it('keeps the message of the server when the data changes at the same time', () => {
+        rejectWith({ products: DUPLICATE });
+        render(<Page onReady={ready} />);
+        submitTwo();
+
+        act(() => controls.setReturned(1));
+
+        expect(screen.getByRole('alert')).toHaveTextContent(DUPLICATE);
     });
 });
