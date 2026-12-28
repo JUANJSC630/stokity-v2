@@ -26,7 +26,7 @@ function Page({ onReady }: { onReady: (controls: { rerender: () => void; toggle:
     );
 }
 
-const controls = { rerender: () => {}, toggle: () => {}, setReturned: (_n: number) => {} };
+const controls = { rerender: () => {}, toggle: () => {}, setReturned: (() => {}) as (n: number) => void };
 const ready = (next: typeof controls) => Object.assign(controls, next);
 
 const rejectWith = (errors: Record<string, string>) =>
