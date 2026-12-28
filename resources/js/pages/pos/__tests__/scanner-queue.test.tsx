@@ -430,7 +430,7 @@ describe('scanner queue', () => {
         await scan('ADVILMAX', 0);
         await settle();
 
-        expect(screen.queryByRole('button', { name: /Agregar Producto ADVILMAX/ })).toBeNull();
+        expect(screen.queryByRole('option', { name: /Agregar Producto ADVILMAX/ })).toBeNull();
     });
 
     it('drops what is still waiting when the page is closed', async () => {

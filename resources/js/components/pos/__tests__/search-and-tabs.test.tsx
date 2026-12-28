@@ -96,12 +96,12 @@ describe('ProductSearchPanel', () => {
             ] as never[],
         });
 
-        const [expired, partly] = screen.getAllByRole('button', { name: /^Agregar/ });
+        const [expired, partly] = screen.getAllByRole('option', { name: /^Agregar/ });
         expect(expired).toHaveTextContent('Sin stock vendible');
         expect(expired).not.toHaveTextContent('Stock: 5');
-        expect(expired).toBeDisabled();
+        expect(expired).toHaveAttribute('aria-disabled', 'true');
         expect(partly).toHaveTextContent('Stock: 7');
-        expect(partly).toBeEnabled();
+        expect(partly).not.toHaveAttribute('aria-disabled');
     });
 
     it('counts the units a Reservado credit holds out of what can be sold, and says so', () => {
@@ -114,13 +114,13 @@ describe('ProductSearchPanel', () => {
             ] as never[],
         });
 
-        const [held, partly, free] = screen.getAllByRole('button', { name: /^Agregar/ });
+        const [held, partly, free] = screen.getAllByRole('option', { name: /^Agregar/ });
         expect(held).toHaveTextContent('Sin stock vendible');
         expect(held).toHaveTextContent('10 apartadas en créditos');
-        expect(held).toBeDisabled();
+        expect(held).toHaveAttribute('aria-disabled', 'true');
         expect(partly).toHaveTextContent('Stock: 7');
         expect(partly).toHaveTextContent('5 apartadas en créditos');
-        expect(partly).toBeEnabled();
+        expect(partly).not.toHaveAttribute('aria-disabled');
         expect(free).not.toHaveTextContent('apartadas');
     });
 
@@ -149,7 +149,7 @@ describe('ProductSearchPanel', () => {
         setup({ query: 'col', results: [promo] as never[] });
 
         expect(
-            screen.getByRole('button', { name: /Agregar Collar de perlas Luna al carrito, .*40\.500, con 10 % de descuento/ }),
+            screen.getByRole('option', { name: /Agregar Collar de perlas Luna al carrito, .*40\.500, con 10 % de descuento/ }),
         ).toBeInTheDocument();
         expect(screen.getByText('−10 %')).toBeInTheDocument();
         expect(screen.getByText(/45\.000/).tagName).toBe('S');
@@ -214,7 +214,7 @@ describe('ProductSearchPanel', () => {
     it('lists results with price and stock, and adds the one that is tapped', () => {
         const props = setup({ query: 'co', results: products });
 
-        const collar = screen.getByRole('button', { name: /Agregar Collar de perlas Luna al carrito, \$\s45\.000/ });
+        const collar = screen.getByRole('option', { name: /Agregar Collar de perlas Luna al carrito, \$\s45\.000/ });
         expect(within(collar).getByText('Stock: 12')).toBeInTheDocument();
         fireEvent.click(collar);
 
@@ -224,9 +224,9 @@ describe('ProductSearchPanel', () => {
     it('highlights the active result and reports the one under the mouse', () => {
         const props = setup({ query: 'co', results: products, activeIndex: 1 });
 
-        const rows = screen.getAllByRole('button', { name: /^Agregar .* al carrito/ });
-        expect(rows[1]).toHaveAttribute('aria-current', 'true');
-        expect(rows[0]).not.toHaveAttribute('aria-current');
+        const rows = screen.getAllByRole('option', { name: /^Agregar .* al carrito/ });
+        expect(rows[1]).toHaveAttribute('aria-selected', 'true');
+        expect(rows[0]).not.toHaveAttribute('aria-selected', 'true');
 
         fireEvent.mouseMove(rows[0]);
         expect(props.onActiveIndexChange).toHaveBeenCalledWith(0);
@@ -235,8 +235,8 @@ describe('ProductSearchPanel', () => {
     it('disables products without stock but keeps services available', () => {
         setup({ query: 'a', results: products });
 
-        expect(screen.getByRole('button', { name: /Agregar Pulsera agotada/ })).toBeDisabled();
-        expect(screen.getByRole('button', { name: /Agregar Arreglo de joyería/ })).toBeEnabled();
+        expect(screen.getByRole('option', { name: /Agregar Pulsera agotada/ })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('option', { name: /Agregar Arreglo de joyería/ })).not.toHaveAttribute('aria-disabled');
         expect(screen.getByText('A cotizar')).toBeInTheDocument();
     });
 

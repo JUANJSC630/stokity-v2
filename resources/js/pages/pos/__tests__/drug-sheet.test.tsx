@@ -191,7 +191,7 @@ const sheetCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(ur
 async function results() {
     renderPos();
     search('ibu');
-    await screen.findByRole('button', { name: /Agregar Advil 400/ }, { timeout: 2000 });
+    await screen.findByRole('option', { name: /Agregar Advil 400/ }, { timeout: 2000 });
 }
 
 describe('the medicine sheet from the POS search', () => {
@@ -213,7 +213,7 @@ describe('the medicine sheet from the POS search', () => {
 
     it('opens the sheet in a panel without adding the product or leaving the sale', async () => {
         await results();
-        fireEvent.click(screen.getByRole('button', { name: /^Agregar Advil 400 al carrito/ }));
+        fireEvent.click(screen.getByRole('option', { name: /^Agregar Advil 400 al carrito/ }));
         await waitFor(() => expect(screen.getByLabelText('Cantidad de Advil 400')).toBeInTheDocument());
         search('ibu');
         fireEvent.click(await screen.findByRole('button', { name: 'Ver ficha de Advil 400' }, { timeout: 2000 }));
@@ -245,7 +245,7 @@ describe('the medicine sheet from the POS search', () => {
 
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(screen.getByLabelText('Buscar producto')).toHaveValue('ibu');
-        expect(screen.getByRole('button', { name: /Agregar Advil 400/ })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: /Agregar Advil 400/ })).toBeInTheDocument();
     });
 
     it('does not charge the sale with F9 while the panel is open', async () => {
@@ -292,7 +292,7 @@ describe('the medicine sheet from the POS search', () => {
 
         expect(await screen.findByText('Este producto no tiene ficha del medicamento.')).toBeInTheDocument();
         fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-        fireEvent.click(await screen.findByRole('button', { name: /Agregar Advil 400/ }));
+        fireEvent.click(await screen.findByRole('option', { name: /Agregar Advil 400/ }));
         await waitFor(() => expect(screen.getByLabelText('Cantidad de Advil 400')).toBeInTheDocument());
     });
 
@@ -316,23 +316,23 @@ describe('the medicine sheet from the POS search', () => {
         vi.mocked(fetch).mockImplementation((async (url: string) =>
             String(url).includes('payment-methods') ? answer(methods) : answer([plain])) as never);
         search('cre');
-        await screen.findByRole('button', { name: /Agregar Crema dental/ }, { timeout: 2000 });
+        await screen.findByRole('option', { name: /Agregar Crema dental/ }, { timeout: 2000 });
 
         fireEvent.keyDown(window, { key: 'i', code: 'KeyI', altKey: true });
 
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
-    it('reaches the sheet button with Tab after its product, with the shortcut told and a visible focus ring', async () => {
+    it('keeps the sheet button next to its product, outside the option, with the shortcut told and a visible focus ring', async () => {
         await results();
-        const add = screen.getByRole('button', { name: /^Agregar Advil 400/ });
+        const add = screen.getByRole('option', { name: /^Agregar Advil 400/ });
         const sheetButton = screen.getByRole('button', { name: 'Ver ficha de Advil 400' });
 
         expect(add.compareDocumentPosition(sheetButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(sheetButton).toHaveAttribute('aria-keyshortcuts', 'Alt+I');
         expect(sheetButton.className).toContain('focus-visible:ring-2');
-        expect(add).toHaveAttribute('aria-current', 'true');
-        expect(sheetButton).not.toHaveAttribute('aria-current');
+        expect(add).toHaveAttribute('aria-selected', 'true');
+        expect(sheetButton).not.toHaveAttribute('aria-selected', 'true');
     });
 
     it('lists the shortcut in the help only while the module is on', async () => {

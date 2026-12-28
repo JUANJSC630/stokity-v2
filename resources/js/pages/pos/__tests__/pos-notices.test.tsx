@@ -206,7 +206,7 @@ const methodSelect = () => screen.getAllByRole('combobox').find((s) => within(s)
 
 async function addFresh() {
     search('FRE-1');
-    fireEvent.click(await screen.findByRole('button', { name: /Agregar Producto fresco/ }, { timeout: 2000 }));
+    fireEvent.click(await screen.findByRole('option', { name: /Agregar Producto fresco/ }, { timeout: 2000 }));
     await waitFor(() => expect(methodSelect()).toBeTruthy());
 }
 

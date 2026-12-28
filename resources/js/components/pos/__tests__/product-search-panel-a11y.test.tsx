@@ -63,7 +63,9 @@ describe('ProductSearchPanel accessibility', () => {
         const input = screen.getByRole('combobox');
 
         expect(input).not.toHaveAttribute('aria-activedescendant');
+        expect(input).not.toHaveAttribute('aria-controls');
         expect(input).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
         expect(screen.queryAllByRole('option')).toHaveLength(0);
     });
 
@@ -83,5 +85,39 @@ describe('ProductSearchPanel accessibility', () => {
 
         fireEvent.click(button);
         expect(props.onShowShortcuts).toHaveBeenCalledWith(true);
+    });
+
+    it('adds the product by clicking the option itself, with no button inside it', () => {
+        const { props } = panel();
+
+        const option = screen.getAllByRole('option')[0];
+        fireEvent.click(option);
+
+        expect(option.querySelector('button')).toBeNull();
+        expect(props.onAdd).toHaveBeenCalledWith(props.results[0]);
+    });
+
+    it('does not add a product without stock and says so on the option', () => {
+        const { props } = panel({ results: [{ ...(product(3, 'Agotado') as object), stock: 0 } as never] });
+
+        const option = screen.getByRole('option');
+        fireEvent.click(option);
+
+        expect(option).toHaveAttribute('aria-disabled', 'true');
+        expect(props.onAdd).not.toHaveBeenCalled();
+    });
+
+    it('keeps the sheet button next to the option, not inside it, and it does not add the product', () => {
+        const onOpenDrugSheet = vi.fn();
+        const withSheet = { ...(product(4, 'Con ficha') as object), drug_info: { active_ingredients: 'X' } } as never;
+        const { props } = panel({ results: [withSheet], activeIndex: 0, onOpenDrugSheet });
+
+        const option = screen.getByRole('option');
+        const sheet = screen.getByRole('button', { name: 'Ver ficha de Con ficha' });
+        fireEvent.click(sheet);
+
+        expect(option.contains(sheet)).toBe(false);
+        expect(onOpenDrugSheet).toHaveBeenCalled();
+        expect(props.onAdd).not.toHaveBeenCalled();
     });
 });
