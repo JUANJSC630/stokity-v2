@@ -54,8 +54,9 @@ export const BAND: Record<ExpiryBand, { label: string; dot: string; chip: string
     none: { label: 'Sin fecha', dot: 'bg-zinc-300', chip: 'bg-muted text-muted-foreground', text: 'text-muted-foreground', bar: 'bg-zinc-300' },
 };
 
-/** Units a sale may take: excludes expired lots while "block_expired" is on; the plain stock otherwise. */
-export const sellableStock = (product: { stock: number; expiry?: ProductExpiry | null }): number => product.expiry?.sellable_stock ?? product.stock;
+/** Units a sale may take: what the server says is available (net of credits in "Reservado"), else the stock without expired lots. */
+export const sellableStock = (product: { stock: number; available_stock?: number | null; expiry?: ProductExpiry | null }): number =>
+    product.available_stock ?? product.expiry?.sellable_stock ?? product.stock;
 
 /** A Y-m-d calendar date shown as in the rest of the app, read as noon in Bogotá so it never shifts a day. */
 export const formatDay = (day: string): string => formatDate(`${day}T12:00:00-05:00`);

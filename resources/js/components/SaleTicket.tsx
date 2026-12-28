@@ -1,6 +1,6 @@
 import { ElectronicDocumentBlock, type ElectronicTicketDocument } from '@/components/electronic-document-block';
 import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
-import { type Branch } from '@/types';
+import { type Branch, type CreditStatement } from '@/types';
 import React from 'react';
 import QRCode from 'react-qr-code';
 
@@ -69,6 +69,7 @@ interface SaleTicketProps {
         payment_method?: string | null;
         amount_paid?: number | null;
         change_amount?: number | null;
+        credit?: CreditStatement | null;
     };
     businessName?: string | null;
     businessNit?: string | null;
@@ -78,6 +79,20 @@ interface SaleTicketProps {
     ticketConfig?: TicketConfig;
     /** The electronic invoice, only once the DIAN validated it (optional "einvoicing" module). */
     electronicInvoice?: ElectronicTicketDocument | null;
+}
+
+const CREDIT_PAYMENTS_SHOWN = 6;
+
+/** "28/12/26" from a Y-m-d day. */
+function shortDate(day: string): string {
+    const [year, month, date] = day.split('-');
+    return `${date}/${month}/${year.slice(2)}`;
+}
+
+/** "28/12/2026" from a Y-m-d day. */
+function longDate(day: string): string {
+    const [year, month, date] = day.split('-');
+    return `${date}/${month}/${year}`;
 }
 
 function fmtDate(dateString: string | undefined | null): string {
@@ -261,6 +276,34 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
             <Row label="Metodo pago:" value={paymentLabel} />
             {isCash && sale.amount_paid != null && <Row label="Efectivo:" value={fmt(sale.amount_paid)} />}
             {isCash && sale.change_amount != null && <Row label="Cambio:" value={fmt(sale.change_amount)} />}
+
+            {sale.credit && (
+                <>
+                    <Sep />
+                    <div style={{ fontWeight: 'bold', ...mono }}>Crédito {sale.credit.code}</div>
+                    {Math.abs(sale.credit.total - sale.total) >= 1 && <Row label="Total crédito:" value={fmt(sale.credit.total)} />}
+                    {sale.credit.payments.length > CREDIT_PAYMENTS_SHOWN && (
+                        <div style={mono}>Abonos anteriores: {sale.credit.payments.length - CREDIT_PAYMENTS_SHOWN}</div>
+                    )}
+                    {sale.credit.payments.slice(-CREDIT_PAYMENTS_SHOWN).map((payment) => (
+                        <Row
+                            key={payment.id}
+                            label={`${shortDate(payment.date)} ${paymentMethodLabel(payment.method)}`}
+                            value={fmt(payment.amount)}
+                        />
+                    ))}
+                    <Row label="Abonado:" value={fmt(sale.credit.paid)} />
+                    <div style={{ fontWeight: 'bold' }}>
+                        <Row label="Saldo:" value={fmt(sale.credit.balance)} />
+                    </div>
+                    {sale.credit.status === 'cancelled' ? (
+                        <div style={mono}>Crédito cancelado</div>
+                    ) : (
+                        sale.credit.due_date !== null &&
+                        sale.credit.balance > 0 && <Row label="Fecha límite:" value={longDate(sale.credit.due_date)} />
+                    )}
+                </>
+            )}
 
             {/* ── Electronic invoice ── */}
             {electronicInvoice && (

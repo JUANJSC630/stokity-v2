@@ -406,7 +406,30 @@ class Product extends Model
             return PHP_INT_MAX;
         }
 
-        return max(0, $this->stock - ($this->reserved_stock ?? 0));
+        return max(0, $this->stock - $this->heldByCredits());
+    }
+
+    /**
+     * Units that credits in "Reservado" hold, never more than the shelf has.
+     */
+    public function heldByCredits(): int
+    {
+        return $this->isService() ? 0 : min($this->stock, max(0, (int) $this->reserved_stock));
+    }
+
+    /**
+     * " (2 unidades apartadas en créditos reservados)", or nothing when no credit holds units.
+     */
+    public function heldNote(): string
+    {
+        $held = $this->heldByCredits();
+
+        return $held > 0 ? " ({$held} ".($held === 1 ? 'unidad apartada' : 'unidades apartadas').' en créditos reservados)' : '';
+    }
+
+    public function insufficientStockMessage(int $available, bool $mentionHeld = true): string
+    {
+        return "Stock insuficiente para {$this->name}. Disponible: {$available}".($mentionHeld ? $this->heldNote() : '');
     }
 
     public function isLowStock(): bool

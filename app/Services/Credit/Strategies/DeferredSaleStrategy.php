@@ -99,6 +99,10 @@ class DeferredSaleStrategy implements CreditStrategyInterface
 
             // Deduct real stock and release reservation
             if ($product && ! $product->isService()) {
+                if ($product->stock < $item->quantity) {
+                    throw new \RuntimeException($product->insufficientStockMessage($product->stock, mentionHeld: false));
+                }
+
                 $previousStock = $product->stock;
                 $product->stock -= $item->quantity;
                 $product->reserved_stock = max(0, $product->reserved_stock - $item->quantity);

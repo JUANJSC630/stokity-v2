@@ -283,6 +283,11 @@ export function ProductSearchPanel({
                                             {sellable <= 0 && product.stock > 0 ? 'Sin stock vendible' : `Stock: ${sellable}`}
                                         </span>
                                     )}
+                                    {!isService && Math.min(product.stock, product.reserved_stock ?? 0) > 0 && (
+                                        <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                                            {Math.min(product.stock, product.reserved_stock ?? 0)} apartadas en créditos
+                                        </span>
+                                    )}
                                     {!isService && (product.expiry?.expired_units ?? 0) > 0 && (
                                         <span className={`block text-[11px] font-semibold ${BAND.expired.text}`}>
                                             {product.expiry?.expired_units} vencidas

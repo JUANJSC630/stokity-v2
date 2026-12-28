@@ -122,6 +122,20 @@ class BatchLedger
     }
 
     /**
+     * What a sale may take right now: the sellable units minus those that credits in "Reservado" hold for their
+     * client. The single answer for the POS, quotes and credits.
+     */
+    public function available(Product $product): int
+    {
+        return self::netOfReserved($this->sellable($product), $product);
+    }
+
+    public static function netOfReserved(int $sellable, Product $product): int
+    {
+        return max(0, $sellable - $product->heldByCredits());
+    }
+
+    /**
      * Expired units the lots will hold once reconciled with the stock: when
      * lots add up to more than the stock (it went down while the module was
      * off), reconcile() takes the excess from the lots that expire first —
@@ -163,7 +177,9 @@ class BatchLedger
 
         if ($quantity > $sellable) {
             throw new \RuntimeException(
-                "{$product->name}: solo hay ".max(0, $sellable).' sin vencer. Las unidades de lotes vencidos no se pueden vender.'
+                $expired->sum('quantity_remaining') > 0
+                    ? "{$product->name}: solo hay ".max(0, $sellable).' sin vencer. Las unidades de lotes vencidos no se pueden vender.'
+                    : $product->insufficientStockMessage(max(0, $sellable), mentionHeld: false)
             );
         }
 

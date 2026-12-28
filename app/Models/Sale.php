@@ -133,6 +133,9 @@ class Sale extends Model
         return $this->hasMany(SaleAuditLog::class);
     }
 
+    /**
+     * @return BelongsTo<CreditSale, $this>
+     */
     public function creditSale(): BelongsTo
     {
         return $this->belongsTo(CreditSale::class);

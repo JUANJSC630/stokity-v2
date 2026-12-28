@@ -6,6 +6,7 @@ use App\Http\Requests\WriteOffBatchRequest;
 use App\Models\BatchMovement;
 use App\Models\Product;
 use App\Models\ProductBatch;
+use App\Models\StockMovement;
 use App\Services\Batches\BatchIntent;
 use App\Services\Batches\BatchLedger;
 use App\Services\StockMovementService;
@@ -53,6 +54,12 @@ class BatchWriteOffController extends Controller
             if ($quantity > $lot->quantity_remaining) {
                 throw ValidationException::withMessages([
                     'quantity' => "El lote {$lot->batch_number} tiene {$lot->quantity_remaining} unidades.",
+                ]);
+            }
+
+            if ($locked->stock - $quantity < (int) $locked->reserved_stock) {
+                throw ValidationException::withMessages([
+                    'quantity' => StockMovement::heldByCreditsMessage($quantity, $locked->stock, (int) $locked->reserved_stock),
                 ]);
             }
 

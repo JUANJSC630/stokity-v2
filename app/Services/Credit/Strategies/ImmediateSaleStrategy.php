@@ -87,10 +87,8 @@ class ImmediateSaleStrategy implements CreditStrategyInterface
 
             // Deduct stock immediately (product is delivered)
             if ($product && ! $product->isService()) {
-                if ($product->stock < $item->quantity) {
-                    throw new \RuntimeException(
-                        "Stock insuficiente para {$product->name}. Disponible: {$product->stock}"
-                    );
+                if ($product->availableStock() < $item->quantity) {
+                    throw new \RuntimeException($product->insufficientStockMessage($product->availableStock()));
                 }
 
                 $previousStock = $product->stock;

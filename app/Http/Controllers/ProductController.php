@@ -655,6 +655,10 @@ class ProductController extends Controller
                 throw ValidationException::withMessages(['stock' => StockMovement::notEnoughStockMessage((int) $request->stock, $previousStock)]);
             }
 
+            if ($request->operation === 'subtract' && $previousStock - $request->stock < (int) $locked->reserved_stock) {
+                throw ValidationException::withMessages(['stock' => StockMovement::heldByCreditsMessage((int) $request->stock, $previousStock, (int) $locked->reserved_stock)]);
+            }
+
             $newStock = match ($request->operation) {
                 'set' => $request->stock,
                 'add' => $previousStock + $request->stock,
@@ -899,12 +903,17 @@ class ProductController extends Controller
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$q.'%'])
             ->orderBy('name')
             ->limit(max(50, count($ids)))
-            ->get(['id', 'name', 'code', 'sale_price', 'stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price', 'discount_percent', 'discount_ends_on'])
+            ->get(['id', 'name', 'code', 'sale_price', 'stock', 'reserved_stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price', 'discount_percent', 'discount_ends_on'])
             ->each->withSalePromotion();
 
         if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
             $this->attachExpiry($products);
         }
+
+        $products->each(fn (Product $product) => $product->setAttribute('available_stock', $product->isService() ? null : BatchLedger::netOfReserved(
+            (int) ($product->expiry['sellable_stock'] ?? $product->stock),
+            $product,
+        )));
 
         if ($this->presentations->enabled()) {
             foreach ($products as $product) {

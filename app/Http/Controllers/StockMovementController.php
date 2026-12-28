@@ -181,6 +181,10 @@ class StockMovementController extends Controller
                 throw ValidationException::withMessages(['quantity' => StockMovement::notEnoughStockMessage($quantity, $previousStock)]);
             }
 
+            if (in_array($request->type, ['out', 'write_off', 'supplier_return'], true) && $previousStock - $quantity < (int) $locked->reserved_stock) {
+                throw ValidationException::withMessages(['quantity' => StockMovement::heldByCreditsMessage($quantity, $previousStock, (int) $locked->reserved_stock)]);
+            }
+
             $newStock = match ($request->type) {
                 'ingreso' => $previousStock + $quantity,
                 'out', 'write_off', 'supplier_return' => $previousStock - $quantity,

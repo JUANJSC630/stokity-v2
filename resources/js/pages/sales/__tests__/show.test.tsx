@@ -319,6 +319,52 @@ describe('Sales show', () => {
         expect(screen.getByText('Cliente')).toBeInTheDocument();
     });
 
+    it('shows the abonos, what was paid and the balance of a sale made on credit', () => {
+        permissions.granted = ['credits.view'];
+        renderShow({
+            credit_sale_id: 9,
+            credit: {
+                code: 'CR-01-00009',
+                status: 'active',
+                total: 136300,
+                paid: 9000,
+                balance: 127300,
+                due_date: '2027-01-15',
+                payments: [
+                    { id: 1, amount: 5000, method: 'cash', date: '2026-12-28' },
+                    { id: 2, amount: 4000, method: 'nequi', date: '2026-12-29' },
+                ],
+            },
+        });
+
+        const panel = screen.getByRole('heading', { name: 'Crédito' }).closest('section') as HTMLElement;
+        expect(within(panel).getByRole('link', { name: 'CR-01-00009' })).toHaveAttribute('href', '/credits.show/9');
+        expect(within(panel).getByText('$ 5.000')).toBeInTheDocument();
+        expect(within(panel).getByText('$ 4.000')).toBeInTheDocument();
+        expect(within(panel).getByText('Abonado').nextSibling).toHaveTextContent('$ 9.000');
+        expect(within(panel).getByText('Saldo').nextSibling).toHaveTextContent('$ 127.300');
+        expect(within(panel).getByText('Fecha límite')).toBeInTheDocument();
+        expect(within(panel).queryByText('Total del crédito')).toBeNull();
+    });
+
+    it('drops the agreed date once the credit is paid and names the credit total when it differs from the sale', () => {
+        renderShow({
+            credit_sale_id: 9,
+            credit: { code: 'CR-01-00009', status: 'completed', total: 120000, paid: 120000, balance: 0, due_date: '2027-01-15', payments: [] },
+        });
+
+        const panel = screen.getByRole('heading', { name: 'Crédito' }).closest('section') as HTMLElement;
+        expect(within(panel).queryByText('Fecha límite')).toBeNull();
+        expect(within(panel).getByText('Total del crédito')).toBeInTheDocument();
+        expect(within(panel).getByText('CR-01-00009').tagName).not.toBe('A');
+    });
+
+    it('has no credit panel on an ordinary sale', () => {
+        renderShow({ credit: null });
+
+        expect(screen.queryByRole('heading', { name: 'Crédito' })).toBeNull();
+    });
+
     it('disables editing for a sale linked to a credit and says why', () => {
         permissions.granted = ['sales.update', 'credits.view'];
         renderShow({ credit_sale_id: 9 });

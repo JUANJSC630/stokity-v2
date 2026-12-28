@@ -240,10 +240,8 @@ class SaleController extends Controller
                         if ($product && ! $product->isService()) {
                             // Re-check stock inside the lock — the pre-check above
                             // can be stale if another transaction ran concurrently.
-                            if ($product->stock < $prod['quantity']) {
-                                throw new \RuntimeException(
-                                    "Stock insuficiente para {$product->name}. Disponible: {$product->stock}"
-                                );
+                            if ($product->availableStock() < $prod['quantity']) {
+                                throw new \RuntimeException($product->insufficientStockMessage($product->availableStock()));
                             }
 
                             $previousStock = $product->stock;
@@ -453,10 +451,8 @@ class SaleController extends Controller
 
                     $product = Product::lockForUpdate()->find($prod['id']);
                     if ($product && ! $product->isService()) {
-                        if ($product->stock < $prod['quantity']) {
-                            throw new \RuntimeException(
-                                "Stock insuficiente para {$product->name}. Disponible: {$product->stock}"
-                            );
+                        if ($product->availableStock() < $prod['quantity']) {
+                            throw new \RuntimeException($product->insufficientStockMessage($product->availableStock()));
                         }
 
                         $previousStock = $product->stock;
@@ -671,6 +667,7 @@ class SaleController extends Controller
             'seller',
             'saleProducts.product',
             'saleReturns.products',
+            'creditSale',
         ]);
 
         $business = \App\Models\BusinessSetting::getSettings();
@@ -904,6 +901,8 @@ class SaleController extends Controller
             'created_at' => $sale->created_at,
             'updated_at' => $sale->updated_at,
             'deleted_at' => $sale->deleted_at,
+            'credit_sale_id' => $sale->credit_sale_id,
+            'credit' => $sale->credit_sale_id ? $sale->creditSale?->statement() : null,
             'branch' => $sale->branch ? [
                 'id' => $sale->branch->id,
                 'name' => $sale->branch->name,
@@ -1229,12 +1228,13 @@ class SaleController extends Controller
                 continue;
             }
 
-            $available = $product->isService() ? null : $this->batches->sellable($product);
+            $available = $product->isService() ? null : $this->batches->available($product);
             if ($available !== null && $available < $prod['quantity']) {
                 $key = is_int($index) ? "products.{$index}.quantity" : "stock_{$prod['id']}";
                 $errors[$key] = "{$product->name}: necesitas {$prod['quantity']}, "
-                    .($available > 0 ? "solo hay {$available} disponible" : 'sin stock')
-                    .($available < $product->stock ? ' (sin contar unidades vencidas)' : '');
+                    .($available > 0 ? "solo hay {$available} disponible" : ($product->heldByCredits() > 0 ? 'sin stock libre' : 'sin stock'))
+                    .($this->batches->sellable($product) < $product->stock ? ' (sin contar unidades vencidas)' : '')
+                    .$product->heldNote();
             }
         }
 
