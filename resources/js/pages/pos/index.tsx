@@ -134,6 +134,16 @@ const savedQuoteDiscount = (quote: PendingSale) => ({
 });
 
 const SALE_ERROR_TOASTS = ['pos-discount', 'pos-error', ...Array.from({ length: 10 }, (_, i) => `pos-error-${i}`)];
+/** The product a stock error of the server is about (`products.N.quantity` or `stock_ID`, saying how many were needed), or null for any other error. */
+const stockErrorProductId = (key: string, message: string, cart: CartItem[]): number | null => {
+    if (!/necesitas \d+/.test(message)) return null;
+    const line = /^products\.(\d+)\.quantity$/.exec(key);
+    if (line) return cart[Number(line[1])]?.product.id ?? null;
+    const byId = /^stock_(\d+)$/.exec(key);
+
+    return byId ? Number(byId[1]) : null;
+};
+
 const dismissSaleErrors = () => SALE_ERROR_TOASTS.forEach((id) => toast.dismiss(id));
 
 const searchProductsByCode = async (query: string): Promise<Product[]> => {
@@ -533,9 +543,10 @@ export default function PosIndex({
     /**
      * Brings the stock of the cart up to date, and the catalog prices too unless the lines are those of a quote, which
      * keeps the price it was given. A product that cannot be read any more stays as it was: the server has the last word.
-     * Resolves to whether a line now shows a stock problem of its own, so the same news is not told twice.
+     * Resolves to the ids of the products whose line now shows a stock problem of its own, so the same news is not told
+     * twice; an empty set when the stock could not be read (offline, slow: the notices already on screen stay as they are).
      */
-    const refreshCart = async (items: CartItem[], isQuote: boolean): Promise<boolean> => {
+    const refreshCart = async (items: CartItem[], isQuote: boolean): Promise<Set<number>> => {
         try {
             const fresh = await fetchProductsById(items.map((i) => i.product.id));
             setCart((prev) =>
@@ -550,9 +561,13 @@ export default function PosIndex({
                 }),
             );
 
-            return items.some((item) => exceedsStock({ product: fresh.get(item.product.id) ?? item.product, quantity: item.quantity }));
+            return new Set(
+                items
+                    .filter((item) => exceedsStock({ product: fresh.get(item.product.id) ?? item.product, quantity: item.quantity }))
+                    .map((item) => item.product.id),
+            );
         } catch {
-            return false;
+            return new Set<number>();
         }
     };
 
@@ -806,14 +821,19 @@ export default function PosIndex({
 
         const onError = (errors: Record<string, string>) => {
             playSound('error');
-            const entries = Object.entries(errors);
-            const isLineError = ([key]: [string, string]) => key.startsWith('products.');
-            const messagesOf = (list: [string, string][]) => list.map(([, message]) => String(message));
-            if (!entries.some(isLineError)) showSaleErrors(messagesOf(entries));
-            // Somebody else may have sold the last units, or the price changed: show the cart as it is now. A line that
-            // now says so itself replaces the notice of the server about that line.
-            refreshCart(cart, activePendingId !== null).then((cartShowsIt) => {
-                if (entries.some(isLineError)) showSaleErrors(messagesOf(cartShowsIt ? entries.filter((entry) => !isLineError(entry)) : entries));
+            const entries = Object.entries(errors).map(([key, message]) => ({ key, message: String(message) }));
+            showSaleErrors(entries.map((entry) => entry.message));
+            // Somebody else may have sold the last units, or the price changed: show the cart as it is now. A stock notice of the
+            // server goes away once its own line says the same thing; every other notice stays until the cashier fixes it.
+            refreshCart(cart, activePendingId !== null).then((explainedProductIds) => {
+                if (explainedProductIds.size === 0) return;
+                const remaining = entries.filter((entry) => {
+                    const productId = stockErrorProductId(entry.key, entry.message, cart);
+                    return productId === null || !explainedProductIds.has(productId);
+                });
+                if (remaining.length === entries.length) return;
+                dismissSaleErrors();
+                showSaleErrors(remaining.map((entry) => entry.message));
             });
         };
 

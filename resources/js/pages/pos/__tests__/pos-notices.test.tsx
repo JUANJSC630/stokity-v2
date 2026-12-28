@@ -94,6 +94,7 @@ vi.mock('@/components/ui/select', () => ({
 
 const stockNow = { value: null as number | null };
 const refreshFails = { value: false };
+const refreshGate = { value: null as Promise<void> | null };
 const methods = [
     { id: 1, name: 'Efectivo', code: 'cash', description: null, is_active: true, sort_order: 1 },
     { id: 2, name: 'Nequi', code: 'nequi', description: null, is_active: true, sort_order: 2 },
@@ -180,12 +181,14 @@ beforeEach(() => {
     page.printer = {};
     stockNow.value = null;
     refreshFails.value = false;
+    refreshGate.value = null;
     window.history.replaceState({}, '', '/pos');
     vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string) => {
             const u = String(url);
             if (refreshFails.value && u.includes('ids')) throw new Error('offline');
+            if (refreshGate.value && u.includes('ids')) await refreshGate.value;
             if (u.includes('payment-methods')) return { ok: true, json: async () => methods } as unknown as Response;
             const params = new URL(u, 'http://localhost').searchParams;
             const q = params.get('q') ?? '';
@@ -247,48 +250,100 @@ describe('lost stock race', () => {
         }) as never);
 
     const lostRace = { 'products.0.quantity': 'Producto fresco: necesitas 1, sin stock' };
+    const errorMessages = () => vi.mocked(toast.error).mock.calls.map(([message]) => message);
 
-    it('tells the problem once: the red line of the cart, not a toast as well', async () => {
+    it('tells the server notice at once and takes it away when its own line says the same', async () => {
         renderPos();
         await addFresh();
         stockNow.value = 0;
         failWith(lostRace);
 
         fireEvent.keyDown(window, { key: 'F9' });
+        vi.mocked(toast.dismiss).mockClear();
 
+        expect(errorMessages()).toEqual(['Producto fresco: necesitas 1, sin stock']);
         const line = await screen.findByRole('alert');
         expect(line).toHaveTextContent('Sin stock. Quita el producto para poder cobrar.');
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        expect(toast.error).not.toHaveBeenCalled();
+        await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith('pos-error-0'));
+        expect(errorMessages()).toHaveLength(1);
         expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
 
-    it('falls back to the toast of the server when the cart cannot be refreshed', async () => {
+    it('shows the notice before the stock answers, and keeps it if the answer never explains the line', async () => {
+        renderPos();
+        await addFresh();
+        let release = () => {};
+        refreshGate.value = new Promise<void>((resolve) => (release = resolve));
+        failWith(lostRace);
+
+        fireEvent.keyDown(window, { key: 'F9' });
+        vi.mocked(toast.dismiss).mockClear();
+
+        expect(errorMessages()).toEqual(['Producto fresco: necesitas 1, sin stock']);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        release();
+        await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(0));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(toast.dismiss).not.toHaveBeenCalledWith('pos-error-0');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('keeps the notice of the server when the cart cannot be refreshed', async () => {
         renderPos();
         await addFresh();
         refreshFails.value = true;
         failWith(lostRace);
 
         fireEvent.keyDown(window, { key: 'F9' });
+        vi.mocked(toast.dismiss).mockClear();
 
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Producto fresco: necesitas 1, sin stock', expect.anything()));
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        expect(errorMessages()).toEqual(['Producto fresco: necesitas 1, sin stock']);
+        expect(toast.dismiss).not.toHaveBeenCalledWith('pos-error-0');
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('keeps telling the errors that are not about a line', async () => {
+    it('keeps telling every error that is not the stock of a line the cart explains', async () => {
         renderPos();
         await addFresh();
         stockNow.value = 0;
-        failWith({ ...lostRace, payment_method: 'El método de pago ya no está disponible' });
+        failWith({
+            ...lostRace,
+            'products.0.batch': 'Producto fresco: el lote L1 está vencido',
+            payment_method: 'El método de pago ya no está disponible',
+        });
 
         fireEvent.keyDown(window, { key: 'F9' });
+        vi.mocked(toast.dismiss).mockClear();
 
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('El método de pago ya no está disponible', expect.anything()));
-        expect(toast.error).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith('pos-error-0'));
+        await waitFor(() => expect(errorMessages().length).toBeGreaterThanOrEqual(2));
+        const regrouped = vi.mocked(toast.error).mock.calls[1][0];
+        expect(typeof regrouped).toBe('function');
+        const text = JSON.stringify((regrouped as (t: { id: string }) => unknown)({ id: 'x' }));
+        expect(text).toContain('2 errores:');
+        expect(text).toContain('el lote L1 está vencido');
+        expect(text).toContain('El método de pago ya no está disponible');
+        expect(text).not.toContain('sin stock');
         expect(await screen.findByRole('alert')).toHaveTextContent('Sin stock');
     });
 
-    it('says how many units are left when some remain, without the "sin stock" wording', async () => {
+    it('does not take away a notice about a quantity that is not a stock problem', async () => {
+        renderPos();
+        await addFresh();
+        stockNow.value = 0;
+        failWith({ 'products.0.quantity': 'La cantidad mínima es 1' });
+
+        fireEvent.keyDown(window, { key: 'F9' });
+        vi.mocked(toast.dismiss).mockClear();
+
+        await screen.findByRole('alert');
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(toast.dismiss).not.toHaveBeenCalledWith('pos-error-0');
+        expect(errorMessages()).toEqual(['La cantidad mínima es 1']);
+    });
+
+    it('says how many units are left when some remain, once in the line and once from the server only until the line explains it', async () => {
         renderPos();
         await addFresh();
         fireEvent.change(screen.getByLabelText('Cantidad de Producto fresco'), { target: { value: '3' } });
@@ -297,8 +352,9 @@ describe('lost stock race', () => {
         failWith({ 'products.0.quantity': 'Producto fresco: necesitas 3, solo hay 2 disponible' });
 
         fireEvent.keyDown(window, { key: 'F9' });
+        vi.mocked(toast.dismiss).mockClear();
 
         expect(await screen.findByRole('alert')).toHaveTextContent('Solo hay 2 disponibles. Corrígela o quita el producto para poder cobrar.');
-        expect(toast.error).not.toHaveBeenCalled();
+        await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith('pos-error-0'));
     });
 });
