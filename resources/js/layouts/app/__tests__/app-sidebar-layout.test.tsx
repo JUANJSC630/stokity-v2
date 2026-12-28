@@ -58,4 +58,22 @@ describe('AppSidebarLayout', () => {
 
         expect(screen.getByRole('status')).toHaveTextContent('expanded');
     });
+
+    it('starts with a skip link that lands on the main content', () => {
+        setScreenWidth(1440);
+
+        const { container } = render(
+            <AppSidebarLayout>
+                <Probe />
+            </AppSidebarLayout>,
+        );
+
+        const link = screen.getByRole('link', { name: 'Saltar al contenido' });
+        const target = container.querySelector(link.getAttribute('href') as string);
+
+        expect(container.querySelector('a')).toBe(link);
+        expect(target).not.toBeNull();
+        expect(target?.tagName).toBe('MAIN');
+        expect(target).toHaveAttribute('tabindex', '-1');
+    });
 });
