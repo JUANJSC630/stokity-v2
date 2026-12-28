@@ -38,6 +38,7 @@ import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
 import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-limit';
 import { formatCurrency, toDateInput } from '@/lib/format';
+import { getRoleLabel } from '@/lib/roles';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
 import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, resolveActiveMethod, writePaymentMethod } from '@/lib/pos-payment-method';
@@ -1864,6 +1865,7 @@ export default function PosIndex({
                 open={showPendingPanel}
                 loading={loadingPending}
                 quotes={pendingSales}
+                ownOnlyByDefault={(auth.roleName ?? getRoleLabel(auth.user.role)) === 'Vendedor'}
                 onClose={() => setShowPendingPanel(false)}
                 onLoad={(quote) => loadPendingSale(pendingSales.find((sale) => sale.id === quote.id) ?? (quote as PendingSale))}
                 onDelete={async (quote) => {
