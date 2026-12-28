@@ -30,7 +30,7 @@ interface ProductSearchPanelProps {
     onActiveIndexChange: (index: number) => void;
     onAdd: (product: Product) => void;
     /** Opens the medicine sheet of a result; given only while the "drug_info" module is on. */
-    onOpenDrugSheet?: (product: Product) => void;
+    onOpenDrugSheet?: (product: Product, opener: HTMLElement) => void;
     /** Nothing in the cart yet: the empty state invites to search. */
     cartIsEmpty: boolean;
     showShortcuts: boolean;
@@ -315,7 +315,7 @@ export function ProductSearchPanel({
                                 {hasSheet && (
                                     <button
                                         type="button"
-                                        onClick={() => onOpenDrugSheet(product)}
+                                        onClick={(event) => onOpenDrugSheet(product, event.currentTarget)}
                                         aria-label={`Ver ficha de ${product.name}`}
                                         title="Ficha del medicamento"
                                         className="flex w-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground active:bg-muted"

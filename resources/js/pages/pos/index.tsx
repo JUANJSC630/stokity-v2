@@ -305,6 +305,7 @@ export default function PosIndex({
     const [drugSheetProduct, setDrugSheetProduct] = useState<DrugSheetProduct | null>(null);
     const [drugSheetOpen, setDrugSheetOpen] = useState(false);
     const searchAfterSheet = useRef(false);
+    const sheetOpener = useRef<HTMLElement | null>(null);
     const [openingAmount, setOpeningAmount] = useState('');
     const [openingNotes, setOpeningNotes] = useState('');
     const [submittingSession, setSubmittingSession] = useState(false);
@@ -1520,7 +1521,8 @@ export default function PosIndex({
                             onAdd={addToCart}
                             onOpenDrugSheet={
                                 moduleEnabled('drug_info')
-                                    ? (product) => {
+                                    ? (product, opener) => {
+                                          sheetOpener.current = opener;
                                           setDrugSheetProduct({ id: product.id, name: product.name });
                                           setDrugSheetOpen(true);
                                       }
@@ -1867,11 +1869,11 @@ export default function PosIndex({
                     handleQueryChange(name);
                 }}
                 onCloseAutoFocus={(event) => {
-                    if (searchAfterSheet.current) {
-                        searchAfterSheet.current = false;
-                        event.preventDefault();
-                        searchRef.current?.focus();
-                    }
+                    event.preventDefault();
+                    const opener = sheetOpener.current;
+                    const target = !searchAfterSheet.current && opener?.isConnected ? opener : searchRef.current;
+                    searchAfterSheet.current = false;
+                    target?.focus();
                 }}
             />
             <CreditSaleDialog

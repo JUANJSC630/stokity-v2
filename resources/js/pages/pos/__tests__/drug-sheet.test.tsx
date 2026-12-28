@@ -269,6 +269,17 @@ describe('the medicine sheet from the POS search', () => {
         await waitFor(() => expect(screen.getByLabelText('Buscar producto')).toHaveFocus());
     });
 
+    it('gives the focus back to the sheet button when the panel closes', async () => {
+        await results();
+        const opener = screen.getByRole('button', { name: 'Ver ficha de Advil 400' });
+        fireEvent.click(opener);
+        const dialog = await screen.findByRole('dialog');
+
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+
+        await waitFor(() => expect(opener).toHaveFocus());
+    });
+
     it('tells the cashier when the sheet cannot be read, and the sale goes on', async () => {
         vi.mocked(fetch).mockImplementation((async (url: string) => {
             if (String(url).includes('drug-sheet')) return answer({ message: 'x' }, 404);
