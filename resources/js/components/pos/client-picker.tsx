@@ -45,7 +45,7 @@ export function ClientPicker({ clients, value, onChange, disabled, inputRef }: C
                 />
                 <ComboboxButton
                     aria-label="Ver clientes"
-                    className="absolute inset-y-0 right-0 flex w-11 items-center lg:w-10 justify-center text-muted-foreground disabled:opacity-50"
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground disabled:opacity-50 lg:w-10"
                 >
                     <ChevronsUpDown className="size-4" aria-hidden="true" />
                 </ComboboxButton>

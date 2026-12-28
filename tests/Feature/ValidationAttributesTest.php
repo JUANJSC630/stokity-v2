@@ -9,11 +9,11 @@ beforeEach(function () {
     $this->actingAs(adminUser());
 });
 
-it('names the field of a duplicated client in Spanish', function () {
+it('names the client that owns a duplicated document in Spanish', function () {
     $client = Client::factory()->create(['document' => '900111222']);
 
     $this->post(route('clients.store'), ['name' => 'Otro', 'document' => $client->document])
-        ->assertSessionHasErrors(['document' => 'El valor del campo documento ya está en uso.']);
+        ->assertSessionHasErrors(['document' => 'Ya existe un cliente con ese documento.']);
 });
 
 it('names the code of a duplicated payment method in Spanish', function () {
