@@ -10,6 +10,7 @@ import { CashTender } from '@/components/pos/cash-tender';
 import { ClientPicker } from '@/components/pos/client-picker';
 import { ControlledDispensingFields } from '@/components/pos/controlled-dispensing-fields';
 import { CreditSaleDialog } from '@/components/pos/credit-sale-dialog';
+import { DrugSheetPanel, type DrugSheetProduct } from '@/components/pos/drug-sheet-panel';
 import { MobileTabs } from '@/components/pos/mobile-tabs';
 import { PendingQuotesSheet } from '@/components/pos/pending-quotes-sheet';
 import { PrinterWidget } from '@/components/pos/printer-widget';
@@ -301,6 +302,9 @@ export default function PosIndex({
     const [now, setNow] = useState(() => Date.now());
     const [staleSessionDismissed, setStaleSessionDismissed] = useState(() => readStaleSessionDismissed(initialSession?.id));
     const [showShortcuts, setShowShortcuts] = useState(false);
+    const [drugSheetProduct, setDrugSheetProduct] = useState<DrugSheetProduct | null>(null);
+    const [drugSheetOpen, setDrugSheetOpen] = useState(false);
+    const searchAfterSheet = useRef(false);
     const [openingAmount, setOpeningAmount] = useState('');
     const [openingNotes, setOpeningNotes] = useState('');
     const [submittingSession, setSubmittingSession] = useState(false);
@@ -1514,6 +1518,14 @@ export default function PosIndex({
                             activeIndex={activeIndex}
                             onActiveIndexChange={setActiveIndex}
                             onAdd={addToCart}
+                            onOpenDrugSheet={
+                                moduleEnabled('drug_info')
+                                    ? (product) => {
+                                          setDrugSheetProduct({ id: product.id, name: product.name });
+                                          setDrugSheetOpen(true);
+                                      }
+                                    : undefined
+                            }
                             scanner={
                                 <ScanButton
                                     mode="continuous"
@@ -1843,6 +1855,23 @@ export default function PosIndex({
                 onDelete={async (quote) => {
                     const accepted = await confirm({ title: '¿Eliminar esta cotización?', confirmLabel: 'Eliminar' });
                     if (accepted) deletePendingSale(quote.id);
+                }}
+            />
+            <DrugSheetPanel
+                product={drugSheetProduct}
+                open={drugSheetOpen}
+                onOpenChange={setDrugSheetOpen}
+                onSearch={(name) => {
+                    searchAfterSheet.current = true;
+                    setDrugSheetOpen(false);
+                    handleQueryChange(name);
+                }}
+                onCloseAutoFocus={(event) => {
+                    if (searchAfterSheet.current) {
+                        searchAfterSheet.current = false;
+                        event.preventDefault();
+                        searchRef.current?.focus();
+                    }
                 }}
             />
             <CreditSaleDialog

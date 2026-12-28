@@ -879,6 +879,8 @@ class SaleController extends Controller
      */
     private function buildSaleData(Sale $sale): array
     {
+        $controlled = $this->dispensings->ticketLines($sale);
+
         return [
             'id' => $sale->id,
             'branch_id' => $sale->branch_id,
@@ -923,6 +925,7 @@ class SaleController extends Controller
                 'price' => $sp->price,
                 'list_price' => $sp->list_price,
                 'subtotal' => $sp->subtotal,
+                'dispensing' => $controlled[$sp->id] ?? null,
                 'product' => $sp->product ? [
                     'id' => $sp->product->id,
                     'name' => $sp->product->name,

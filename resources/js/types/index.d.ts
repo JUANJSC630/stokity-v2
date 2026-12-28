@@ -303,6 +303,12 @@ export interface CreditStatement {
     payments: Array<{ id: number; amount: number; method: string; date: string }>;
 }
 
+/** What the ticket says about a controlled line (optional "controlled_drugs" module): the prescription and the lots, nothing of the patient. */
+export interface ControlledTicketEntry {
+    prescription_number: string;
+    lots: Array<{ batch_number: string; expires_at: string | null; quantity: number }>;
+}
+
 export interface Sale {
     id: number;
     branch_id: number;
@@ -376,6 +382,8 @@ export interface SaleProduct {
     /** The list price at the time of the sale when the product was sold with its promotion. */
     list_price?: number | null;
     subtotal: number;
+    /** Only present while the optional "controlled_drugs" module is on; null on a line that is not controlled. */
+    dispensing?: ControlledTicketEntry | null;
     product?: Product | null;
 }
 

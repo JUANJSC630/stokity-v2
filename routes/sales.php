@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PosDrugSheetController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Middleware\BranchFilterMiddleware;
@@ -8,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', BranchFilterMiddleware::class])->group(function () {
     Route::get('pos', [PosController::class, 'index'])->middleware('can:pos.access')->name('pos.index');
+    Route::get('pos/products/{product}/drug-sheet', PosDrugSheetController::class)->middleware(['can:pos.access', 'module:drug_info', 'throttle:240,1'])->name('pos.drug-sheet');
 
     Route::get('sales', [SaleController::class, 'index'])->middleware('can:sales.view')->name('sales.index');
     Route::get('sales/create', [SaleController::class, 'create'])->middleware('can:sales.create')->name('sales.create');

@@ -122,6 +122,34 @@ class DrugInfoService
     }
 
     /**
+     * What the POS shows when the cashier opens the sheet of a product: its medicine data and the active products that
+     * share an ingredient. Null when the module is off or the product has no data.
+     *
+     * @return array{product: array{id: int, name: string, code: string}, sheet: array<string, string|null>, same_ingredient: list<array{id: int, name: string, code: string, sale_price: float, active_ingredients: string|null, concentration: string|null}>}|null
+     */
+    public function sheetOf(Product $product, User $user): ?array
+    {
+        $info = $this->enabled() ? $product->drugInfo : null;
+
+        if ($info === null) {
+            return null;
+        }
+
+        return [
+            'product' => ['id' => $product->id, 'name' => $product->name, 'code' => $product->code],
+            'sheet' => $info->only(self::FIELDS),
+            'same_ingredient' => $this->sameIngredient($product, $user)->map(fn (Product $other) => [
+                'id' => $other->id,
+                'name' => $other->name,
+                'code' => $other->code,
+                'sale_price' => (float) $other->sale_price,
+                'active_ingredients' => $other->drugInfo?->active_ingredients,
+                'concentration' => $other->drugInfo?->concentration,
+            ])->all(),
+        ];
+    }
+
+    /**
      * The other names a searched word goes by: whoever asks for "paracetamol" wants the acetaminophen of the catalog.
      *
      * @return list<string>

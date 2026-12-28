@@ -122,6 +122,31 @@ class ControlledDispensingService
         }
     }
 
+    /**
+     * What the ticket of a sale says about its controlled lines: the prescription number and the lots, nothing of the
+     * patient. Empty while the module is off.
+     *
+     * @return array<int, array{prescription_number: string, lots: list<array{batch_number: string, expires_at: string|null, quantity: int}>}> sale line id => entry
+     */
+    public function ticketLines(Sale $sale): array
+    {
+        if (! $this->controls->enabled()) {
+            return [];
+        }
+
+        return ControlledDispensing::query()
+            ->where('sale_id', $sale->id)
+            ->whereNull('annulled_at')
+            ->whereNotNull('sale_product_id')
+            ->orderBy('id')
+            ->get(['sale_product_id', 'prescription_number', 'lots'])
+            ->mapWithKeys(fn (ControlledDispensing $entry) => [$entry->sale_product_id => [
+                'prescription_number' => $entry->prescription_number,
+                'lots' => $entry->lots ?? [],
+            ]])
+            ->all();
+    }
+
     /** Notes on the entry the units of a product that came back. */
     public function noteReturn(Sale $sale, int $productId, int $quantity): void
     {
