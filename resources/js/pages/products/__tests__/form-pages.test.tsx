@@ -306,7 +306,7 @@ describe('New product', () => {
         typeInto('sale_price', '100000000');
         submitForm(/Guardar Producto/);
 
-        expect(screen.getByText('El precio de venta no puede superar $99.999.999.')).toBeInTheDocument();
+        expect(screen.getByText('El precio de venta no puede superar $99.999.999,99.')).toBeInTheDocument();
         expect(env.post).not.toHaveBeenCalled();
     });
 
@@ -507,7 +507,7 @@ describe('Edit product: sale price', () => {
         typeInto('sale_price', '100000000');
         submitForm('Guardar Cambios');
 
-        expect(screen.getByText('El precio de venta no puede superar $99.999.999.')).toBeInTheDocument();
+        expect(screen.getByText('El precio de venta no puede superar $99.999.999,99.')).toBeInTheDocument();
         expect(env.post).not.toHaveBeenCalled();
     });
 
