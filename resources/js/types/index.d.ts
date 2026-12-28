@@ -119,7 +119,7 @@ export interface User {
     name: string;
     email: string;
     role: string;
-    role_name?: string | null; // The Spatie role as the business named it (users screens only)
+    role_names?: string[]; // The Spatie roles as the business named them (users screens only)
     avatar?: string;
     branch_id?: number | null;
     branch?: Branch | null;

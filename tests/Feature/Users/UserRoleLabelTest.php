@@ -49,14 +49,14 @@ function usersListed(?string $search = null): array
 it('lists the name of the custom role instead of the legacy column', function () {
     $auditor = collect(usersListed())->firstWhere('email', 'auditor@acme.test');
 
-    expect($auditor['role_name'])->toBe('Auditor de ventas')
+    expect($auditor['role_names'])->toBe(['Auditor de ventas'])
         ->and($auditor['role'])->toBe('encargado');
 });
 
 it('lists the system role names as the business sees them', function () {
     $admin = collect(usersListed())->firstWhere('email', 'admin@acme.test');
 
-    expect($admin['role_name'])->toBe('Administrador');
+    expect($admin['role_names'])->toBe(['Administrador']);
 });
 
 it('finds a user searching by the name of its custom role', function () {
@@ -79,7 +79,7 @@ it('still finds a user that has no role row through the legacy column', function
     $found = collect(usersListed('vendedor'));
 
     expect($found->pluck('email')->all())->toBe(['antiguo@acme.test'])
-        ->and($found->first()['role_name'])->toBeNull();
+        ->and($found->first()['role_names'])->toBe([]);
 });
 
 it('finds users by name and email as before', function () {
@@ -92,7 +92,7 @@ it('shows the custom role name on the user card', function () {
 
     $props = $this->actingAs($this->admin)->get(route('users.show', $auditor))->viewData('page')['props'];
 
-    expect($props['user']['role_name'])->toBe('Auditor de ventas');
+    expect($props['user']['role_names'])->toBe(['Auditor de ventas']);
 });
 
 it('loads the roles of the listed users without one query per user', function () {
@@ -111,4 +111,22 @@ it('loads the roles of the listed users without one query per user', function ()
     $roleQueries = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'model_has_roles'))->count();
 
     expect($roleQueries)->toBeLessThanOrEqual(2);
+});
+
+it('lists every role of a user with two roles, and finds it by any of them', function () {
+    app(TenantManager::class)->runAs($this->tenant, function () {
+        User::where('email', 'auditor@acme.test')->first()->assignRole(DefaultRoleProvisioner::VENDEDOR);
+    });
+
+    $byCustom = collect(usersListed('Auditor de ventas'))->firstWhere('email', 'auditor@acme.test');
+    $byVendedor = collect(usersListed('Vendedor'))->firstWhere('email', 'auditor@acme.test');
+
+    expect($byCustom['role_names'])->toBe([DefaultRoleProvisioner::VENDEDOR, 'Auditor de ventas'])
+        ->and($byVendedor['role_names'])->toBe($byCustom['role_names']);
+});
+
+it('sends no roles for a platform super-admin', function () {
+    $super = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN, 'tenant_id' => null, 'branch_id' => null, 'status' => true]);
+
+    expect($super->append('role_names')->role_names)->toBe([]);
 });

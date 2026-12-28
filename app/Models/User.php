@@ -236,11 +236,14 @@ class User extends Authenticatable
     }
 
     /**
-     * Appended on demand (`append('role_name')`) by the user screens; eager load `roles` first.
+     * Every role of the user as the business named it, by id; none for a super-admin or a user without a role row.
+     * Appended on demand (`append('role_names')`) by the user screens; eager load `roles` first.
+     *
+     * @return list<string>
      */
-    public function getRoleNameAttribute(): ?string
+    public function getRoleNamesAttribute(): array
     {
-        return $this->roleName();
+        return $this->isSuperAdmin() ? [] : $this->roles->sortBy('id')->pluck('name')->values()->all();
     }
 
     /** Whether the permission belongs to an optional module the current tenant has off. */
