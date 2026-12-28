@@ -93,4 +93,25 @@ describe('quantity box: decimals', () => {
         expect(box.value).toBe('12');
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
+
+    it('stops at six digits, as before', () => {
+        render(<Line />);
+        const box = screen.getByLabelText('Cantidad de Ibuprofeno 400') as HTMLInputElement;
+
+        fireEvent.focus(box);
+        fireEvent.change(box, { target: { value: '12345678' } });
+
+        expect(box.value).toBe('123456');
+    });
+
+    it('counts only the digits toward the limit, so a decimal point still gets its warning', () => {
+        render(<Line />);
+        const box = screen.getByLabelText('Cantidad de Ibuprofeno 400') as HTMLInputElement;
+
+        fireEvent.focus(box);
+        fireEvent.change(box, { target: { value: '1234567.5' } });
+
+        expect(box.value).toBe('123456.');
+        expect(screen.getByRole('alert')).toHaveTextContent('sin decimales');
+    });
 });

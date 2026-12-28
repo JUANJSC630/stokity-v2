@@ -12,6 +12,7 @@ const page = vi.hoisted(() => ({
     play: vi.fn(),
     printer: {} as Record<string, unknown>,
     userId: 7,
+    branchId: 1,
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -19,7 +20,7 @@ vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     usePage: vi.fn(() => ({
         props: {
-            auth: { user: { id: page.userId, branch_id: 1 }, permissions: page.permissions },
+            auth: { user: { id: page.userId, branch_id: page.branchId }, permissions: page.permissions },
             flash: page.flash,
             business: { module_config: page.moduleConfig, brand_color: '#C4686F' },
         },
@@ -180,6 +181,7 @@ beforeEach(() => {
     page.permissions = ['cash_sessions.open'];
     page.printer = {};
     stockNow.value = null;
+    page.branchId = 1;
     activeMethods.value = methods;
     window.history.replaceState({}, '', '/pos');
     vi.stubGlobal(
@@ -370,13 +372,90 @@ describe('payment method memory and shortcut: more cases', () => {
         expect(methodSelect().value).toBe('nequi');
     });
 
-    it('tells to add a product first when the cart is empty', () => {
+    it('works with an empty cart, because the list does not depend on the selector being on screen', async () => {
+        renderPos();
+        await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/payment-methods/active'));
+        await act(async () => {});
+
+        fireEvent.keyDown(window, { key: 'F4' });
+
+        expect(localStorage.getItem(storageKey)).toBe('nequi');
+        expect(toast.success).toHaveBeenCalledWith('Método de pago: Nequi', expect.anything());
+        expect(toast).not.toHaveBeenCalledWith('Agrega un producto para elegir el método de pago', expect.anything());
+    });
+
+    it('says the methods are still loading, not that the cart is empty, when F4 comes first', async () => {
+        let answer: (value: Response) => void = () => {};
+        vi.mocked(fetch).mockImplementation(((url: string) =>
+            String(url).includes('payment-methods')
+                ? new Promise((resolve) => {
+                      answer = resolve;
+                  })
+                : Promise.resolve({ ok: true, json: async () => [fresh] })) as never);
         renderPos();
 
         fireEvent.keyDown(window, { key: 'F4' });
 
-        expect(toast).toHaveBeenCalledWith('Agrega un producto para elegir el método de pago', expect.anything());
-        expect(localStorage.getItem(storageKey)).toBeNull();
+        expect(toast).toHaveBeenCalledWith('Cargando los métodos de pago…', expect.anything());
+        await act(async () => answer({ ok: true, json: async () => methods } as Response));
+        fireEvent.keyDown(window, { key: 'F4' });
+        expect(localStorage.getItem(storageKey)).toBe('nequi');
+    });
+
+    it('says so when the methods could not be loaded', async () => {
+        vi.mocked(fetch).mockImplementation((async (url: string) => {
+            if (String(url).includes('payment-methods')) throw new Error('offline');
+            return { ok: true, json: async () => [] };
+        }) as never);
+        renderPos();
+        await act(async () => {});
+
+        fireEvent.keyDown(window, { key: 'F4' });
+
+        expect(toast).toHaveBeenCalledWith('No se pudieron cargar los métodos de pago', expect.anything());
+    });
+
+    it('says there are no active methods when the list is empty', async () => {
+        activeMethods.value = [];
+        renderPos();
+        await act(async () => {});
+
+        fireEvent.keyDown(window, { key: 'F4' });
+
+        expect(toast).toHaveBeenCalledWith('No hay métodos de pago activos', expect.anything());
+    });
+
+    it('replaces a remembered method that was turned off even when the selector is not on screen', async () => {
+        localStorage.setItem(storageKey, 'nequi');
+        activeMethods.value = [methods[0]];
+        renderPos();
+
+        await waitFor(() => expect(localStorage.getItem(storageKey)).toBe('cash'));
+    });
+
+    it('reads the method remembered for the other branch when the branch changes', async () => {
+        localStorage.setItem(storageKey, 'cash');
+        localStorage.setItem('stokity_pos_payment::7:2', 'nequi');
+        const view = renderPos();
+        await act(async () => {});
+        page.branchId = 2;
+        view.rerender(
+            <PosIndex
+                branches={[{ id: 1, name: 'Centro' } as never]}
+                clients={clients as never}
+                categories={[]}
+                pendingSalesCount={0}
+                currentSession={session as never}
+                requireCashSession={false}
+                discountCap={100}
+            />,
+        );
+        await act(async () => {});
+
+        fireEvent.keyDown(window, { key: 'F4' });
+
+        expect(localStorage.getItem('stokity_pos_payment::7:2')).toBe('cash');
+        expect(localStorage.getItem(storageKey)).toBe('cash');
     });
 
     it('lists the shortcut in the help and in the hints under the search box', async () => {

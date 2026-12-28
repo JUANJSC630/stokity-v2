@@ -2,7 +2,7 @@ import { sellableStock } from '@/components/batches/expiry-meta';
 import { Can } from '@/components/can';
 import { ClosedDrawerNotice } from '@/components/cash/closed-drawer-notice';
 import { useConfirm } from '@/components/confirm-dialog';
-import PaymentMethodSelect from '@/components/PaymentMethodSelect';
+import PaymentMethodSelect, { type PaymentMethod } from '@/components/PaymentMethodSelect';
 import { CartLine } from '@/components/pos/cart-line';
 import { CashMovementDialog, OpenSessionDialog, VariablePriceDialog } from '@/components/pos/cash-dialogs';
 import { CashSessionWidget } from '@/components/pos/cash-session-widget';
@@ -39,7 +39,7 @@ import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-
 import { formatCurrency, toDateInput } from '@/lib/format';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
-import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, writePaymentMethod } from '@/lib/pos-payment-method';
+import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, resolveActiveMethod, writePaymentMethod } from '@/lib/pos-payment-method';
 import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
 import { scanBlockReason } from '@/lib/pos-scan';
@@ -140,6 +140,20 @@ const searchProductsByCode = async (query: string): Promise<Product[]> => {
     return res.json();
 };
 
+/** The product a code stands for: the one whose code is exactly it or, when there is none and the text is a name, the first the search finds. */
+async function findScannedProduct(code: string, fallbackToName: boolean): Promise<Product | null> {
+    let byName: Product[] = [];
+    const exact = await resolveScannedProduct<Product>(code, async (query) => {
+        const found = await searchProductsByCode(query);
+        if (query === code) byName = found;
+        return found;
+    });
+
+    return exact ?? (fallbackToName ? (byName[0] ?? null) : null);
+}
+
+type ScanVerdict = { kind: 'problem'; text: string } | { kind: 'needs-price' } | { kind: 'added' };
+
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'POS', href: '/pos' }];
 
 export default function PosIndex({
@@ -173,7 +187,6 @@ export default function PosIndex({
     const [clientId, setClientId] = useState(defaultClientId);
     const paymentKey = paymentMethodKey(auth.user, defaultBranchId);
     const [paymentMethod, setPaymentMethod] = useState(() => readPaymentMethod(paymentKey));
-    const [paymentMethods, setPaymentMethods] = useState<{ code: string; name: string }[]>([]);
     const choosePaymentMethod = useCallback(
         (code: string) => {
             setPaymentMethod(code);
@@ -181,6 +194,36 @@ export default function PosIndex({
         },
         [paymentKey],
     );
+    // The active methods are known here, whether or not the selector is on screen (mobile shows it only on the cart tab).
+    const [activeMethods, setActiveMethods] = useState<PaymentMethod[] | null>(null);
+    const [methodsFailed, setMethodsFailed] = useState(false);
+    useEffect(() => {
+        let cancelled = false;
+        fetch('/api/payment-methods/active')
+            .then((response) => (response.ok ? (response.json() as Promise<PaymentMethod[]>) : Promise.reject(new Error('methods'))))
+            .then((methods) => {
+                if (!cancelled) setActiveMethods(methods);
+            })
+            .catch(() => {
+                if (!cancelled) setMethodsFailed(true);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+    // A remembered method that was turned off, or that has a new code, gives way to the one that is current.
+    useEffect(() => {
+        if (activeMethods === null || paymentMethod === '') return;
+        const current = resolveActiveMethod(paymentMethod, activeMethods);
+        if (current !== null && current !== paymentMethod) choosePaymentMethod(current);
+    }, [activeMethods, paymentMethod, choosePaymentMethod]);
+    // Another branch has its own remembered method.
+    const lastPaymentKey = useRef(paymentKey);
+    useEffect(() => {
+        if (lastPaymentKey.current === paymentKey) return;
+        lastPaymentKey.current = paymentKey;
+        setPaymentMethod(readPaymentMethod(paymentKey));
+    }, [paymentKey]);
     // Lazy-initialized from the default client so a wholesale client that
     // happens to be pre-selected on mount (e.g. no "Consumidor final" seeded,
     // or it was itself marked wholesale) still gets its discount applied
@@ -234,6 +277,8 @@ export default function PosIndex({
     const abortRef = useRef<AbortController | null>(null);
     // The query the current results belong to.
     const resultsQueryRef = useRef<string | null>(null);
+    // The text an Enter sent to the scan queue and that is still in the box while the queue looks it up.
+    const lastSubmitted = useRef<string | null>(null);
 
     // Credit mini-modal
     const [showCreditModal, setShowCreditModal] = useState(false);
@@ -267,6 +312,12 @@ export default function PosIndex({
     // Variable-price service modal
     const [varPriceProduct, setVarPriceProduct] = useState<Product | null>(null);
     const [varPriceValue, setVarPriceValue] = useState(0);
+    // Whether the price window is open, known at once: the scan queue reads it before each code.
+    const varPriceOpen = useRef(false);
+    const showVarPrice = useCallback((product: Product | null) => {
+        varPriceOpen.current = product !== null;
+        setVarPriceProduct(product);
+    }, []);
 
     // Mobile tab navigation (search | cart) — desktop shows both panels simultaneously
     const [mobileTab, setMobileTab] = useState<'search' | 'cart'>('search');
@@ -377,7 +428,7 @@ export default function PosIndex({
 
     // --- Cart helpers ---
     const addToCartWithPrice = useCallback(
-        (product: Product, qty = 1, overridePrice?: number) => {
+        (product: Product, qty = 1, overridePrice?: number, keepSearch = false) => {
             const price = overridePrice ?? product.sale_price;
             setCart((prev) => {
                 const idx = prev.findIndex((i) => i.product.id === product.id);
@@ -400,6 +451,8 @@ export default function PosIndex({
                 playSound('success');
                 return [{ product: { ...product, sale_price: price }, quantity: startQty, subtotal: startQty * price }, ...prev];
             });
+            // A scanned code leaves the box alone: the next code may already be half typed in it.
+            if (keepSearch) return;
             setQuery('');
             resultsQueryRef.current = null;
             setResults([]);
@@ -412,7 +465,7 @@ export default function PosIndex({
 
     const addToCart = useCallback(
         // A product found by a box's barcode (optional "presentations" module) adds the box's units.
-        (product: Product, qty = product.scanned_presentation?.units ?? 1): 'added' | 'no-stock' | 'needs-price' => {
+        (product: Product, qty = product.scanned_presentation?.units ?? 1, keepSearch = false): 'added' | 'no-stock' | 'needs-price' => {
             const isService = product.type === 'servicio';
 
             if (!isService && sellableStock(product) <= 0) {
@@ -423,15 +476,15 @@ export default function PosIndex({
 
             // Services with variable price: show price input modal first
             if (isService && product.variable_price) {
-                setVarPriceProduct(product);
+                showVarPrice(product);
                 setVarPriceValue(product.sale_price);
                 return 'needs-price';
             }
 
-            addToCartWithPrice(product, qty);
+            addToCartWithPrice(product, qty, undefined, keepSearch);
             return 'added';
         },
-        [playSound, addToCartWithPrice],
+        [playSound, addToCartWithPrice, showVarPrice],
     );
 
     const updateQty = (productId: number, qty: number) => {
@@ -823,11 +876,34 @@ export default function PosIndex({
         cartRef.current = cart;
     });
 
+    // What the camera and the scanner share once a product is known: it is added, or the cashier is told why it cannot be.
+    const addScannedProduct = useCallback(
+        (product: Product, keepSearch: boolean): ScanVerdict => {
+            const blocked = scanBlockReason(product);
+            if (blocked) {
+                playSound('error');
+                return { kind: 'problem', text: blocked };
+            }
+
+            const inCart = cartRef.current.find((item) => item.product.id === product.id)?.quantity ?? 0;
+            if (product.type !== 'servicio' && inCart > 0 && inCart >= sellableStock(product)) {
+                playSound('warning');
+                return { kind: 'problem', text: `Stock máximo: ${product.name}` };
+            }
+
+            const outcome = addToCart(product, undefined, keepSearch);
+            if (outcome === 'no-stock') return { kind: 'problem', text: `Sin stock: ${product.name}` };
+
+            return { kind: outcome === 'needs-price' ? 'needs-price' : 'added' };
+        },
+        [addToCart, playSound],
+    );
+
     const handleCameraScan = useCallback(
         async (code: string): Promise<ScanResult> => {
             let product: Product | null;
             try {
-                product = await resolveScannedProduct<Product>(code, searchProductsByCode);
+                product = await findScannedProduct(code, false);
             } catch {
                 playSound('error');
                 return { kind: 'error', text: 'No se pudo buscar el producto. Revisa tu conexión.' };
@@ -838,71 +914,96 @@ export default function PosIndex({
                 return { kind: 'error', text: `No se encontró «${code}»` };
             }
 
-            const inCart = cartRef.current.find((item) => item.product.id === product.id)?.quantity ?? 0;
-            if (product.type !== 'servicio' && inCart > 0 && inCart >= sellableStock(product)) {
-                playSound('warning');
-                return { kind: 'error', text: `Stock máximo: ${product.name}` };
-            }
-
-            const outcome = addToCart(product);
-            if (outcome === 'no-stock') return { kind: 'error', text: `Sin stock: ${product.name}` };
-            if (outcome === 'needs-price') return { kind: 'ok', text: `${product.name}: escribe el precio`, close: true };
+            const verdict = addScannedProduct(product, false);
+            if (verdict.kind === 'problem') return { kind: 'error', text: verdict.text };
+            if (verdict.kind === 'needs-price') return { kind: 'ok', text: `${product.name}: escribe el precio`, close: true };
 
             return { kind: 'ok', text: `Agregado: ${product.name}` };
         },
-        [addToCart, playSound],
+        [addScannedProduct, playSound],
     );
 
-    // What a scanner or the keyboard sends in a burst: each code waits its turn, and one that cannot be sold only warns.
-    const processScannedCode = useCallback(
+    // What a scanner or the keyboard sends: each code waits its turn, and one that cannot be sold only warns. A code that is
+    // not exactly a product's code is taken as a name, as when it was typed: the first product found is added.
+    const processTypedCode = useCallback(
         async (code: string): Promise<ScanOutcome> => {
-            const product = await resolveScannedProduct<Product>(code, searchProductsByCode);
-            if (!product) {
-                playSound('error');
-                return { problem: `No se encontró «${code}»` };
+            const boxStillHolds = () => searchRef.current?.value.trim() === code;
+            const finish = () => {
+                if (lastSubmitted.current?.trim() === code) lastSubmitted.current = null;
+            };
+            let product: Product | null;
+            try {
+                product = await findScannedProduct(code, true);
+            } catch (error) {
+                finish();
+                throw error;
             }
 
-            const blocked = scanBlockReason(product);
-            if (blocked) {
-                playSound('error');
-                return { problem: blocked };
-            }
+            const verdict: ScanVerdict = product ? addScannedProduct(product, true) : { kind: 'problem', text: `No se encontró «${code}»` };
+            if (!product) playSound('error');
+            finish();
 
-            const inCart = cartRef.current.find((item) => item.product.id === product.id)?.quantity ?? 0;
-            if (product.type !== 'servicio' && inCart > 0 && inCart >= sellableStock(product)) {
-                playSound('warning');
-                return { problem: `Stock máximo: ${product.name}` };
+            if (verdict.kind === 'problem') {
+                // The text stays for the cashier to correct; a scanner's next code types over it.
+                if (boxStillHolds() && document.activeElement === searchRef.current) searchRef.current?.select();
+                return { problem: verdict.text };
             }
-
-            return addToCart(product) === 'needs-price' ? { hold: true } : {};
+            if (boxStillHolds()) {
+                setQuery('');
+                resultsQueryRef.current = null;
+                setResults([]);
+            }
+            return {};
         },
-        [addToCart, playSound],
+        [addScannedProduct, playSound],
     );
-    const scanQueue = useScanQueue(processScannedCode, (message) => toast.error(message, { id: `pos-scan-${message}` }));
+    const scanQueue = useScanQueue(
+        processTypedCode,
+        (message) => toast.error(message, { id: `pos-scan-${message}` }),
+        () => varPriceOpen.current,
+    );
     const { enqueue: enqueueScan, resume: resumeScanQueue } = scanQueue;
     useEffect(() => {
         if (varPriceProduct === null) resumeScanQueue();
     }, [varPriceProduct, resumeScanQueue]);
 
+    // Text typed or scanned after an Enter that is still being looked up starts a new code: the old one is not part of it.
+    const handleQueryChange = (value: string) => {
+        const submitted = lastSubmitted.current;
+        if (submitted !== null && value.length > submitted.length && value.startsWith(submitted)) {
+            lastSubmitted.current = null;
+            setQuery(value.slice(submitted.length));
+            return;
+        }
+        if (value !== submitted) lastSubmitted.current = null;
+        setQuery(value);
+    };
+
     const cyclePayment = useCallback(
         (step: 1 | -1) => {
-            if (cart.length === 0 || paymentMethods.length === 0) {
-                toast('Agrega un producto para elegir el método de pago', { id: 'pos-payment-method' });
+            if (activeMethods === null || activeMethods.length === 0) {
+                const text = methodsFailed
+                    ? 'No se pudieron cargar los métodos de pago'
+                    : activeMethods === null
+                      ? 'Cargando los métodos de pago…'
+                      : 'No hay métodos de pago activos';
+                toast(text, { id: 'pos-payment-method' });
                 return;
             }
             const next = cyclePaymentMethod(
-                paymentMethods.map((method) => method.code),
-                paymentMethod,
+                activeMethods.map((method) => method.code),
+                // Nothing chosen yet means the default one, which is what the selector would show.
+                paymentMethod || resolveActiveMethod('', activeMethods) || '',
                 step,
             );
             if (next === null) return;
             choosePaymentMethod(next);
-            toast.success(`Método de pago: ${paymentMethods.find((method) => method.code === next)?.name ?? next}`, {
+            toast.success(`Método de pago: ${activeMethods.find((method) => method.code === next)?.name ?? next}`, {
                 id: 'pos-payment-method',
                 duration: 1500,
             });
         },
-        [cart.length, paymentMethods, paymentMethod, choosePaymentMethod],
+        [activeMethods, methodsFailed, paymentMethod, choosePaymentMethod],
     );
 
     // --- Keyboard shortcuts ---
@@ -919,6 +1020,7 @@ export default function PosIndex({
                 return;
             }
             if (e.key === 'Escape' && document.activeElement === searchRef.current) {
+                lastSubmitted.current = null;
                 resultsQueryRef.current = null;
                 setQuery('');
                 setResults([]);
@@ -931,18 +1033,22 @@ export default function PosIndex({
             }
             if (e.key === 'Enter' && document.activeElement === searchRef.current) {
                 e.preventDefault();
+                const typed = searchRef.current?.value ?? query;
+                // The same text is already being looked up: a second Enter must not add it twice.
+                if (typed === lastSubmitted.current) return;
                 if (resultsQueryRef.current === query && results.length > 0) {
                     addToCart(results[activeIndex] ?? results[0]);
                     return;
                 }
-                // A scanner sends Enter right after the code, before the search answers, and the next code right after that:
-                // the box is emptied now and each code waits its turn.
-                const code = (searchRef.current?.value ?? query).trim();
-                if (code !== '') {
-                    resultsQueryRef.current = null;
-                    setQuery('');
-                    setResults([]);
-                    enqueueScan(code);
+                // Enter often comes before the search answers (a scanner sends it right after the code, then the next code):
+                // the text goes to the queue, which finds it in its turn.
+                if (typed.trim() !== '') {
+                    lastSubmitted.current = typed;
+                    // The queue looks this text up itself: the search for the list would only repeat it.
+                    if (searchTimeout.current) clearTimeout(searchTimeout.current);
+                    abortRef.current?.abort();
+                    setSearching(false);
+                    enqueueScan(typed.trim());
                 }
                 return;
             }
@@ -1297,7 +1403,7 @@ export default function PosIndex({
                 productName={varPriceProduct ? varPriceProduct.name : null}
                 value={varPriceValue}
                 onChange={setVarPriceValue}
-                onCancel={() => setVarPriceProduct(null)}
+                onCancel={() => showVarPrice(null)}
                 onConfirm={() => {
                     if (!varPriceProduct) return;
                     if (varPriceValue <= 0) {
@@ -1305,7 +1411,7 @@ export default function PosIndex({
                         return;
                     }
                     addToCartWithPrice(varPriceProduct, 1, varPriceValue);
-                    setVarPriceProduct(null);
+                    showVarPrice(null);
                 }}
             />
 
@@ -1370,7 +1476,7 @@ export default function PosIndex({
                     >
                         <ProductSearchPanel
                             query={query}
-                            onQueryChange={setQuery}
+                            onQueryChange={handleQueryChange}
                             searching={searching}
                             searchRef={searchRef}
                             categories={categories}
@@ -1617,8 +1723,6 @@ export default function PosIndex({
                                             key={formKey}
                                             value={paymentMethod || undefined}
                                             onValueChange={choosePaymentMethod}
-                                            onMethodsLoaded={setPaymentMethods}
-                                            dropUnavailable
                                             label=""
                                             placeholder="Método de pago *"
                                             required

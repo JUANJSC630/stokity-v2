@@ -229,7 +229,7 @@ describe('POS: camera scanner', () => {
         const result = await scan('0012345678905');
 
         expect(result.kind).toBe('ok');
-        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('products.search'))).toHaveLength(2);
         expect(screen.getByLabelText('Cantidad de Collar de perlas Luna')).toBeInTheDocument();
     });
 
@@ -248,6 +248,22 @@ describe('POS: camera scanner', () => {
         const result = await scan('PUL-032');
 
         expect(result).toEqual({ kind: 'error', text: 'Sin stock: Pulsera agotada' });
+        expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
+    });
+
+    it('refuses a product whose whole stock is expired, saying so instead of a generic warning', async () => {
+        serverWith({
+            ...collar,
+            code: 'VENCIDO',
+            name: 'Jarabe vencido',
+            stock: 6,
+            expiry: { sellable_stock: 0, next_batch: 'L1', next_band: 'expired', next_days: -9 },
+        });
+        renderPos();
+
+        const result = await scan('VENCIDO');
+
+        expect(result).toEqual({ kind: 'error', text: 'Vencido o bloqueado: Jarabe vencido' });
         expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
     });
 

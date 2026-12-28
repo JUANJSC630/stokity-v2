@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-/** What one scanned code did: `added` or a `problem` the cashier must read, and `hold` when the rest must wait until `resume` (a window asks for something). */
+/** What one scanned code did: a `problem` the cashier must read, or nothing when it was added. */
 export interface ScanOutcome {
     problem?: string;
-    hold?: boolean;
 }
 
 /**
  * Scanned codes wait here in the order they were read and are looked up one at a time, so a scanner that sends the next
  * code before the previous one was found loses none of them. A problem with one code does not stop the others.
+ *
+ * `isBlocked` says whether a window is asking the cashier for something (a service's price): it is read before each code, so
+ * the answer is never older than the code, and `resume` continues once that window has closed.
  */
-export function useScanQueue(process: (code: string) => Promise<ScanOutcome>, onProblem: (message: string) => void) {
+export function useScanQueue(process: (code: string) => Promise<ScanOutcome>, onProblem: (message: string) => void, isBlocked: () => boolean) {
     const codes = useRef<string[]>([]);
     const running = useRef(false);
-    const held = useRef(false);
     const alive = useRef(true);
-    const latest = useRef({ process, onProblem });
-    latest.current = { process, onProblem };
+    const latest = useRef({ process, onProblem, isBlocked });
+    latest.current = { process, onProblem, isBlocked };
 
     useEffect(() => {
         alive.current = true;
@@ -30,7 +31,7 @@ export function useScanQueue(process: (code: string) => Promise<ScanOutcome>, on
         if (running.current) return;
         running.current = true;
         try {
-            while (alive.current && !held.current && codes.current.length > 0) {
+            while (alive.current && codes.current.length > 0 && !latest.current.isBlocked()) {
                 const code = codes.current.shift() as string;
                 let outcome: ScanOutcome;
                 try {
@@ -40,7 +41,6 @@ export function useScanQueue(process: (code: string) => Promise<ScanOutcome>, on
                 }
                 if (!alive.current) return;
                 if (outcome.problem) latest.current.onProblem(outcome.problem);
-                if (outcome.hold) held.current = true;
             }
         } finally {
             running.current = false;
@@ -55,11 +55,7 @@ export function useScanQueue(process: (code: string) => Promise<ScanOutcome>, on
         [drain],
     );
 
-    const resume = useCallback(() => {
-        if (!held.current) return;
-        held.current = false;
-        void drain();
-    }, [drain]);
+    const resume = useCallback(() => void drain(), [drain]);
 
     return { enqueue, resume };
 }

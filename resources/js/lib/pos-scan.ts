@@ -5,5 +5,5 @@ import type { Product } from '@/types/product';
 export function scanBlockReason(product: Product): string | null {
     if (product.type === 'servicio' || sellableStock(product) > 0) return null;
 
-    return product.stock > 0 ? `${product.name}: todo su stock está vencido o bloqueado` : `${product.name}: sin stock`;
+    return product.stock > 0 ? `Vencido o bloqueado: ${product.name}` : `Sin stock: ${product.name}`;
 }

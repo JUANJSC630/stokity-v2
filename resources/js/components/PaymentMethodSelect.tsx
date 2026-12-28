@@ -1,8 +1,9 @@
 import { paymentMethodLabel } from '@/components/sales/sale-status';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { EQUIVALENT_CODES } from '@/lib/pos-payment-method';
 import { cn } from '@/lib/utils';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface PaymentMethod {
     id: number;
@@ -13,14 +14,6 @@ export interface PaymentMethod {
     sort_order: number;
 }
 
-/** Codes the app has used for the same method over time; the active list decides which one is current. */
-const EQUIVALENT_CODES: Record<string, string> = {
-    transfer: 'bank_transfer',
-    bank_transfer: 'transfer',
-    efectivo: 'cash',
-    cash: 'efectivo',
-};
-
 interface PaymentMethodSelectProps {
     value: string | undefined;
     onValueChange: (value: string) => void;
@@ -30,10 +23,6 @@ interface PaymentMethodSelectProps {
     placeholder?: string;
     /** Extra classes for the trigger, e.g. a taller touch target. */
     triggerClassName?: string;
-    /** Called with the active methods once they are known, so the screen can offer a shortcut to move through them. */
-    onMethodsLoaded?: (methods: PaymentMethod[]) => void;
-    /** A value that is not among the active methods (a remembered one that was turned off) gives way to the default instead of staying shown. */
-    dropUnavailable?: boolean;
 }
 
 export default function PaymentMethodSelect({
@@ -44,11 +33,14 @@ export default function PaymentMethodSelect({
     label = 'Método de Pago',
     placeholder = 'Seleccione método de pago',
     triggerClassName,
-    onMethodsLoaded,
-    dropUnavailable = false,
 }: PaymentMethodSelectProps) {
     const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
     const [loading, setLoading] = useState(true);
+    // The list answers later than the screen draws: what was chosen meanwhile must not be overwritten by the default.
+    const valueRef = useRef(value);
+    valueRef.current = value;
+    const onValueChangeRef = useRef(onValueChange);
+    onValueChangeRef.current = onValueChange;
 
     useEffect(() => {
         const fetchPaymentMethods = async () => {
@@ -57,18 +49,17 @@ export default function PaymentMethodSelect({
                 if (response.ok) {
                     const data: PaymentMethod[] = await response.json();
                     setPaymentMethods(data);
-                    onMethodsLoaded?.(data);
 
                     // Auto-select default when no value is set:
                     // prefer 'cash', otherwise the first available method.
-                    const defaultMethod = data.find((m) => m.code === 'cash') ?? data[0];
-                    if (!value && data.length > 0) {
-                        onValueChange(defaultMethod.code);
-                    } else if (value && !data.some((m) => m.code === value)) {
+                    const current = valueRef.current;
+                    if (!current && data.length > 0) {
+                        const defaultMethod = data.find((m) => m.code === 'cash') ?? data[0];
+                        onValueChangeRef.current(defaultMethod.code);
+                    } else if (current && !data.some((m) => m.code === current)) {
                         // The saved method is no longer in the active list: use its current equivalent when there is one.
-                        const equivalent = data.find((m) => m.code === EQUIVALENT_CODES[value]);
-                        if (equivalent) onValueChange(equivalent.code);
-                        else if (dropUnavailable && defaultMethod) onValueChange(defaultMethod.code);
+                        const equivalent = data.find((m) => m.code === EQUIVALENT_CODES[current]);
+                        if (equivalent) onValueChangeRef.current(equivalent.code);
                     }
                 } else {
                     console.error('Error fetching payment methods:', response.statusText);
@@ -81,7 +72,6 @@ export default function PaymentMethodSelect({
         };
 
         fetchPaymentMethods();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     if (loading) {

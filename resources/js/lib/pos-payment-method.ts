@@ -30,3 +30,19 @@ export function cyclePaymentMethod(codes: readonly string[], current: string, st
 
     return codes[(at + step + codes.length) % codes.length];
 }
+
+/** Codes the app has used for the same method over time; the active list decides which one is current. */
+export const EQUIVALENT_CODES: Record<string, string> = {
+    transfer: 'bank_transfer',
+    bank_transfer: 'transfer',
+    efectivo: 'cash',
+    cash: 'efectivo',
+};
+
+/** The method to use among the active ones: the same one, its current equivalent, or the default (cash, else the first); null when none is active. */
+export function resolveActiveMethod(code: string, active: readonly { code: string }[]): string | null {
+    if (active.some((method) => method.code === code)) return code;
+    const equivalent = active.find((method) => method.code === EQUIVALENT_CODES[code]);
+
+    return equivalent?.code ?? (active.find((method) => method.code === 'cash') ?? active[0])?.code ?? null;
+}

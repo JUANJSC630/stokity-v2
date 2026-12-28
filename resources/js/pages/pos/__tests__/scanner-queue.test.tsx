@@ -197,11 +197,13 @@ beforeEach(() => {
     vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string) => {
+            if (String(url).includes('payment-methods')) return { ok: true, json: async () => [] } as unknown as Response;
             const q = new URL(String(url), 'http://localhost').searchParams.get('q') ?? '';
             searched.push(q);
             await new Promise((resolve) => setTimeout(resolve, 50));
             if (brokenCodes.has(q)) throw new TypeError('Failed to fetch');
-            const found = catalog.filter((p) => p.code === q);
+            const exact = catalog.filter((p) => p.code === q);
+            const found = exact.length > 0 ? exact : catalog.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
             return { ok: true, json: async () => found } as unknown as Response;
         }),
     );
@@ -269,7 +271,7 @@ const boxValue = () => (screen.getByLabelText('Buscar producto') as HTMLInputEle
 const quantityOf = (name: string) => (screen.getByLabelText(`Cantidad de ${name}`) as HTMLInputElement).value;
 
 describe('scanner queue', () => {
-    it('empties the search box as soon as Enter arrives, before the product is found', async () => {
+    it('empties the search box once the code is found', async () => {
         renderPos();
         const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
 
@@ -277,9 +279,28 @@ describe('scanner queue', () => {
             fireEvent.change(box, { target: { value: 'ADVILMAX' } });
             fireEvent.keyDown(window, { key: 'Enter' });
         });
+        expect(box.value).toBe('ADVILMAX');
+        await settle();
 
         expect(box.value).toBe('');
+        expect(cartLines()).toBe(1);
+    });
+
+    it('does not carry the code that is still being looked up into the next one', async () => {
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+
+        await act(async () => {
+            fireEvent.change(box, { target: { value: 'ADVILMAX' } });
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await act(async () => {
+            fireEvent.change(box, { target: { value: 'ADVILMAXALK' } });
+        });
+        expect(box.value).toBe('ALK');
         await settle();
+
+        expect(box.value).toBe('ALK');
         expect(cartLines()).toBe(1);
     });
 
@@ -343,7 +364,7 @@ describe('scanner queue', () => {
         await scan('ALKASELT', 5);
         await settle();
 
-        expect(toast.error).toHaveBeenCalledWith('Producto agotado: sin stock', expect.anything());
+        expect(toast.error).toHaveBeenCalledWith('Sin stock: Producto agotado', expect.anything());
         expect(screen.queryByLabelText('Cantidad de Producto agotado')).toBeNull();
         expect(quantityOf('Producto ALKASELT')).toBe('1');
     });
@@ -354,7 +375,7 @@ describe('scanner queue', () => {
         await scan('ALKASELT', 5);
         await settle();
 
-        expect(toast.error).toHaveBeenCalledWith('Producto vencido: todo su stock está vencido o bloqueado', expect.anything());
+        expect(toast.error).toHaveBeenCalledWith('Vencido o bloqueado: Producto vencido', expect.anything());
         expect(screen.queryByLabelText('Cantidad de Producto vencido')).toBeNull();
         expect(cartLines()).toBe(1);
     });
@@ -419,5 +440,69 @@ describe('scanner queue', () => {
         });
 
         expect(toast.error).not.toHaveBeenCalled();
+    });
+});
+
+describe('typed names', () => {
+    it('adds the first result when a name is typed and Enter comes before the search answers', async () => {
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+
+        await act(async () => {
+            fireEvent.change(box, { target: { value: 'ADVIL' } });
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(quantityOf('Producto ADVILMAX')).toBe('1');
+        expect(box.value).toBe('');
+        expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('says nothing was found and keeps the text, selected, so it can be corrected', async () => {
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+
+        await act(async () => {
+            fireEvent.change(box, { target: { value: 'ZZZ' } });
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(toast.error).toHaveBeenCalledWith('No se encontró «ZZZ»', expect.anything());
+        expect(box.value).toBe('ZZZ');
+        expect(box.selectionStart).toBe(0);
+        expect(box.selectionEnd).toBe(3);
+        expect(cartLines()).toBe(0);
+    });
+
+    it('looks the text up again when Enter is pressed once more after a failure', async () => {
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        await act(async () => {
+            fireEvent.change(box, { target: { value: 'ZZZ' } });
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+        await act(async () => {
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(searched.filter((q) => q === 'ZZZ')).toHaveLength(2);
+    });
+
+    it('does not wipe the next code when the previous one is found while it is being typed', async () => {
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+
+        await act(async () => {
+            fireEvent.change(box, { target: { value: 'ADVILMAX' } });
+            fireEvent.keyDown(window, { key: 'Enter' });
+            fireEvent.change(box, { target: { value: 'ADVILMAXALKA' } });
+        });
+        await settle();
+
+        expect(box.value).toBe('ALKA');
     });
 });

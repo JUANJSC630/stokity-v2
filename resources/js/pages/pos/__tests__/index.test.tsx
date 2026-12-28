@@ -247,6 +247,12 @@ beforeAll(() => {
     Element.prototype.hasPointerCapture = vi.fn(() => false);
 });
 
+const activeMethods = [
+    { id: 1, name: 'Efectivo', code: 'cash', description: null, is_active: true, sort_order: 1 },
+    { id: 2, name: 'Nequi', code: 'nequi', description: null, is_active: true, sort_order: 2 },
+    { id: 3, name: 'Transferencia', code: 'transfer', description: null, is_active: true, sort_order: 3 },
+];
+
 beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
@@ -268,6 +274,7 @@ beforeEach(() => {
         'fetch',
         vi.fn(async (url: string) => {
             if (String(url).includes('sales.pending')) return { ok: true, json: async () => [pendingSale] };
+            if (String(url).includes('payment-methods')) return { ok: true, json: async () => activeMethods };
             return { ok: true, json: async () => products };
         }),
     );
