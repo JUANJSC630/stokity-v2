@@ -17,7 +17,14 @@ beforeAll(() => {
     vi.stubGlobal('route', (name: string) => `/${name}`);
     vi.stubGlobal(
         'matchMedia',
-        vi.fn().mockImplementation((query: string) => ({ matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn() })),
+        vi.fn().mockImplementation((query: string) => ({
+            matches: true,
+            media: query,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+        })),
     );
 });
 
@@ -25,7 +32,20 @@ describe('deleted branches date', () => {
     it('shows the deletion date with the same es-CO format as the rest of the app', () => {
         const deletedAt = '2026-09-01T15:30:00Z';
         const branches = {
-            data: [{ id: 7, name: 'Vieja', address: 'x', phone: '1', email: null, business_name: 'N', status: false, manager_id: null, employees: [], deleted_at: deletedAt }],
+            data: [
+                {
+                    id: 7,
+                    name: 'Vieja',
+                    address: 'x',
+                    phone: '1',
+                    email: null,
+                    business_name: 'N',
+                    status: false,
+                    manager_id: null,
+                    employees: [],
+                    deleted_at: deletedAt,
+                },
+            ],
             links: [],
             current_page: 1,
             from: 1,
@@ -42,7 +62,20 @@ describe('deleted branches date', () => {
     it('reads the hour in Bogota, not in the zone of the browser', () => {
         const deletedAt = '2026-09-01T02:30:00Z';
         const branches = {
-            data: [{ id: 7, name: 'Vieja', address: 'x', phone: '1', email: null, business_name: 'N', status: false, manager_id: null, employees: [], deleted_at: deletedAt }],
+            data: [
+                {
+                    id: 7,
+                    name: 'Vieja',
+                    address: 'x',
+                    phone: '1',
+                    email: null,
+                    business_name: 'N',
+                    status: false,
+                    manager_id: null,
+                    employees: [],
+                    deleted_at: deletedAt,
+                },
+            ],
             links: [],
             current_page: 1,
             from: 1,

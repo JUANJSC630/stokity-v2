@@ -38,13 +38,13 @@ import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
 import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-limit';
 import { formatCurrency, toDateInput } from '@/lib/format';
-import { getRoleLabel } from '@/lib/roles';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
 import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, resolveActiveMethod, writePaymentMethod } from '@/lib/pos-payment-method';
 import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
 import { exactScanMatch, scanBlockReason } from '@/lib/pos-scan';
+import { getRoleLabel } from '@/lib/roles';
 import { grossOf, saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type ProductControlFlags, type SharedData } from '@/types';
@@ -1517,7 +1517,7 @@ export default function PosIndex({
                                 <button
                                     type="button"
                                     onClick={() => setShowOpenSessionModal(true)}
-                                    className="h-11 shrink-0 rounded-lg border border-amber-300 px-3 lg:h-9 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
+                                    className="h-11 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 lg:h-9 dark:border-amber-700 dark:hover:bg-amber-900/40"
                                 >
                                     Abrir mi caja
                                 </button>

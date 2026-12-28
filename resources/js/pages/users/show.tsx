@@ -13,6 +13,7 @@ type User = {
     name: string;
     email: string;
     role: string;
+    role_name?: string | null;
     status: boolean;
     photo_url?: string;
     uploaded_photo_url?: string | null;

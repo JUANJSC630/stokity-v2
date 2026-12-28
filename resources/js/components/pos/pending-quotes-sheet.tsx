@@ -54,7 +54,9 @@ export function PendingQuotesSheet({ open, loading, quotes, ownOnlyByDefault = f
                             aria-pressed={ownOnly}
                             onClick={() => setOwnOnly((current) => !current)}
                             className={`h-11 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                                ownOnly ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)] text-foreground' : 'border-border/60 hover:bg-muted'
+                                ownOnly
+                                    ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)] text-foreground'
+                                    : 'border-border/60 hover:bg-muted'
                             }`}
                         >
                             Solo las mías

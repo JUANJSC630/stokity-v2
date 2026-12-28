@@ -26,7 +26,17 @@ const quote = (id: number, own: boolean, extra: Partial<PendingQuote> = {}): Pen
 });
 
 const show = (quotes: PendingQuote[], ownOnlyByDefault = false) =>
-    render(<PendingQuotesSheet open loading={false} quotes={quotes} ownOnlyByDefault={ownOnlyByDefault} onClose={vi.fn()} onLoad={vi.fn()} onDelete={vi.fn()} />);
+    render(
+        <PendingQuotesSheet
+            open
+            loading={false}
+            quotes={quotes}
+            ownOnlyByDefault={ownOnlyByDefault}
+            onClose={vi.fn()}
+            onLoad={vi.fn()}
+            onDelete={vi.fn()}
+        />,
+    );
 
 describe('PendingQuotesSheet', () => {
     it('shows the date of a quote made on another day, not only the time', () => {

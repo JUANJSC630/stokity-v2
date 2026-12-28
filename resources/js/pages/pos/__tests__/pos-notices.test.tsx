@@ -109,13 +109,6 @@ const fresh = {
     variable_price: false,
     image_url: '',
 };
-const withDrug = {
-    ...fresh,
-    id: 302,
-    name: 'Acetaminofén 500',
-    code: 'ACE-1',
-    drug_info: { active_ingredients: 'Acetaminofén', concentration: '500 mg' },
-};
 const expired = {
     ...fresh,
     id: 301,
@@ -149,6 +142,7 @@ function renderPos() {
             pendingSalesCount={0}
             currentSession={session as never}
             requireCashSession={false}
+            discountCap={100}
         />,
     );
 }
@@ -164,16 +158,14 @@ beforeAll(() => {
     vi.stubGlobal('route', (name: string) => `/${name}`);
     vi.stubGlobal(
         'matchMedia',
-        vi
-            .fn()
-            .mockImplementation((q: string) => ({
-                matches: false,
-                media: q,
-                addEventListener: vi.fn(),
-                removeEventListener: vi.fn(),
-                addListener: vi.fn(),
-                removeListener: vi.fn(),
-            })),
+        vi.fn().mockImplementation((q: string) => ({
+            matches: false,
+            media: q,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+        })),
     );
     Element.prototype.scrollIntoView = vi.fn();
     Element.prototype.hasPointerCapture = vi.fn(() => false);
@@ -215,7 +207,6 @@ async function addFresh() {
     await waitFor(() => expect(methodSelect()).toBeTruthy());
 }
 
-
 function lastPost() {
     const calls = vi.mocked(router.post).mock.calls;
     const [url, data, options] = calls[calls.length - 1] as unknown as [
@@ -246,7 +237,11 @@ describe('cash in and out', () => {
 
 describe('lost stock race', () => {
     const failWith = (errors: Record<string, string>) =>
-        vi.mocked(router.post).mockImplementation(((_u: string, _d: unknown, options: { onError?: (e: Record<string, string>) => void; onFinish?: () => void }) => {
+        vi.mocked(router.post).mockImplementation(((
+            _u: string,
+            _d: unknown,
+            options: { onError?: (e: Record<string, string>) => void; onFinish?: () => void },
+        ) => {
             options.onError?.(errors);
             options.onFinish?.();
         }) as never);

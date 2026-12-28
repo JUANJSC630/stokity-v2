@@ -220,7 +220,14 @@ export function ProductSearchPanel({
                         <p className="text-sm">Escribe para buscar productos</p>
                     </div>
                 )}
-                <div ref={listRef} id={listId} role="listbox" data-pos-results="" aria-label="Resultados de la búsqueda" className="divide-y divide-border/50">
+                <div
+                    ref={listRef}
+                    id={listId}
+                    role="listbox"
+                    data-pos-results=""
+                    aria-label="Resultados de la búsqueda"
+                    className="divide-y divide-border/50"
+                >
                     {results.map((product, index) => {
                         const isService = product.type === 'servicio';
                         const sellable = sellableStock(product);
