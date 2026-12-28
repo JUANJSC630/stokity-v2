@@ -39,10 +39,17 @@ export const EQUIVALENT_CODES: Record<string, string> = {
     cash: 'efectivo',
 };
 
-/** The method to use among the active ones: the same one, its current equivalent, or the default (cash, else the first); null when none is active. */
+/** The active method that now stands for an old code (transfer and bank_transfer, efectivo and cash), if there is one. */
+export const equivalentActiveMethod = (code: string, active: readonly { code: string }[]): string | null =>
+    active.find((method) => method.code === EQUIVALENT_CODES[code])?.code ?? null;
+
+/** The method used when none was chosen: cash, else the first active one; null when none is active. */
+export const defaultActiveMethod = (active: readonly { code: string }[]): string | null =>
+    (active.find((method) => method.code === 'cash') ?? active[0])?.code ?? null;
+
+/** The method to use among the active ones: the same one, its current equivalent or the default; null when none is active. */
 export function resolveActiveMethod(code: string, active: readonly { code: string }[]): string | null {
     if (active.some((method) => method.code === code)) return code;
-    const equivalent = active.find((method) => method.code === EQUIVALENT_CODES[code]);
 
-    return equivalent?.code ?? (active.find((method) => method.code === 'cash') ?? active[0])?.code ?? null;
+    return equivalentActiveMethod(code, active) ?? defaultActiveMethod(active);
 }

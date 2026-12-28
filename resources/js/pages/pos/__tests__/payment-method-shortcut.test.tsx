@@ -269,13 +269,18 @@ describe('payment method memory and shortcut: more cases', () => {
         await waitFor(() => expect(methodSelect().value).toBe('nequi'));
     });
 
-    it('falls back to cash, without an error, when the remembered method was turned off', async () => {
+    const selectValue = (code: string) => screen.getAllByRole('combobox').find((select) => (select as HTMLSelectElement).value === code);
+
+    it('shows and charges cash, without an error, when the remembered method was turned off', async () => {
         localStorage.setItem(storageKey, 'nequi');
         activeMethods.value = [methods[0]];
         renderPos();
         await addFreshWithoutNequi();
 
-        await waitFor(() => expect(localStorage.getItem(storageKey)).toBe('cash'));
+        await waitFor(() => expect(selectValue('cash')).toBeTruthy());
+        fireEvent.keyDown(window, { key: 'F9' });
+        await waitFor(() => expect(router.post).toHaveBeenCalled());
+        expect(vi.mocked(router.post).mock.calls[0][1]).toMatchObject({ payment_method: 'cash' });
         expect(toast.error).not.toHaveBeenCalled();
     });
 
@@ -285,7 +290,25 @@ describe('payment method memory and shortcut: more cases', () => {
         renderPos();
         await addFreshWithoutNequi();
 
-        await waitFor(() => expect(localStorage.getItem(storageKey)).toBe('card'));
+        await waitFor(() => expect(selectValue('card')).toBeTruthy());
+    });
+
+    it('never stores the default it picked for lack of a choice', async () => {
+        renderPos();
+        await addFresh();
+        await waitFor(() => expect(methodSelect().value).toBe('cash'));
+
+        expect(localStorage.getItem(storageKey)).toBeNull();
+    });
+
+    it('stores a method only when the person chooses it', async () => {
+        renderPos();
+        await addFresh();
+        await waitFor(() => expect(methodSelect().value).toBe('cash'));
+
+        fireEvent.change(methodSelect(), { target: { value: 'cash' } });
+
+        expect(localStorage.getItem(storageKey)).toBe('cash');
     });
 
     it('does not use the method remembered by another user or branch', async () => {
@@ -374,7 +397,7 @@ describe('payment method memory and shortcut: more cases', () => {
 
     it('works with an empty cart, because the list does not depend on the selector being on screen', async () => {
         renderPos();
-        await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/payment-methods/active'));
+        await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api.payment-methods.active'));
         await act(async () => {});
 
         fireEvent.keyDown(window, { key: 'F4' });
@@ -425,14 +448,6 @@ describe('payment method memory and shortcut: more cases', () => {
         expect(toast).toHaveBeenCalledWith('No hay métodos de pago activos', expect.anything());
     });
 
-    it('replaces a remembered method that was turned off even when the selector is not on screen', async () => {
-        localStorage.setItem(storageKey, 'nequi');
-        activeMethods.value = [methods[0]];
-        renderPos();
-
-        await waitFor(() => expect(localStorage.getItem(storageKey)).toBe('cash'));
-    });
-
     it('reads the method remembered for the other branch when the branch changes', async () => {
         localStorage.setItem(storageKey, 'cash');
         localStorage.setItem('stokity_pos_payment::7:2', 'nequi');
@@ -451,6 +466,8 @@ describe('payment method memory and shortcut: more cases', () => {
             />,
         );
         await act(async () => {});
+        expect(localStorage.getItem('stokity_pos_payment::7:2')).toBe('nequi');
+        expect(localStorage.getItem(storageKey)).toBe('cash');
 
         fireEvent.keyDown(window, { key: 'F4' });
 

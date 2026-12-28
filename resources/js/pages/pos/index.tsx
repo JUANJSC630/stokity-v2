@@ -42,7 +42,7 @@ import { isModalOpen } from '@/lib/modal';
 import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, resolveActiveMethod, writePaymentMethod } from '@/lib/pos-payment-method';
 import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
-import { scanBlockReason } from '@/lib/pos-scan';
+import { exactScanMatch, scanBlockReason } from '@/lib/pos-scan';
 import { grossOf, saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type ProductControlFlags, type SharedData } from '@/types';
@@ -181,15 +181,26 @@ export default function PosIndex({
     const defaultBranchId = auth.user.branch_id ? String(auth.user.branch_id) : branches[0] ? String(branches[0].id) : '';
 
     // --- State ---
-    const [cart, setCart] = useState<CartItem[]>([]);
+    const [cart, setCartState] = useState<CartItem[]>([]);
+    // The cart as the code sees it right now: updated together with the state, not after the next draw, so a burst of
+    // scans never works on a cart that is one scan behind.
+    const cartRef = useRef(cart);
+    const setCart = useCallback((update: CartItem[] | ((previous: CartItem[]) => CartItem[])) => {
+        const next = typeof update === 'function' ? update(cartRef.current) : update;
+        cartRef.current = next;
+        setCartState(next);
+    }, []);
     // Cart lines whose quantity box shows an error: the cart still holds their last valid quantity, so nothing can be charged or saved.
     const [invalidQuantityIds, setInvalidQuantityIds] = useState<ReadonlySet<number>>(() => new Set());
     const [clientId, setClientId] = useState(defaultClientId);
     const paymentKey = paymentMethodKey(auth.user, defaultBranchId);
-    const [paymentMethod, setPaymentMethod] = useState(() => readPaymentMethod(paymentKey));
+    // What the cashier chose, kept with the key it belongs to so another branch reads its own at once. A default picked
+    // for lack of a choice is never stored: only what a person chose is remembered.
+    const [chosen, setChosen] = useState(() => ({ key: paymentKey, code: readPaymentMethod(paymentKey) }));
+    const chosenMethod = chosen.key === paymentKey ? chosen.code : readPaymentMethod(paymentKey);
     const choosePaymentMethod = useCallback(
         (code: string) => {
-            setPaymentMethod(code);
+            setChosen({ key: paymentKey, code });
             writePaymentMethod(paymentKey, code);
         },
         [paymentKey],
@@ -199,7 +210,7 @@ export default function PosIndex({
     const [methodsFailed, setMethodsFailed] = useState(false);
     useEffect(() => {
         let cancelled = false;
-        fetch('/api/payment-methods/active')
+        fetch(route('api.payment-methods.active'))
             .then((response) => (response.ok ? (response.json() as Promise<PaymentMethod[]>) : Promise.reject(new Error('methods'))))
             .then((methods) => {
                 if (!cancelled) setActiveMethods(methods);
@@ -211,19 +222,8 @@ export default function PosIndex({
             cancelled = true;
         };
     }, []);
-    // A remembered method that was turned off, or that has a new code, gives way to the one that is current.
-    useEffect(() => {
-        if (activeMethods === null || paymentMethod === '') return;
-        const current = resolveActiveMethod(paymentMethod, activeMethods);
-        if (current !== null && current !== paymentMethod) choosePaymentMethod(current);
-    }, [activeMethods, paymentMethod, choosePaymentMethod]);
-    // Another branch has its own remembered method.
-    const lastPaymentKey = useRef(paymentKey);
-    useEffect(() => {
-        if (lastPaymentKey.current === paymentKey) return;
-        lastPaymentKey.current = paymentKey;
-        setPaymentMethod(readPaymentMethod(paymentKey));
-    }, [paymentKey]);
+    // What is charged: the chosen method if it is still active (or its current equivalent), else the default one.
+    const paymentMethod = (activeMethods === null ? null : resolveActiveMethod(chosenMethod, activeMethods)) ?? chosenMethod;
     // Lazy-initialized from the default client so a wholesale client that
     // happens to be pre-selected on mount (e.g. no "Consumidor final" seeded,
     // or it was itself marked wholesale) still gets its discount applied
@@ -279,6 +279,8 @@ export default function PosIndex({
     const resultsQueryRef = useRef<string | null>(null);
     // The text an Enter sent to the scan queue and that is still in the box while the queue looks it up.
     const lastSubmitted = useRef<string | null>(null);
+    // The same text, kept until what follows it shows whether a scanner sent the next code (see handleQueryChange).
+    const scanPrefix = useRef<{ text: string; firstExtraAt: number | null } | null>(null);
 
     // Credit mini-modal
     const [showCreditModal, setShowCreditModal] = useState(false);
@@ -460,7 +462,7 @@ export default function PosIndex({
             setSelectedType('');
             setTimeout(() => searchRef.current?.focus(), 0);
         },
-        [playSound],
+        [playSound, setCart],
     );
 
     const addToCart = useCallback(
@@ -871,11 +873,6 @@ export default function PosIndex({
 
     // --- Camera scanner ---
     // What the scanner reads goes the same way a hardware scanner's code does, but looked up by its exact code.
-    const cartRef = useRef(cart);
-    useEffect(() => {
-        cartRef.current = cart;
-    });
-
     // What the camera and the scanner share once a product is known: it is added, or the cashier is told why it cannot be.
     const addScannedProduct = useCallback(
         (product: Product, keepSearch: boolean): ScanVerdict => {
@@ -949,6 +946,7 @@ export default function PosIndex({
                 return { problem: verdict.text };
             }
             if (boxStillHolds()) {
+                scanPrefix.current = null;
                 setQuery('');
                 resultsQueryRef.current = null;
                 setResults([]);
@@ -967,15 +965,28 @@ export default function PosIndex({
         if (varPriceProduct === null) resumeScanQueue();
     }, [varPriceProduct, resumeScanQueue]);
 
-    // Text typed or scanned after an Enter that is still being looked up starts a new code: the old one is not part of it.
+    // The next code of a scanner may arrive while the previous one is still in the box: the old text is not part of it. That is told
+    // from a person typing by speed: several characters at once, or a second one right after the first.
     const handleQueryChange = (value: string) => {
-        const submitted = lastSubmitted.current;
-        if (submitted !== null && value.length > submitted.length && value.startsWith(submitted)) {
-            lastSubmitted.current = null;
-            setQuery(value.slice(submitted.length));
-            return;
+        const prefix = scanPrefix.current;
+        if (prefix !== null && value.length > prefix.text.length && value.startsWith(prefix.text)) {
+            const extra = value.length - prefix.text.length;
+            const now = performance.now();
+            const burst = extra > 1 && (prefix.firstExtraAt === null || now - prefix.firstExtraAt < 60);
+            if (burst) {
+                scanPrefix.current = null;
+                lastSubmitted.current = null;
+                setQuery(value.slice(prefix.text.length));
+                return;
+            }
+            if (extra === 1 && prefix.firstExtraAt === null) {
+                prefix.firstExtraAt = now;
+                setQuery(value);
+                return;
+            }
         }
-        if (value !== submitted) lastSubmitted.current = null;
+        scanPrefix.current = null;
+        if (value !== lastSubmitted.current) lastSubmitted.current = null;
         setQuery(value);
     };
 
@@ -992,8 +1003,7 @@ export default function PosIndex({
             }
             const next = cyclePaymentMethod(
                 activeMethods.map((method) => method.code),
-                // Nothing chosen yet means the default one, which is what the selector would show.
-                paymentMethod || resolveActiveMethod('', activeMethods) || '',
+                paymentMethod,
                 step,
             );
             if (next === null) return;
@@ -1021,6 +1031,7 @@ export default function PosIndex({
             }
             if (e.key === 'Escape' && document.activeElement === searchRef.current) {
                 lastSubmitted.current = null;
+                scanPrefix.current = null;
                 resultsQueryRef.current = null;
                 setQuery('');
                 setResults([]);
@@ -1037,13 +1048,15 @@ export default function PosIndex({
                 // The same text is already being looked up: a second Enter must not add it twice.
                 if (typed === lastSubmitted.current) return;
                 if (resultsQueryRef.current === query && results.length > 0) {
-                    addToCart(results[activeIndex] ?? results[0]);
+                    // The same text gives the same product whether or not the list had arrived: a code that matches exactly wins.
+                    addToCart(exactScanMatch(results, typed) ?? results[activeIndex] ?? results[0]);
                     return;
                 }
                 // Enter often comes before the search answers (a scanner sends it right after the code, then the next code):
                 // the text goes to the queue, which finds it in its turn.
                 if (typed.trim() !== '') {
                     lastSubmitted.current = typed;
+                    scanPrefix.current = { text: typed, firstExtraAt: null };
                     // The queue looks this text up itself: the search for the list would only repeat it.
                     if (searchTimeout.current) clearTimeout(searchTimeout.current);
                     abortRef.current?.abort();
@@ -1723,6 +1736,7 @@ export default function PosIndex({
                                             key={formKey}
                                             value={paymentMethod || undefined}
                                             onValueChange={choosePaymentMethod}
+                                            methods={methodsFailed ? [] : activeMethods}
                                             label=""
                                             placeholder="Método de pago *"
                                             required

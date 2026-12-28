@@ -1,4 +1,4 @@
-import { CartLine } from '@/components/pos/cart-line';
+import { CartLine, cleanQuantityDraft } from '@/components/pos/cart-line';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -113,5 +113,49 @@ describe('quantity box: decimals', () => {
 
         expect(box.value).toBe('123456.');
         expect(screen.getByRole('alert')).toHaveTextContent('sin decimales');
+    });
+});
+
+describe('cleanQuantityDraft', () => {
+    it.each([
+        ['1,000', '1000'],
+        ['1.000', '1000'],
+        ['12.345', '12345'],
+        ['1.000.000', '100000'],
+        ['5-', '5'],
+        ['5-6', '56'],
+        ['-3', '-3'],
+        ['--3', '-3'],
+        ['1.,2', '1.2'],
+        ['1,,5', '1,5'],
+        ['12 uds', '12'],
+        ['2.5', '2.5'],
+        ['2,5', '2,5'],
+        ['12,34', '12,34'],
+        ['', ''],
+    ])('turns %j into %j', (typed, kept) => {
+        expect(cleanQuantityDraft(typed)).toBe(kept);
+    });
+
+    it('takes a pasted 1,000 as one thousand instead of blocking the sale with a decimals message', () => {
+        render(<Line />);
+        const box = screen.getByLabelText('Cantidad de Ibuprofeno 400') as HTMLInputElement;
+
+        fireEvent.focus(box);
+        fireEvent.change(box, { target: { value: '1,000' } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Solo hay 56 disponibles');
+        expect(screen.getByRole('alert')).not.toHaveTextContent('decimales');
+    });
+
+    it('drops a scanner suffix such as a trailing minus', () => {
+        render(<Line />);
+        const box = screen.getByLabelText('Cantidad de Ibuprofeno 400') as HTMLInputElement;
+
+        fireEvent.focus(box);
+        fireEvent.change(box, { target: { value: '5-' } });
+
+        expect(box.value).toBe('5');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 });
