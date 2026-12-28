@@ -44,7 +44,6 @@ import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, resolveActiveM
 import { exceedsStock, fetchProductsById, hasTypedPrice } from '@/lib/pos-products';
 import { forgetSavedCarts, savedCartKey, type SavedCart } from '@/lib/pos-saved-cart';
 import { exactScanMatch, scanBlockReason } from '@/lib/pos-scan';
-import { getRoleLabel } from '@/lib/roles';
 import { grossOf, saleTotals } from '@/lib/sale-totals';
 import { resolveWholesaleDiscount } from '@/lib/wholesale-discount';
 import { type Branch, type BreadcrumbItem, type CashSession, type Client, type ProductControlFlags, type SharedData } from '@/types';
@@ -67,6 +66,8 @@ interface Props {
     currentSession: CashSession | null;
     requireCashSession: boolean;
     discountCap: number;
+    /** The user cannot manage the quotes of others: the list of quotes starts with their own. */
+    quotesOwnOnlyByDefault?: boolean;
 }
 
 interface PendingProduct {
@@ -176,6 +177,7 @@ export default function PosIndex({
     currentSession: initialSession,
     requireCashSession,
     discountCap,
+    quotesOwnOnlyByDefault = false,
 }: Props) {
     const { confirm, dialog } = useConfirm();
     const { auth } = usePage<SharedData>().props;
@@ -1906,7 +1908,7 @@ export default function PosIndex({
                 open={showPendingPanel}
                 loading={loadingPending}
                 quotes={pendingSales}
-                ownOnlyByDefault={(auth.roleName ?? getRoleLabel(auth.user.role)) === 'Vendedor'}
+                ownOnlyByDefault={quotesOwnOnlyByDefault}
                 onClose={() => setShowPendingPanel(false)}
                 onLoad={(quote) => loadPendingSale(pendingSales.find((sale) => sale.id === quote.id) ?? (quote as PendingSale))}
                 onDelete={async (quote) => {
