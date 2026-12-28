@@ -323,31 +323,7 @@ class ReportQueryService
                 ->get()
                 ->keyBy('id');
 
-            if ($this->countsCreditIncome($filters)) {
-                // As in the headline, a credit sale brings no income by itself: its abonos go to the seller who granted it.
-                $abonosBySeller = app(CreditPaymentIncome::class)->bySeller(...$this->creditIncomeRange($filters, $filters['branch_id'] ?? null));
-                $missing = $abonosBySeller->keys()->diff($sellers->keys());
-                $users = $missing->isEmpty() ? collect() : DB::table('users')
-                    ->whereIn('id', $missing->all())
-                    ->when($this->tenantId(), fn ($q, $tid) => $q->where('tenant_id', $tid))
-                    ->get(['id', 'name', 'email'])
-                    ->keyBy('id');
-
-                foreach ($abonosBySeller as $sellerId => $abonos) {
-                    $row = $sellers->get($sellerId);
-
-                    if ($row === null && ($user = $users->get($sellerId))) {
-                        $row = (object) ['id' => (int) $user->id, 'name' => $user->name, 'email' => $user->email, 'total_sales' => 0, 'total_amount' => 0.0, 'average_sale' => 0.0];
-                    }
-
-                    if ($row) {
-                        $row->total_amount = (float) $row->total_amount + $abonos;
-                        $sellers->put($sellerId, $row);
-                    }
-                }
-            }
-
-            return $sellers->sortByDesc('total_amount')->take(10)->values();
+            return $this->withSellerAbonos($sellers, $filters)->take(10)->values();
         });
     }
 
@@ -679,8 +655,9 @@ class ReportQueryService
             $query = DB::table('sales')
                 ->whereNull('sales.deleted_at');
             $this->applyDbFilters($query, $filters);
+            $this->leaveCreditSalesOut($query, $filters);
 
-            return $query->join('users', 'sales.seller_id', '=', 'users.id')
+            $sellers = $query->join('users', 'sales.seller_id', '=', 'users.id')
                 ->when($this->tenantId(), fn ($q, $tid) => $q->where('users.tenant_id', $tid))
                 ->select([
                     'users.id',
@@ -693,8 +670,10 @@ class ReportQueryService
                     DB::raw('MAX(sales.date) as last_sale'),
                 ])
                 ->groupBy('users.id', 'users.name', 'users.email')
-                ->orderBy('total_amount', 'desc')
                 ->get()
+                ->keyBy('id');
+
+            return $this->withSellerAbonos($sellers, $filters, ['first_sale' => null, 'last_sale' => null])
                 ->map(fn ($item) => [
                     'id' => $item->id,
                     'name' => $item->name,
@@ -704,7 +683,8 @@ class ReportQueryService
                     'average_sale' => (float) $item->average_sale,
                     'first_sale' => $item->first_sale,
                     'last_sale' => $item->last_sale,
-                ]);
+                ])
+                ->values();
         });
     }
 
@@ -750,8 +730,9 @@ class ReportQueryService
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
             $this->applyDbFilters($query, $filters);
+            $this->leaveCreditSalesOut($query, $filters);
 
-            return $query->join('users', 'sales.seller_id', '=', 'users.id')
+            $rows = $query->join('users', 'sales.seller_id', '=', 'users.id')
                 ->when($this->tenantId(), fn ($q, $tid) => $q->where('users.tenant_id', $tid))
                 ->join('branches', 'sales.branch_id', '=', 'branches.id')
                 ->when($this->tenantId(), fn ($q, $tid) => $q->where('branches.tenant_id', $tid))
@@ -759,14 +740,42 @@ class ReportQueryService
                     'users.id',
                     'users.name',
                     'users.email',
+                    'branches.id as branch_id',
                     'branches.name as branch_name',
                     DB::raw('COUNT(*) as total_sales'),
                     DB::raw('SUM(sales.total) as total_amount'),
                 ])
-                ->groupBy('users.id', 'users.name', 'users.email', 'branches.name')
-                ->orderBy('branches.name')
-                ->orderBy('total_amount', 'desc')
-                ->get();
+                ->groupBy('users.id', 'users.name', 'users.email', 'branches.id', 'branches.name')
+                ->get()
+                ->keyBy(fn ($row) => $row->id.'-'.$row->branch_id);
+
+            if ($this->countsCreditIncome($filters)) {
+                // The abonos of a credit go to the seller who granted it, in the branch where it was granted.
+                foreach (app(CreditPaymentIncome::class)->bySellerAndBranch(...$this->creditIncomeRange($filters, $filters['branch_id'] ?? null)) as $abonos) {
+                    $key = $abonos->seller_id.'-'.$abonos->branch_id;
+                    $row = $rows->get($key);
+
+                    if ($row === null) {
+                        $user = DB::table('users')->where('id', $abonos->seller_id)
+                            ->when($this->tenantId(), fn ($q, $tid) => $q->where('tenant_id', $tid))->first(['id', 'name', 'email']);
+                        $branch = $this->emptyBranchRow($abonos->branch_id);
+
+                        if ($user === null || $branch === null) {
+                            continue;
+                        }
+
+                        $row = (object) [
+                            'id' => (int) $user->id, 'name' => $user->name, 'email' => $user->email,
+                            'branch_id' => $abonos->branch_id, 'branch_name' => $branch->name, 'total_sales' => 0, 'total_amount' => 0.0,
+                        ];
+                    }
+
+                    $row->total_amount = (float) $row->total_amount + $abonos->total;
+                    $rows->put($key, $row);
+                }
+            }
+
+            return $rows->sortBy([['branch_name', 'asc'], ['total_amount', 'desc']])->values();
         });
     }
 
@@ -780,8 +789,9 @@ class ReportQueryService
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
             $this->applyDbFilters($query, $filters);
+            $this->leaveCreditSalesOut($query, $filters);
 
-            return $query->join('branches', 'sales.branch_id', '=', 'branches.id')
+            $branches = $query->join('branches', 'sales.branch_id', '=', 'branches.id')
                 ->when($this->tenantId(), fn ($q, $tid) => $q->where('branches.tenant_id', $tid))
                 ->select([
                     'branches.id',
@@ -794,8 +804,10 @@ class ReportQueryService
                     DB::raw('COUNT(DISTINCT sales.seller_id) as active_sellers'),
                 ])
                 ->groupBy('branches.id', 'branches.name', 'branches.business_name', 'branches.address')
-                ->orderBy('total_amount', 'desc')
-                ->get();
+                ->get()
+                ->keyBy('id');
+
+            return $this->withBranchAbonos($branches, $filters, ['address' => null, 'active_sellers' => 0]);
         });
     }
 
@@ -809,8 +821,9 @@ class ReportQueryService
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($filters) {
             $query = DB::table('sales')->whereNull('sales.deleted_at');
             $this->applyDbFilters($query, $filters);
+            $this->leaveCreditSalesOut($query, $filters);
 
-            return $query->join('branches', 'sales.branch_id', '=', 'branches.id')
+            $branches = $query->join('branches', 'sales.branch_id', '=', 'branches.id')
                 ->when($this->tenantId(), fn ($q, $tid) => $q->where('branches.tenant_id', $tid))
                 ->select([
                     'branches.id',
@@ -821,9 +834,10 @@ class ReportQueryService
                     DB::raw('COUNT(DISTINCT DATE(sales.date)) as active_days'),
                 ])
                 ->groupBy('branches.id', 'branches.name')
-                ->having('sales_count', '>', 0)
-                ->orderBy('total_amount', 'desc')
-                ->get();
+                ->get()
+                ->keyBy('id');
+
+            return $this->withBranchAbonos($branches, $filters, ['sales_count' => 0, 'active_days' => 0]);
         });
     }
 
@@ -1079,6 +1093,72 @@ class ReportQueryService
         ];
 
         return $branchId ? [...$range, (int) $branchId] : $range;
+    }
+
+    /**
+     * Adds the abonos of the period to the branch that granted each credit, as the general report does, so the
+     * branch reports add up to its headline. A branch with only abonos gets a row of its own.
+     *
+     * @param  \Illuminate\Support\Collection<int, \stdClass>  $branches  keyed by branch id
+     * @param  array<string, mixed>  $extras  the columns an empty row needs besides the common ones
+     * @return \Illuminate\Support\Collection<int, \stdClass>
+     */
+    private function withBranchAbonos(\Illuminate\Support\Collection $branches, array $filters, array $extras = []): \Illuminate\Support\Collection
+    {
+        if ($this->countsCreditIncome($filters)) {
+            $abonosByBranch = app(CreditPaymentIncome::class)->byBranch(...$this->creditIncomeRange($filters))
+                ->when($filters['branch_id'] ?? null, fn ($byBranch, $only) => $byBranch->only([(int) $only]));
+
+            foreach ($abonosByBranch as $branchId => $abonos) {
+                $row = $branches->get($branchId);
+
+                if ($row === null && ($empty = $this->emptyBranchRow($branchId))) {
+                    $row = (object) [...(array) $empty, ...$extras];
+                }
+
+                if ($row) {
+                    $row->total_amount = (float) $row->total_amount + $abonos;
+                    $branches->put($branchId, $row);
+                }
+            }
+        }
+
+        return $branches->sortByDesc('total_amount')->values();
+    }
+
+    /**
+     * As in the headline, a credit sale brings no income by itself: its abonos go to the seller who granted it.
+     *
+     * @param  \Illuminate\Support\Collection<int, \stdClass>  $sellers  keyed by user id
+     * @param  array<string, mixed>  $extras
+     * @return \Illuminate\Support\Collection<int, \stdClass>
+     */
+    private function withSellerAbonos(\Illuminate\Support\Collection $sellers, array $filters, array $extras = []): \Illuminate\Support\Collection
+    {
+        if ($this->countsCreditIncome($filters)) {
+            $abonosBySeller = app(CreditPaymentIncome::class)->bySeller(...$this->creditIncomeRange($filters, $filters['branch_id'] ?? null));
+            $missing = $abonosBySeller->keys()->diff($sellers->keys());
+            $users = $missing->isEmpty() ? collect() : DB::table('users')
+                ->whereIn('id', $missing->all())
+                ->when($this->tenantId(), fn ($q, $tid) => $q->where('tenant_id', $tid))
+                ->get(['id', 'name', 'email'])
+                ->keyBy('id');
+
+            foreach ($abonosBySeller as $sellerId => $abonos) {
+                $row = $sellers->get($sellerId);
+
+                if ($row === null && ($user = $users->get($sellerId))) {
+                    $row = (object) ['id' => (int) $user->id, 'name' => $user->name, 'email' => $user->email, 'total_sales' => 0, 'total_amount' => 0.0, 'average_sale' => 0.0, ...$extras];
+                }
+
+                if ($row) {
+                    $row->total_amount = (float) $row->total_amount + $abonos;
+                    $sellers->put($sellerId, $row);
+                }
+            }
+        }
+
+        return $sellers->sortByDesc('total_amount')->values();
     }
 
     private function emptyBranchRow(int $branchId): ?object

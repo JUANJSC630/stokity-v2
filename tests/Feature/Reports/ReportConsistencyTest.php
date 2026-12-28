@@ -216,6 +216,37 @@ describe('every section of the general report against the headline with credit, 
             ->and((float) collect($dash['top_products'])->sum('total_amount'))->toBe(45000.0);
     });
 
+    it('lets the branches and sellers reports add up to the same headline', function () {
+        $returned = consistencySale(10000);
+        consistencySale(5000);
+        $creditSeller = vendedorUser($this->branch);
+        $credit = CreditSale::create([
+            'branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $creditSeller->id,
+            'code' => 'CR-1', 'type' => 'due_date', 'total_amount' => 30000, 'balance' => 30000,
+        ]);
+        consistencySale(30000, ['credit_sale_id' => $credit->id, 'seller_id' => $creditSeller->id]);
+        CreditPayment::create([
+            'credit_sale_id' => $credit->id, 'amount' => 4000, 'payment_method' => 'cash',
+            'registered_by' => $this->admin->id, 'payment_date' => now(),
+        ]);
+        $this->actingAs($this->admin)->post(route('sales.returns.store', $returned), [
+            'products' => [['product_id' => $this->product->id, 'quantity' => 1]], 'reason' => 'Defectuoso',
+        ])->assertSessionHasNoErrors();
+
+        $headline = (float) $this->actingAs($this->admin)->get(route('reports.index', $this->query))->assertOk()
+            ->viewData('page')['props']['dashboardData']['sales_summary']['current']['total_amount'];
+        $branches = $this->actingAs($this->admin)->get(route('reports.branches', $this->query))->assertOk()->viewData('page')['props']['branchesData'];
+        $sellers = $this->actingAs($this->admin)->get(route('reports.sellers', $this->query))->assertOk()->viewData('page')['props']['sellersData'];
+
+        expect($headline)->toBe(19000.0)
+            ->and((float) collect($branches['branches_performance'])->sum('total_amount'))->toBe($headline)
+            ->and((float) collect($branches['branches_comparison'])->sum('total_amount'))->toBe($headline)
+            ->and((float) collect($sellers['sellers_performance'])->sum('total_amount'))->toBe($headline)
+            ->and((float) collect($sellers['sellers_by_branch'])->sum('total_amount'))->toBe($headline)
+            ->and(collect($sellers['sellers_performance'])->firstWhere('id', $creditSeller->id)['total_amount'])->toBe(4000.0)
+            ->and((int) collect($branches['branches_performance'])->sum('total_sales'))->toBe(2);
+    });
+
     it('says in the PDF and CSV that the top products count what was sold, credit sales included', function () {
         consistencySale(10000);
         $this->actingAs($this->admin);

@@ -222,7 +222,28 @@ export function IncomeNote({ children }: { children: ReactNode }) {
     );
 }
 
-/** Sales detail, sellers and branches count what was sold, not the money that came in. */
+/** Sellers and branches report income, as the main report does. */
+export function IncomeByEntityNote({ entity }: { entity: 'sucursal' | 'vendedor' }) {
+    return (
+        <IncomeNote>
+            Cuenta ingresos como el Reporte Principal: ventas completadas (también las devueltas por completo) y los abonos de crédito. Una venta a
+            crédito no suma por sí sola: sus abonos suman a la {entity === 'sucursal' ? 'sucursal' : 'persona'} que dio el crédito. No resta las
+            devoluciones. Con filtro de estado, vendedor o categoría cuenta solo ventas.
+        </IncomeNote>
+    );
+}
+
+/** Products count units and what was sold, credit sales included. */
+export function ProductsSoldNote() {
+    return (
+        <IncomeNote>
+            Cuenta unidades y lo vendido: ventas completadas, incluidas las que fueron a crédito y las devueltas por completo. No suma abonos ni resta
+            devoluciones, por eso sus montos pueden diferir del Reporte Principal.
+        </IncomeNote>
+    );
+}
+
+/** Sales detail counts what was sold, not the money that came in. */
 export function SoldAmountNote() {
     return (
         <IncomeNote>

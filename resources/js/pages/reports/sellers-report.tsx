@@ -1,4 +1,12 @@
-import { DateField, FilterSelect, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable, SoldAmountNote } from '@/components/reports/report-parts';
+import {
+    DateField,
+    FilterSelect,
+    IncomeByEntityNote,
+    ReportFilterPanel,
+    ReportHeader,
+    ReportKpi,
+    ReportTable,
+} from '@/components/reports/report-parts';
 import { type ReportFilters, type ReportUser, useReportFilters } from '@/components/reports/use-report-filters';
 import { Section } from '@/components/sales/form-fields';
 import AppLayout from '@/layouts/app-layout';
@@ -154,7 +162,7 @@ export default function SellersReport({
                     </ReportKpi>
                 </div>
 
-                <SoldAmountNote />
+                <IncomeByEntityNote entity="vendedor" />
 
                 <Section title="Rendimiento de Vendedores" description="Top vendedores por volumen de ventas">
                     <ReportTable

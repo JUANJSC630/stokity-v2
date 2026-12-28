@@ -85,6 +85,21 @@ class CreditPaymentIncome
     }
 
     /**
+     * @return Collection<int, \stdClass> rows of seller_id (int), branch_id (int) and total (float)
+     */
+    public function bySellerAndBranch(DateTimeInterface|string $from, DateTimeInterface|string $to, ?int $branchId = null): Collection
+    {
+        /** @var Collection<int, \stdClass> $rows */
+        $rows = $this->payments($from, $to, $branchId)
+            ->selectRaw('cs.seller_id as seller_id, cs.branch_id as branch_id, SUM(cp.amount) as total')
+            ->groupBy('cs.seller_id', 'cs.branch_id')
+            ->get()
+            ->map(fn ($row) => (object) ['seller_id' => (int) $row->seller_id, 'branch_id' => (int) $row->branch_id, 'total' => (float) $row->total]);
+
+        return $rows;
+    }
+
+    /**
      * @return Collection<int, \stdClass> rows of branch_id (int), payment_method (string), count (int) and total (float)
      */
     public function byBranchAndMethod(DateTimeInterface|string $from, DateTimeInterface|string $to, ?int $branchId = null): Collection
