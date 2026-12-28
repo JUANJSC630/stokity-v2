@@ -99,7 +99,7 @@ class PrintController extends Controller
         $printer = $this->createPrinter($connector);
 
         try {
-            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned, $this->electronicDocument(fn () => $this->invoices()->billOf($sale)), $sale->creditSale?->statement(), app(ControlledDispensingService::class)->ticketLines($sale));
+            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned, $this->electronicDocument(fn () => $this->invoices()->billOf($sale)), $sale->creditSale?->statement(), app(ControlledDispensingService::class)->ticketLines($sale, $user));
         } finally {
             $bytes = $connector->getData();
             $printer->close();

@@ -679,7 +679,7 @@ class SaleController extends Controller
         $business = \App\Models\BusinessSetting::getSettings();
 
         return Inertia::render('sales/show', [
-            'sale' => $this->buildSaleData($sale, $user->can('controlled_drugs.view_register') || $sale->seller_id === $user->id),
+            'sale' => $this->buildSaleData($sale, $user),
             'businessName' => $business->name,
             'businessNit' => $business->nit,
             'businessAddress' => $business->address,
@@ -867,7 +867,7 @@ class SaleController extends Controller
         $business = \App\Models\BusinessSetting::getSettings();
 
         return Inertia::render('sales/show', [
-            'sale' => $this->buildSaleData($sale),
+            'sale' => $this->buildSaleData($sale, $user),
             'deleted' => true,
             'businessName' => $business->name,
             'businessNit' => $business->nit,
@@ -883,12 +883,12 @@ class SaleController extends Controller
      * Build the serializable sale data array shared by show() and deletedShow().
      * Always includes deleted_at (null for active sales).
      *
-     * The prescription number and lots of controlled lines travel only when $withControlled: to whoever may read the
-     * register (controlled_drugs.view_register) and to the seller of the sale, who prints its ticket.
+     * The prescription number and lots of controlled lines follow ControlledDispensingService::ticketLines: only to
+     * whoever reads the register and to the seller of the sale.
      */
-    private function buildSaleData(Sale $sale, bool $withControlled = false): array
+    private function buildSaleData(Sale $sale, User $user): array
     {
-        $controlled = $withControlled ? $this->dispensings->ticketLines($sale) : [];
+        $controlled = $this->dispensings->ticketLines($sale, $user);
 
         return [
             'id' => $sale->id,

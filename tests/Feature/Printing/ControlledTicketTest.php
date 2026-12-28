@@ -278,13 +278,44 @@ describe('who receives the lines in the sale page', function () {
         expect($response->getContent())->not->toContain('RX-2026-001')->not->toContain('L-1');
     });
 
-    it('still prints them for whoever may print that sale', function () {
+    it('prints the thermal receipt with them only for who reads the register or sold it, the rest of the ticket printed as usual', function (string $who, bool $sees) {
+        $sale = sellControlled(['controlled' => 1, 'plain' => 1]);
+        $user = match ($who) {
+            'only POS' => controlledTicketUser(['pos.access', 'sales.create']),
+            'only sales.view' => controlledTicketUser(['sales.view']),
+            'register reader' => controlledTicketUser(['sales.view', 'controlled_drugs.view_register']),
+            'default encargado' => app(TenantManager::class)->runAs($this->world['tenant'], fn () => User::factory()->create(['role' => 'encargado', 'status' => true, 'branch_id' => $this->world['admin']->branch_id])),
+            'another administrator' => app(TenantManager::class)->runAs($this->world['tenant'], fn () => User::factory()->create(['role' => 'administrador', 'status' => true, 'branch_id' => $this->world['admin']->branch_id])),
+            'seller of the sale' => $this->world['admin'],
+            'encargado who sold it' => app(TenantManager::class)->runAs($this->world['tenant'], fn () => User::factory()->create(['role' => 'encargado', 'status' => true, 'branch_id' => $this->world['admin']->branch_id])),
+        };
+        if ($who === 'encargado who sold it') {
+            app(TenantManager::class)->runAs($this->world['tenant'], fn () => Sale::query()->whereKey($sale->id)->update(['seller_id' => $user->id]));
+        }
+
+        $response = $this->actingAs($user)->getJson(route('print.receipt', [$sale, 'width' => 58]))->assertOk();
+        $bytes = (string) base64_decode((string) $response->json('data'), true);
+
+        expect(str_contains($bytes, 'RX-2026-001'))->toBe($sees)
+            ->and(str_contains($bytes, 'L-1'))->toBe($sees)
+            ->and($bytes)->toContain('Tramadol')->toContain('Crema dental')->toContain('TOTAL');
+    })->with([
+        'only POS' => ['only POS', false],
+        'only sales.view' => ['only sales.view', false],
+        'register reader' => ['register reader', true],
+        'default encargado' => ['default encargado', false],
+        'another administrator' => ['another administrator', true],
+        'seller of the sale' => ['seller of the sale', true],
+        'encargado who sold it' => ['encargado who sold it', true],
+    ]);
+
+    it('prints nothing of it once the module is off, not even for the seller', function () {
         $sale = sellControlled(['controlled' => 1]);
-        $viewer = controlledTicketUser(['sales.view']);
+        $this->world['tenant']->forceFill(['features' => []])->save();
 
-        $response = $this->actingAs($viewer)->getJson(route('print.receipt', [$sale, 'width' => 58]))->assertOk();
+        $response = $this->actingAs($this->world['admin'])->getJson(route('print.receipt', [$sale, 'width' => 58]))->assertOk();
 
-        expect((string) base64_decode((string) $response->json('data'), true))->toContain('RX-2026-001');
+        expect((string) base64_decode((string) $response->json('data'), true))->not->toContain('RX-2026-001');
     });
 
     it('gives the thermal and web lines of a sale without controlled lines as nothing at all', function () {
