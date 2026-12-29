@@ -276,7 +276,7 @@ const boxValue = () => (screen.getByLabelText('Buscar producto') as HTMLInputEle
 const quantityOf = (name: string) => (screen.getByLabelText(`Cantidad de ${name}`) as HTMLInputElement).value;
 
 describe('scanner queue', () => {
-    it('empties the search box once the code is found', async () => {
+    it('empties the search box as soon as Enter arrives, before the product is found', async () => {
         renderPos();
         const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
 
@@ -284,14 +284,15 @@ describe('scanner queue', () => {
             fireEvent.change(box, { target: { value: 'ADVILMAX' } });
             fireEvent.keyDown(window, { key: 'Enter' });
         });
-        expect(box.value).toBe('ADVILMAX');
+        expect(box.value).toBe('');
         await settle();
 
         expect(box.value).toBe('');
         expect(cartLines()).toBe(1);
     });
 
-    it('does not carry the code that is still being looked up into the next one', async () => {
+    it('starts the next code clean even when the previous one is still being looked up', async () => {
+        latency.ms = 400;
         renderPos();
         const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
 
@@ -300,7 +301,7 @@ describe('scanner queue', () => {
             fireEvent.keyDown(window, { key: 'Enter' });
         });
         await act(async () => {
-            fireEvent.change(box, { target: { value: 'ADVILMAXALK' } });
+            fireEvent.change(box, { target: { value: 'ALK' } });
         });
         expect(box.value).toBe('ALK');
         await settle();
@@ -462,7 +463,7 @@ describe('typed names', () => {
         expect(toast.error).not.toHaveBeenCalled();
     });
 
-    it('says nothing was found and keeps the text, selected, so it can be corrected', async () => {
+    it('says nothing was found and brings the text back, selected, so it can be corrected', async () => {
         renderPos();
         const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
 
@@ -470,6 +471,7 @@ describe('typed names', () => {
             fireEvent.change(box, { target: { value: 'ZZZ' } });
             fireEvent.keyDown(window, { key: 'Enter' });
         });
+        expect(box.value).toBe('');
         await settle();
 
         expect(toast.error).toHaveBeenCalledWith('No se encontró «ZZZ»', expect.anything());
@@ -477,6 +479,38 @@ describe('typed names', () => {
         expect(box.selectionStart).toBe(0);
         expect(box.selectionEnd).toBe(3);
         expect(cartLines()).toBe(0);
+    });
+
+    it('does not bring the text back over what was typed meanwhile', async () => {
+        latency.ms = 300;
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+
+        await act(async () => {
+            fireEvent.change(box, { target: { value: 'ZZZ' } });
+            fireEvent.keyDown(window, { key: 'Enter' });
+            fireEvent.change(box, { target: { value: 'A' } });
+        });
+        await settle();
+
+        expect(box.value).toBe('A');
+    });
+
+    it('does not bring the text back after a later Enter emptied the box again', async () => {
+        latency.ms = 300;
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+
+        await act(async () => {
+            fireEvent.change(box, { target: { value: 'ZZZ' } });
+            fireEvent.keyDown(window, { key: 'Enter' });
+            fireEvent.change(box, { target: { value: 'ADVILMAX' } });
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(box.value).toBe('');
+        expect(cartLines()).toBe(1);
     });
 
     it('looks the text up again when Enter is pressed once more after a failure', async () => {
@@ -493,20 +527,6 @@ describe('typed names', () => {
         await settle();
 
         expect(searched.filter((q) => q === 'ZZZ')).toHaveLength(2);
-    });
-
-    it('does not wipe the next code when the previous one is found while it is being typed', async () => {
-        renderPos();
-        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
-
-        await act(async () => {
-            fireEvent.change(box, { target: { value: 'ADVILMAX' } });
-            fireEvent.keyDown(window, { key: 'Enter' });
-            fireEvent.change(box, { target: { value: 'ADVILMAXALKA' } });
-        });
-        await settle();
-
-        expect(box.value).toBe('ALKA');
     });
 });
 
@@ -552,8 +572,30 @@ describe('the same text, the same product', () => {
     });
 });
 
-describe('a person typing after Enter', () => {
-    it('keeps what was typed when one more letter comes after a slow Enter', async () => {
+describe('a page that is slow to handle the keys (cold start)', () => {
+    it('adds every code of a burst typed key by key, however late the page is for each key', async () => {
+        latency.ms = 200;
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        for (const product of scanProducts.slice(0, 4)) {
+            for (const char of product.code) {
+                await act(async () => {
+                    fireEvent.change(box, { target: { value: box.value + char } });
+                    await wait(90);
+                });
+            }
+            await act(async () => {
+                fireEvent.keyDown(window, { key: 'Enter' });
+            });
+        }
+        await settle();
+
+        expect(cartLines()).toBe(4);
+        expect(toast.error).not.toHaveBeenCalled();
+        expect(box.value).toBe('');
+    });
+
+    it('keeps what a person typed after an Enter that is still being looked up', async () => {
         latency.ms = 400;
         renderPos();
         const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
@@ -562,32 +604,14 @@ describe('a person typing after Enter', () => {
             fireEvent.keyDown(window, { key: 'Enter' });
         });
         await act(async () => {
-            await wait(150);
-            fireEvent.change(box, { target: { value: 'ADVILM' } });
+            await wait(100);
+            fireEvent.change(box, { target: { value: 'M' } });
         });
-        expect(box.value).toBe('ADVILM');
-
         await act(async () => {
             await wait(200);
-            fireEvent.change(box, { target: { value: 'ADVILMA' } });
-        });
-        expect(box.value).toBe('ADVILMA');
-    });
-
-    it('still starts a new code when a scanner types two characters one right after the other', async () => {
-        latency.ms = 400;
-        renderPos();
-        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
-        await act(async () => {
-            fireEvent.change(box, { target: { value: 'ADVILMAX' } });
-            fireEvent.keyDown(window, { key: 'Enter' });
-        });
-        await act(async () => {
-            await wait(150);
-            fireEvent.change(box, { target: { value: 'ADVILMAXA' } });
-            fireEvent.change(box, { target: { value: 'ADVILMAXAL' } });
+            fireEvent.change(box, { target: { value: 'MA' } });
         });
 
-        expect(box.value).toBe('AL');
+        expect(box.value).toBe('MA');
     });
 });

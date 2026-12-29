@@ -56,7 +56,7 @@ const baseSale = {
 };
 
 function renderShow(sale: Record<string, unknown> = {}, props: Record<string, unknown> = {}) {
-    return render(<Show sale={{ ...baseSale, ...sale } as never} {...(props as object)} />);
+    return render(<Show sale={{ ...baseSale, ...sale } as never} canRefund {...(props as object)} />);
 }
 
 beforeAll(() => {
@@ -152,9 +152,19 @@ describe('Sales show', () => {
         expect(screen.getByRole('button', { name: 'Devolución' })).toBeEnabled();
         unmount();
 
-        permissions.granted = ['sales.update'];
-        renderShow();
+        renderShow({}, { canRefund: false });
         expect(screen.queryByRole('button', { name: 'Devolución' })).not.toBeInTheDocument();
+    });
+
+    it('hides the return on the sale of another seller even for who holds the permission', () => {
+        renderShow({}, { canRefund: false });
+
+        expect(screen.queryByRole('button', { name: 'Devolución' })).not.toBeInTheDocument();
+    });
+
+    it('falls back to the permission when the page sends no canRefund', () => {
+        renderShow({}, { canRefund: undefined });
+        expect(screen.getByRole('button', { name: 'Devolución' })).toBeInTheDocument();
     });
 
     it('prints through the browser, with the paper width of this computer, when QZ Tray is not connected', async () => {

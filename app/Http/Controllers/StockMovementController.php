@@ -118,6 +118,7 @@ class StockMovementController extends Controller
             'userBranchId' => $user->branch_id,
             'selectedType' => $request->input('type', 'ingreso'),
             'now' => now()->format('Y-m-d\TH:i'),
+            'lotExpiryRequired' => $this->lotIntake->expiryRequired(),
             'suppliers' => Supplier::when($user->isRestrictedToOwnBranch() && $user->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
                 ->where('status', true)
                 ->orderBy('name')
@@ -146,7 +147,9 @@ class StockMovementController extends Controller
             'unit_cost.max' => PriceLimit::message('El costo unitario'),
         ]);
         $isIncoming = $request->input('type') === 'ingreso';
-        $request->validate($isIncoming ? $this->lotIntake->rules($request) : [], [], $this->lotIntake->attributes());
+        $productType = Product::query()->whereKey($request->input('product_id'))->value('type');
+        $recordsLot = $isIncoming && $this->lotIntake->recordsOpeningLot($productType, $request->input('quantity'));
+        $request->validate($isIncoming ? $this->lotIntake->rules($request, $recordsLot) : [], [], $this->lotIntake->attributes());
         $this->convertPresentation($request);
 
         $user = Auth::user();

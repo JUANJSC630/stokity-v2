@@ -71,6 +71,35 @@ class CreditPaymentIncome
     }
 
     /**
+     * Abonos are credited to the seller who granted the credit.
+     *
+     * @return Collection<int, float> seller id => income of that seller's credits
+     */
+    public function bySeller(DateTimeInterface|string $from, DateTimeInterface|string $to, ?int $branchId = null): Collection
+    {
+        return $this->payments($from, $to, $branchId)
+            ->selectRaw('cs.seller_id as seller_id, SUM(cp.amount) as total')
+            ->groupBy('cs.seller_id')
+            ->get()
+            ->mapWithKeys(fn ($row) => [(int) $row->seller_id => (float) $row->total]);
+    }
+
+    /**
+     * @return Collection<int, \stdClass> rows of seller_id (int), branch_id (int) and total (float)
+     */
+    public function bySellerAndBranch(DateTimeInterface|string $from, DateTimeInterface|string $to, ?int $branchId = null): Collection
+    {
+        /** @var Collection<int, \stdClass> $rows */
+        $rows = $this->payments($from, $to, $branchId)
+            ->selectRaw('cs.seller_id as seller_id, cs.branch_id as branch_id, SUM(cp.amount) as total')
+            ->groupBy('cs.seller_id', 'cs.branch_id')
+            ->get()
+            ->map(fn ($row) => (object) ['seller_id' => (int) $row->seller_id, 'branch_id' => (int) $row->branch_id, 'total' => (float) $row->total]);
+
+        return $rows;
+    }
+
+    /**
      * @return Collection<int, \stdClass> rows of branch_id (int), payment_method (string), count (int) and total (float)
      */
     public function byBranchAndMethod(DateTimeInterface|string $from, DateTimeInterface|string $to, ?int $branchId = null): Collection
@@ -151,7 +180,7 @@ class CreditPaymentIncome
             ->where('cm.session_id', $sessionId)
             ->where('cm.type', 'cash_in')
             ->where('cm.reference_type', 'credit_payment')
-            ->whereNotIn('cp.payment_method', PaymentMethodGroup::CASH_CODES)
+            ->tap(fn ($query) => PaymentMethodGroup::whereCash($query, 'cp.payment_method', true))
             ->pluck('cm.id')
             ->map(fn ($id) => (int) $id)
             ->all();

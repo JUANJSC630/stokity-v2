@@ -256,18 +256,60 @@ describe('what a discount may never do', function () {
         expect(capSalesCount())->toBe(0);
     });
 
-    it('keeps selling a variable-price service at what the seller types, even $0, but never discounts it to $0', function () {
+    it('sells a variable-price service at what the seller types, but never for $0', function () {
         $service = Product::factory()->create([
             'branch_id' => $this->branch->id, 'sale_price' => 0, 'stock' => 0, 'tax' => 0, 'status' => true, 'type' => 'servicio', 'variable_price' => true,
         ]);
         $line = fn (float $price) => [['id' => $service->id, 'quantity' => 1, 'price' => $price, 'subtotal' => $price]];
 
         $this->actingAs($this->administrador)->post(route('sales.store'), capSale(lines: $line(15000)))->assertSessionHasNoErrors();
-        $this->actingAs($this->administrador)->post(route('sales.store'), capSale(lines: $line(0)))->assertSessionHasNoErrors();
-        expect(capSalesCount())->toBe(2);
+        expect(capSalesCount())->toBe(1);
+
+        $this->actingAs($this->administrador)->post(route('sales.store'), capSale(lines: $line(0)))->assertSessionHasErrors('products');
+        expect(session('errors')->first('products'))->toContain('La venta no puede quedar en $0')->and(capSalesCount())->toBe(1);
 
         $this->actingAs($this->administrador)->post(route('sales.store'), capSale('percentage', 100, lines: $line(15000)))->assertSessionHasErrors('discount_value');
-        expect(capSalesCount())->toBe(2);
+        expect(capSalesCount())->toBe(1);
+    });
+
+    it('lets a $0 variable-price line ride in a sale that comes to something, and refuses a sale of only $0 lines', function () {
+        $service = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'sale_price' => 0, 'stock' => 0, 'tax' => 0, 'status' => true, 'type' => 'servicio', 'variable_price' => true,
+        ]);
+        $mixed = [
+            ['id' => $this->product->id, 'quantity' => 1, 'price' => 10000, 'subtotal' => 10000],
+            ['id' => $service->id, 'quantity' => 1, 'price' => 0, 'subtotal' => 0],
+        ];
+
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale(lines: $mixed))->assertSessionHasNoErrors();
+        expect(capSalesCount())->toBe(1);
+
+        $other = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'sale_price' => 0, 'stock' => 0, 'tax' => 0, 'status' => true, 'type' => 'servicio', 'variable_price' => true,
+        ]);
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale(lines: [$mixed[1], [...$mixed[1], 'id' => $other->id]]))->assertSessionHasErrors('products');
+        expect(capSalesCount())->toBe(1);
+    });
+
+    it('refuses the $0 service in a quote and in the credit route', function () {
+        $service = Product::factory()->create([
+            'branch_id' => $this->branch->id, 'sale_price' => 0, 'stock' => 0, 'tax' => 0, 'status' => true, 'type' => 'servicio', 'variable_price' => true,
+        ]);
+        $zero = [['id' => $service->id, 'quantity' => 1, 'price' => 0, 'subtotal' => 0]];
+
+        $this->actingAs($this->administrador)->post(route('sales.store'), capSale(overrides: ['status' => 'pending'], lines: $zero))->assertSessionHasErrors('products');
+        expect(capSalesCount())->toBe(0);
+
+        $quote = Sale::factory()->create(['branch_id' => $this->branch->id, 'client_id' => $this->client->id, 'seller_id' => $this->vendedor->id, 'status' => 'pending']);
+        $body = ['payment_method' => 'cash', 'amount_paid' => 0, 'change_amount' => 0, 'net' => 0, 'total' => 0, 'discount_type' => 'none', 'discount_value' => 0, 'products' => $zero];
+        $this->actingAs($this->administrador)->patch(route('sales.pending.update', $quote), $body)->assertSessionHasErrors('products');
+        $this->actingAs($this->administrador)->post(route('sales.complete', $quote), $body)->assertSessionHasErrors('products');
+        expect($quote->fresh()->status)->toBe('pending');
+
+        $this->actingAs($this->administrador)->post(route('credits.store'), [
+            'type' => 'layaway', 'client_id' => $this->client->id, 'branch_id' => $this->branch->id,
+            'items' => [['product_id' => $service->id, 'quantity' => 1, 'unit_price' => 0, 'subtotal' => 0]],
+        ])->assertSessionHasErrors('items');
     });
 });
 
@@ -511,7 +553,7 @@ describe('the cap to the peso', function () {
 });
 
 describe('products with a promotion or without a price', function () {
-    it('sells a product whose promotion is the largest the catalog allows, and refuses one with no catalog price', function () {
+    it('sells a product whose promotion is the largest the catalog allows, but never a sale that comes to $0', function () {
         $promo = Product::factory()->create([
             'branch_id' => $this->branch->id, 'sale_price' => 10000, 'discount_percent' => 99.99, 'stock' => 5, 'tax' => 0, 'status' => true, 'type' => 'producto', 'variable_price' => false,
         ]);
@@ -523,8 +565,8 @@ describe('products with a promotion or without a price', function () {
         $tiny = Product::factory()->create([
             'branch_id' => $this->branch->id, 'sale_price' => 40, 'discount_percent' => 99.99, 'stock' => 5, 'tax' => 0, 'status' => true, 'type' => 'producto', 'variable_price' => false,
         ]);
-        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale(lines: [['id' => $tiny->id, 'quantity' => 1, 'price' => 0, 'subtotal' => 0]]))->assertSessionHasNoErrors();
-        expect(capSalesCount())->toBe(2);
+        $this->actingAs($this->vendedor)->post(route('sales.store'), capSale(lines: [['id' => $tiny->id, 'quantity' => 1, 'price' => 0, 'subtotal' => 0]]))->assertSessionHasErrors('products');
+        expect(capSalesCount())->toBe(1);
     });
 });
 
