@@ -1,5 +1,5 @@
 /** Codes sent in a burst at the POS search box (simulated keyboard: there is no physical scanner in the tests). */
-import { act, configure, fireEvent, render, screen } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -129,8 +129,9 @@ const catalog = [...scanProducts, soldOut, expired, lastOne];
 const brokenCodes = new Set<string>();
 const overrides: Record<string, unknown[]> = {};
 const latency = { ms: 50 };
+const delays: Record<string, number> = {};
 const searched: string[] = [];
-const inflight = { count: 0 };
+const inflight = new Set<symbol>();
 
 const clients = [{ id: 1, name: 'Consumidor Final', document: '222222222', is_wholesale: false, wholesale_discount_pct: null }];
 const openSession = {
@@ -193,8 +194,9 @@ beforeEach(() => {
     brokenCodes.clear();
     Object.keys(overrides).forEach((key) => delete overrides[key]);
     latency.ms = 50;
+    Object.keys(delays).forEach((key) => delete delays[key]);
     searched.length = 0;
-    inflight.count = 0;
+    inflight.clear();
     page.flash = {};
     page.moduleConfig = {};
     page.permissions = ['cash_sessions.open'];
@@ -206,16 +208,17 @@ beforeEach(() => {
             if (String(url).includes('payment-methods')) return { ok: true, json: async () => [] } as unknown as Response;
             const q = new URL(String(url), 'http://localhost').searchParams.get('q') ?? '';
             searched.push(q);
-            inflight.count++;
+            const ticket = Symbol('search');
+            inflight.add(ticket);
             try {
-                await new Promise((resolve) => setTimeout(resolve, latency.ms));
+                await new Promise((resolve) => setTimeout(resolve, delays[q] ?? latency.ms));
                 if (overrides[q]) return { ok: true, json: async () => overrides[q] } as unknown as Response;
                 if (brokenCodes.has(q)) throw new TypeError('Failed to fetch');
                 const exact = catalog.filter((p) => p.code === q);
                 const found = exact.length > 0 ? exact : catalog.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
                 return { ok: true, json: async () => found } as unknown as Response;
             } finally {
-                inflight.count--;
+                inflight.delete(ticket);
             }
         }),
     );
@@ -223,12 +226,18 @@ beforeEach(() => {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Types text into the box as a keyboard or scanner does: it replaces a selection and is appended to anything else. */
+function typeInto(box: HTMLInputElement, text: string) {
+    const replacesAll = box.value !== '' && box.selectionStart === 0 && box.selectionEnd === box.value.length;
+    fireEvent.change(box, { target: { value: (replacesAll ? '' : box.value) + text } });
+}
+
 /** Types a code the way a handheld scanner does: characters appended to whatever the box already holds, then Enter. */
 async function scanAll(gapMs: number) {
     const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
     for (const product of scanProducts) {
         await act(async () => {
-            fireEvent.change(box, { target: { value: box.value + product.code } });
+            typeInto(box, product.code);
             fireEvent.keyDown(window, { key: 'Enter' });
         });
         await act(async () => {
@@ -264,7 +273,7 @@ describe('C-04: scanner bursts at the POS search box (simulated keyboard, no phy
 async function scan(code: string, gapMs = 30) {
     const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
     await act(async () => {
-        fireEvent.change(box, { target: { value: box.value + code } });
+        typeInto(box, code);
         fireEvent.keyDown(window, { key: 'Enter' });
     });
     await act(async () => {
@@ -284,10 +293,10 @@ async function settle() {
         await act(async () => {
             await wait(100);
         });
-        if (inflight.count === 0 && searched.length === seen) quietTicks++;
+        if (inflight.size === 0 && searched.length === seen) quietTicks++;
         else quietTicks = 0;
         seen = searched.length;
-        if (Date.now() > deadline) throw new Error('The scan queue did not settle');
+        if (Date.now() > deadline) throw new Error('The scan queue did not settle: ' + JSON.stringify(searched.slice(-12)) + inflight.size);
     }
 }
 const boxValue = () => (screen.getByLabelText('Buscar producto') as HTMLInputElement).value;
@@ -483,6 +492,7 @@ describe('typed names', () => {
     });
 
     it('says nothing was found and brings the text back, selected, so it can be corrected', async () => {
+        latency.ms = 400;
         renderPos();
         const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
 
@@ -607,7 +617,7 @@ describe('a page that is slow to handle the keys (cold start)', () => {
         for (const product of scanProducts.slice(0, 4)) {
             for (const char of product.code) {
                 await act(async () => {
-                    fireEvent.change(box, { target: { value: box.value + char } });
+                    typeInto(box, char);
                     await wait(90);
                 });
             }
@@ -640,5 +650,82 @@ describe('a page that is slow to handle the keys (cold start)', () => {
         });
 
         expect(box.value).toBe('MA');
+    });
+});
+
+describe('races between the box, the searches and the queue', () => {
+    it('does not merge the next code into the text brought back after a code that was not found', async () => {
+        latency.ms = 5;
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        await act(async () => {
+            typeInto(box, 'NO-EXISTE');
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+        expect(box.value).toBe('NO-EXISTE');
+        expect(box.selectionEnd).toBe(box.value.length);
+
+        await act(async () => {
+            typeInto(box, 'ALKASELT');
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(quantityOf('Producto ALKASELT')).toBe('1');
+        expect(box.value).toBe('');
+    });
+
+    it('leaves the box empty after a code whose product cannot be sold, so the next code starts clean', async () => {
+        latency.ms = 5;
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        for (const code of ['AGOTADO', 'VENCIDO', 'ALKASELT']) {
+            await act(async () => {
+                typeInto(box, code);
+                fireEvent.keyDown(window, { key: 'Enter' });
+            });
+            await settle();
+        }
+
+        expect(toast.error).toHaveBeenCalledWith('Sin stock: Producto agotado', expect.anything());
+        expect(toast.error).toHaveBeenCalledWith('Vencido o bloqueado: Producto vencido', expect.anything());
+        expect(quantityOf('Producto ALKASELT')).toBe('1');
+        expect(cartLines()).toBe(1);
+    });
+
+    it('ignores the late answer of a list search that was still in flight when Enter sent its text to the queue', async () => {
+        delays.ADV = 600;
+        renderPos();
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        await act(async () => {
+            typeInto(box, 'ADV');
+        });
+        // The list search starts after its 250 ms delay and is still waiting for its answer when Enter comes.
+        await waitFor(() => expect(searched.filter((q) => q === 'ADV')).toHaveLength(1));
+        delays.ADV = 5;
+        await act(async () => {
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(box.value).toBe('');
+        expect(screen.queryByRole('button', { name: /^Agregar Producto/ })).toBeNull();
+        expect(quantityOf('Producto ADVILMAX')).toBe('1');
+    });
+
+    it('takes the answers of the codes in the order they were sent, whichever answers first', async () => {
+        delays.ADVILMAX = 300;
+        delays.ALKASELT = 5;
+        renderPos();
+        await scan('ADVILMAX', 0);
+        await scan('ALKASELT', 0);
+        await settle();
+
+        expect(cartLines()).toBe(2);
+        expect(screen.getAllByLabelText(/^Cantidad de/).map((input) => input.getAttribute('aria-label'))).toEqual([
+            'Cantidad de Producto ALKASELT',
+            'Cantidad de Producto ADVILMAX',
+        ]);
     });
 });

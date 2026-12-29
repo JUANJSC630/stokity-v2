@@ -50,6 +50,7 @@ import type { Product } from '@/types/product';
 import { Head, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, ClipboardList, HandCoins, ShoppingCart, Trash2, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 
 interface Category {
@@ -278,8 +279,6 @@ export default function PosIndex({
     // The query the current results belong to.
     const resultsQueryRef = useRef<string | null>(null);
     // The Enters sent to the scan queue, in order: a text that is not found comes back to the box only if no Enter came after it.
-    // A text brought back to the box to be selected once it is drawn.
-    const selectAfterDraw = useRef<string | null>(null);
     const sentEnters = useRef({ last: 0, waiting: [] as number[] });
 
     // Credit mini-modal
@@ -391,12 +390,6 @@ export default function PosIndex({
         // Run whenever printer connects OR a new sale flash arrives
     }, [flash?.last_sale_id, printer.autoPrint, printer.status, printer.selectedPrinter]);
 
-    useEffect(() => {
-        if (selectAfterDraw.current === null) return;
-        if (searchRef.current?.value === selectAfterDraw.current) searchRef.current.select();
-        selectAfterDraw.current = null;
-    }, [query]);
-
     // --- Product search ---
     useEffect(() => {
         if (searchTimeout.current) clearTimeout(searchTimeout.current);
@@ -413,23 +406,26 @@ export default function PosIndex({
         setSearching(true);
         searchTimeout.current = setTimeout(async () => {
             if (abortRef.current) abortRef.current.abort();
-            abortRef.current = new AbortController();
+            const controller = new AbortController();
+            abortRef.current = controller;
             try {
                 const params: Record<string, string> = { q: query || '' };
                 if (selectedCategory) params.category_id = selectedCategory;
                 if (selectedType) params.type = selectedType;
                 const res = await fetch(route('api.products.search') + '?' + new URLSearchParams(params), {
-                    signal: abortRef.current.signal,
+                    signal: controller.signal,
                 });
                 if (res.ok) {
                     const data: Product[] = await res.json();
+                    // A newer search, or an Enter that sent this text to the scan queue, has replaced this one: its answer is stale.
+                    if (controller.signal.aborted) return;
                     resultsQueryRef.current = query;
                     setResults(data);
                 }
             } catch (e) {
                 if ((e as Error).name !== 'AbortError') console.error(e);
             } finally {
-                setSearching(false);
+                if (abortRef.current === controller) setSearching(false);
             }
         }, 250);
     }, [query, selectedCategory, selectedType]);
@@ -938,10 +934,12 @@ export default function PosIndex({
             if (verdict.kind !== 'problem') return {};
 
             // Nothing was found: the text comes back to the box, selected, for the cashier to correct (a scanner's next code
-            // types over it), unless the box was already used again, since the Enter that sent it emptied it.
-            if (enter === sentEnters.current.last && searchRef.current?.value === '') {
-                selectAfterDraw.current = code;
-                setQuery(code);
+            // types over it), unless the box was already used again, since the Enter that sent it emptied it. It is drawn and
+            // selected in one step so that no key can land between the two. A product that was found but cannot be sold
+            // (no stock, expired) has nothing to correct and leaves the box empty.
+            if (!product && enter === sentEnters.current.last && searchRef.current?.value === '') {
+                flushSync(() => setQuery(code));
+                searchRef.current?.select();
             }
             return { problem: verdict.text };
         },
