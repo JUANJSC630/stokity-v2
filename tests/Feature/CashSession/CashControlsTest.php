@@ -123,17 +123,17 @@ describe('withdrawals above the cash in the drawer', function () {
 });
 
 describe('drawers of other people', function () {
-    it('lists the open ones to who can close any, and never the closed ones', function () {
+    it('lists those of its own branch to who can close any and review them, never those of another branch', function () {
         controlsSession($this->admin, ['status' => 'closed', 'closed_at' => now()]);
         controlsSession(vendedorUser(Branch::factory()->create()));
 
         $this->actingAs($this->manager)->get(route('cash-sessions.index'))
-            ->assertInertia(fn ($page) => $page->where('sessions.total', 1)->where('sessions.data.0.id', $this->session->id));
+            ->assertInertia(fn ($page) => $page->where('sessions.total', 2));
         $this->actingAs($this->manager)->get(route('cash-sessions.show', $this->session))
             ->assertOk()->assertInertia(fn ($page) => $page->where('canClose', true));
 
         $this->session->update(['status' => 'closed', 'closed_at' => now(), 'closed_by_user_id' => $this->seller->id]);
-        $this->actingAs($this->manager)->get(route('cash-sessions.show', $this->session))->assertForbidden();
+        $this->actingAs($this->manager)->get(route('cash-sessions.show', $this->session))->assertOk();
     });
 
     it('closes one of them and still sees its result', function () {

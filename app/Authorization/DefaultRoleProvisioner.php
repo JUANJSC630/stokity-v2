@@ -169,9 +169,10 @@ class DefaultRoleProvisioner
      * today) — sales.create/manage_pending (POS, pending-sale flow) stay
      * granted, this only removes editing an already-completed one.
      *
-     * cash_sessions.view_all is excluded too: Encargado does not see the closed
-     * sessions of others. It keeps cash_sessions.close_any on purpose, which lets
-     * it see and close the open ones of its branch — CashSession::scopeVisibleTo().
+     * cash_sessions.view_all and controlled_drugs.view_register are granted: whoever
+     * can close the cash sessions of others (cash_sessions.close_any) must also be
+     * able to review them once closed, and the manager answers for the controlled
+     * products dispensed in the branch. sales.view_deleted stays administrator-only.
      *
      * dashboard.branch_sales.view is excluded too: comparing branches is
      * admin-only, and Encargado is restricted to their own.
@@ -203,9 +204,6 @@ class DefaultRoleProvisioner
             'sales.view_deleted', 'sales.update', 'sales.delete', 'sales.view_audit', 'sales.assign_seller', 'reports.branches.view',
             // What each seller earns is the administrator's to see (and to share from the role editor).
             'commissions.view', 'commissions.view_own',
-            // Who received controlled products is health data: the administrator decides who else sees it.
-            'controlled_drugs.view_register',
-            'cash_sessions.view_all',
             'dashboard.branch_sales.view',
             'clients.wholesale.manage',
             'wholesale.view', 'wholesale.create', 'wholesale.update', 'wholesale.delete', 'wholesale.view_deleted',

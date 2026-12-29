@@ -667,6 +667,7 @@ class SaleController extends Controller
             'businessPhone' => $business->phone,
             'businessLogoUrl' => $business->logo_url,
             'ticketConfig' => $business->getTicketConfig(),
+            'canRefund' => $sale->canBeReturnedBy($user),
             'auditLogs' => $this->auditLogsFor($sale, $user),
             ...$this->lotsSoldIn($sale, $user),
             ...$this->electronicInvoiceOf($sale, $user),
