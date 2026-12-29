@@ -1034,6 +1034,39 @@ describe('POS: credit sales', () => {
         });
     });
 
+    it('does not carry the date of installments to an agreed date, nor any date to a layaway', async () => {
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        fireEvent.click(screen.getByRole('button', { name: /Vender a crédito/ }));
+
+        fireEvent.click(screen.getByRole('button', { name: /^Cuotas/ }));
+        expect((screen.getByLabelText('Fecha última cuota') as HTMLInputElement).value).not.toBe('');
+
+        fireEvent.click(screen.getByRole('button', { name: /Fecha acordada/ }));
+        expect((screen.getByLabelText('Fecha límite de pago') as HTMLInputElement).value).toBe('');
+        expect(screen.getByRole('button', { name: 'Confirmar crédito' })).toBeDisabled();
+
+        fireEvent.change(screen.getByLabelText('Fecha límite de pago'), { target: { value: '2999-01-15' } });
+        fireEvent.click(screen.getByRole('button', { name: /Separado/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Confirmar crédito/ }));
+
+        expect(lastPost().data).toMatchObject({ type: 'layaway', due_date: null });
+    });
+
+    it('sends the agreed date and the installments date for their own types', async () => {
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        fireEvent.click(screen.getByRole('button', { name: /Vender a crédito/ }));
+
+        fireEvent.click(screen.getByRole('button', { name: /Fecha acordada/ }));
+        fireEvent.change(screen.getByLabelText('Fecha límite de pago'), { target: { value: '2999-01-15' } });
+        fireEvent.click(screen.getByRole('button', { name: /Confirmar crédito/ }));
+
+        expect(lastPost().data).toMatchObject({ type: 'due_date', due_date: '2999-01-15' });
+    });
+
     it('does not allow an initial payment above the total', async () => {
         renderPos();
         await addProduct('co', 'Collar de perlas Luna');

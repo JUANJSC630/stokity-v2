@@ -104,3 +104,9 @@ it('still checks the date of an installments credit when one is sent', function 
     storeCreditOfType('installments', ['installments_count' => 3, 'due_date' => '2020-01-01'])
         ->assertSessionHasErrors('due_date');
 });
+
+it('ignores a date left over on a layaway or a hold instead of refusing it for a field that is not shown', function (string $type) {
+    storeCreditOfType($type, ['due_date' => '2020-01-01'])->assertSessionHasNoErrors();
+
+    expect(CreditSale::first()->due_date)->toBeNull();
+})->with(['layaway', 'hold']);

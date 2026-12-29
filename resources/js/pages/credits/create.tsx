@@ -8,11 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
 import { candidateCodes } from '@/lib/barcode-scanner';
+import { creditDueDateError, dueDateForType, dueDateToSend } from '@/lib/credit-due-date';
 import { formatCurrency, formatDateOnly, toDateInput } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Client } from '@/types';
 import { Head, router } from '@inertiajs/react';
-import { format } from 'date-fns';
 import {
     ArrowLeft,
     ArrowRight,
@@ -232,12 +232,14 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
         setCart((prev) => prev.filter((item) => item.product.id !== productId));
     }
 
+    const dueDateError = creditType ? creditDueDateError(creditType, dueDate) : null;
+
     function canNext(): boolean {
         if (step === 0) return !!clientId && cart.length > 0;
         if (step === 1) {
             if (!creditType) return false;
             if (creditType === 'installments' && (!installmentsCount || installmentsCount < 1)) return false;
-            if (creditType === 'due_date' && !dueDate) return false;
+            if (creditDueDateError(creditType, dueDate)) return false;
             if (initialPayment > cartTotal) return false;
             return true;
         }
@@ -254,7 +256,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                 type: creditType,
                 client_id: parseInt(clientId),
                 branch_id: branchId,
-                due_date: dueDate || null,
+                due_date: dueDateToSend(creditType, dueDate),
                 installments_count: creditType === 'installments' ? installmentsCount : null,
                 initial_payment: initialPayment > 0 ? initialPayment : null,
                 initial_payment_method: initialPayment > 0 ? initialPaymentMethod : null,
@@ -545,13 +547,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                     onClick={() => {
                                                         setCreditType(key);
                                                         if (key === 'hold') setInitialPayment(0);
-                                                        if (key === 'installments') {
-                                                            const d = new Date();
-                                                            d.setMonth(d.getMonth() + installmentsCount);
-                                                            setDueDate(format(d, 'yyyy-MM-dd'));
-                                                        } else if (key !== 'due_date') {
-                                                            setDueDate('');
-                                                        }
+                                                        setDueDate(dueDateForType(key, installmentsCount));
                                                     }}
                                                     aria-pressed={selected}
                                                     className={cn(
@@ -587,9 +583,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                     onValueChange={(v) => {
                                                         const n = parseInt(v);
                                                         setInstallmentsCount(n);
-                                                        const d = new Date();
-                                                        d.setMonth(d.getMonth() + n);
-                                                        setDueDate(format(d, 'yyyy-MM-dd'));
+                                                        setDueDate(dueDateForType('installments', n));
                                                     }}
                                                 >
                                                     <SelectTrigger className="h-11 touch-target w-full text-base sm:h-10 sm:text-sm">
@@ -617,9 +611,17 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                     type="date"
                                                     value={dueDate}
                                                     min={toDateInput()}
+                                                    required={creditType === 'due_date'}
+                                                    aria-invalid={dueDateError !== null}
+                                                    aria-describedby={dueDateError ? 'credit-due-date-error' : undefined}
                                                     onChange={(e) => setDueDate(e.target.value)}
-                                                    className={INPUT_CLASS}
+                                                    className={cn(INPUT_CLASS, dueDateError && 'border-red-600 dark:border-red-400')}
                                                 />
+                                                {dueDateError && (
+                                                    <p id="credit-due-date-error" role="alert" className="text-xs text-red-700 dark:text-red-400">
+                                                        {dueDateError}
+                                                    </p>
+                                                )}
                                             </div>
                                         )}
 
@@ -703,7 +705,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                 </p>
                                             </div>
                                         )}
-                                        {dueDate && (
+                                        {creditType && dueDateToSend(creditType, dueDate) && (
                                             <div>
                                                 <p className="text-sm text-muted-foreground">Fecha límite</p>
                                                 <p className="font-medium">{formatDateOnly(dueDate)}</p>

@@ -18,6 +18,13 @@ class StoreCreditSaleRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (in_array($this->input('type'), [CreditSale::TYPE_LAYAWAY, CreditSale::TYPE_HOLD], true)) {
+            $this->merge(['due_date' => null]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */

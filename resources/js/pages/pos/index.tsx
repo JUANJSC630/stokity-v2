@@ -36,9 +36,9 @@ import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
-import { creditDueDateError } from '@/lib/credit-due-date';
+import { creditDueDateError, dueDateForType, dueDateToSend } from '@/lib/credit-due-date';
 import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-limit';
-import { formatCurrency, toDateInput } from '@/lib/format';
+import { formatCurrency } from '@/lib/format';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
 import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, resolveActiveMethod, writePaymentMethod } from '@/lib/pos-payment-method';
@@ -1393,7 +1393,7 @@ export default function PosIndex({
                 type: creditType,
                 client_id: parseInt(clientId),
                 branch_id: parseInt(defaultBranchId),
-                due_date: creditDueDate || null,
+                due_date: dueDateToSend(creditType, creditDueDate),
                 installments_count: creditType === 'installments' ? creditInstallments : null,
                 initial_payment: creditInitialPayment > 0 ? creditInitialPayment : null,
                 initial_payment_method: creditInitialPayment > 0 ? creditInitialMethod : null,
@@ -1919,20 +1919,12 @@ export default function PosIndex({
                 onSelectType={(key) => {
                     setCreditType(key);
                     if (key === 'hold') setCreditInitialPayment(0);
-                    if (key === 'installments') {
-                        const d = new Date();
-                        d.setMonth(d.getMonth() + creditInstallments);
-                        setCreditDueDate(toDateInput(d));
-                    } else if (key !== 'due_date') {
-                        setCreditDueDate('');
-                    }
+                    setCreditDueDate(dueDateForType(key, creditInstallments));
                 }}
                 installments={creditInstallments}
                 onInstallmentsChange={(n) => {
                     setCreditInstallments(n);
-                    const d = new Date();
-                    d.setMonth(d.getMonth() + n);
-                    setCreditDueDate(toDateInput(d));
+                    if (creditType === 'installments') setCreditDueDate(dueDateForType('installments', n));
                 }}
                 dueDate={creditDueDate}
                 onDueDateChange={setCreditDueDate}
