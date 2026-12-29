@@ -40,8 +40,8 @@ describe('Create tenant form', () => {
         render(<TenantsCreate />);
 
         expect(screen.getByLabelText('Nombre')).toHaveAttribute('autocomplete', 'off');
-        expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'off');
-        expect(screen.getByLabelText('Email')).toHaveAttribute('inputmode', 'email');
+        expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('autocomplete', 'off');
+        expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('inputmode', 'email');
         expect(screen.getByLabelText('Contraseña')).toHaveAttribute('autocomplete', 'new-password');
         expect(screen.getByLabelText('Confirmar contraseña')).toHaveAttribute('autocomplete', 'new-password');
     });
@@ -56,7 +56,7 @@ describe('Create tenant form', () => {
         render(<TenantsCreate />);
 
         fireEvent.change(screen.getByLabelText('Nombre del negocio'), { target: { value: 'Café Central' } });
-        fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ana@cafe.test' } });
+        fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'ana@cafe.test' } });
         fireEvent.click(screen.getByRole('button', { name: 'Crear negocio' }));
 
         expect(mocks.post).toHaveBeenCalledWith('/admin/tenants');
@@ -67,7 +67,7 @@ describe('Create tenant form', () => {
         render(<TenantsCreate />);
 
         expect(screen.getByLabelText('Nombre del negocio')).toHaveAccessibleDescription('El nombre es obligatorio.');
-        expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('El correo ya está en uso.');
+        expect(screen.getByLabelText('Correo electrónico')).toHaveAccessibleDescription('El correo ya está en uso.');
     });
 
     it('disables the button while saving', () => {

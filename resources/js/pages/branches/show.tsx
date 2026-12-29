@@ -118,7 +118,7 @@ export default function BranchDetail({ branch }: Props) {
                             {branch.phone}
                         </InfoItem>
                         {branch.email && (
-                            <InfoItem icon={<Mail className="size-4" />} label="Email">
+                            <InfoItem icon={<Mail className="size-4" />} label="Correo electrónico">
                                 {branch.email}
                             </InfoItem>
                         )}

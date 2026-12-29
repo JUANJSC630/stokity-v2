@@ -163,7 +163,7 @@ export default function SellersReport({
                         rowKey={(seller) => seller.id}
                         columns={[
                             { key: 'name', header: 'Vendedor', cell: (s) => s.name, mobile: 'title' },
-                            { key: 'email', header: 'Email', cell: (s) => s.email, mobile: 'subtitle' },
+                            { key: 'email', header: 'Correo electrónico', cell: (s) => s.email, mobile: 'subtitle' },
                             { key: 'sales', header: 'Ventas', cell: (s) => formatNumber(s.total_sales), align: 'right', mobile: 'detail' },
                             { key: 'amount', header: 'Monto Total', cell: (s) => formatCurrency(s.total_amount), align: 'right', mobile: 'value' },
                             { key: 'avg', header: 'Promedio', cell: (s) => formatCurrency(s.average_sale), align: 'right', mobile: 'detail' },
@@ -217,7 +217,7 @@ export default function SellersReport({
                         rowKey={(seller, index) => `${seller.id}-${index}`}
                         columns={[
                             { key: 'name', header: 'Vendedor', cell: (s) => s.name, mobile: 'title' },
-                            { key: 'email', header: 'Email', cell: (s) => s.email, mobile: 'subtitle' },
+                            { key: 'email', header: 'Correo electrónico', cell: (s) => s.email, mobile: 'subtitle' },
                             { key: 'branch', header: 'Sucursal', cell: (s) => s.branch_name, mobile: 'detail' },
                             { key: 'sales', header: 'Ventas', cell: (s) => formatNumber(s.total_sales), align: 'right', mobile: 'detail' },
                             { key: 'amount', header: 'Monto Total', cell: (s) => formatCurrency(s.total_amount), align: 'right', mobile: 'value' },

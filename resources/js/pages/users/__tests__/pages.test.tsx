@@ -237,7 +237,7 @@ describe('Create user', () => {
         renderCreate();
 
         fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nuevo Usuario' } });
-        fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nuevo@lu.co' } });
+        fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'nuevo@lu.co' } });
         fireEvent.change(screen.getByLabelText('Sucursal'), { target: { value: '2' } });
         fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secreto123' } });
         fireEvent.change(screen.getByLabelText('Confirmar Contraseña'), { target: { value: 'secreto123' } });
@@ -303,7 +303,7 @@ describe('Users: commissions', () => {
         expect(screen.getByRole('switch', { name: 'Gana comisión por sus ventas' })).toBeChecked();
 
         fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
-        fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ana@lu.co' } });
+        fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'ana@lu.co' } });
         fireEvent.change(screen.getByLabelText('Sucursal'), { target: { value: '2' } });
         fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secreto123' } });
         fireEvent.change(screen.getByLabelText('Confirmar Contraseña'), { target: { value: 'secreto123' } });
@@ -332,7 +332,7 @@ describe('Edit user', () => {
         renderEdit();
 
         expect(screen.getByLabelText('Nombre')).toHaveValue('Edith');
-        expect(screen.getByLabelText('Email')).toHaveValue('edith@lu.co');
+        expect(screen.getByLabelText('Correo electrónico')).toHaveValue('edith@lu.co');
         expect(screen.getByLabelText('Rol')).toHaveValue('2');
         expect(screen.getByLabelText('Sucursal')).toHaveValue('2');
         expect(screen.getByRole('switch')).not.toBeChecked();

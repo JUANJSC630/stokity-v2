@@ -86,7 +86,7 @@ export function UserForm({
                         className={INPUT_CLASS}
                     />
                 </LabeledField>
-                <LabeledField id="email" label="Email" error={errors.email}>
+                <LabeledField id="email" label="Correo electrónico" error={errors.email}>
                     <input
                         id="email"
                         type="email"
