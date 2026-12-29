@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class CategoryController extends Controller
 {
@@ -82,24 +83,39 @@ class CategoryController extends Controller
     }
 
     /**
-     * Display the specified category.
+     * Display the specified category with the products filed under it.
+     * The product list follows the same rules as the catalog: it needs
+     * products.view and a user tied to one branch only sees that branch.
      */
-    public function show(Category $category)
+    public function show(Request $request, Category $category): Response
     {
-        $category->loadCount('products');
+        $user = $request->user();
+        $branchId = $user->isRestrictedToOwnBranch() && $user->branch_id ? $user->branch_id : null;
+
+        $products = $category->products()->when($branchId, fn ($query) => $query->where('branch_id', $branchId));
+        $productsCount = (clone $products)->count();
 
         return Inertia::render('categories/show', [
-            'category' => $category,
+            'category' => $category->only(['id', 'name', 'description', 'status', 'created_at', 'updated_at']),
+            'productsCount' => $productsCount,
+            'products' => $user->can('products.view')
+                ? $products->select(['id', 'name', 'code', 'stock', 'status', 'type', 'category_id'])
+                    ->orderBy('name')
+                    ->paginate(10, pageName: 'products_page')
+                    ->withQueryString()
+                : null,
         ]);
     }
 
     /**
      * Show the form for editing the specified category.
      */
-    public function edit(Category $category)
+    public function edit(Request $request, Category $category): Response
     {
+        abort_unless($request->user()->can('categories.update'), 403, 'No tienes permisos para editar categorías.');
+
         return Inertia::render('categories/edit', [
-            'category' => $category,
+            'category' => $category->only(['id', 'name', 'description', 'status']),
         ]);
     }
 
