@@ -275,9 +275,15 @@ describe('the medicine sheet from the POS search', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(screen.getByLabelText('Buscar producto')).toHaveValue('Ibuprofeno MK 400');
         await waitFor(() => expect(screen.getByLabelText('Buscar producto')).toHaveFocus());
-        expect(await screen.findByRole('button', { name: /^Agregar Ibuprofeno MK 400/ }, { timeout: 2000 })).toBeInTheDocument();
+        const option = await screen.findByRole('option', { name: /^Agregar Ibuprofeno MK 400/ }, { timeout: 2000 });
+        expect(option).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByLabelText('Buscar producto')).toHaveAttribute('aria-activedescendant', option.id);
         expect(screen.queryByLabelText('Cantidad de Ibuprofeno MK 400')).toBeNull();
         expect(toast.error).not.toHaveBeenCalled();
+
+        fireEvent.click(option);
+
+        expect(await screen.findByLabelText('Cantidad de Ibuprofeno MK 400')).toBeInTheDocument();
     });
 
     it('gives the focus back to the sheet button when the panel closes', async () => {
