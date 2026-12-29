@@ -73,7 +73,7 @@ describe('expense rows', () => {
         render(<ExpenseTable expenses={[expense(1), expense(2, { description: null, category: null })]} onEdit={onEdit} onDelete={onDelete} />);
 
         const rows = within(screen.getByRole('table')).getAllByRole('row');
-        expect(text(rows[1])).toContain('05 oct');
+        expect(text(rows[1])).toContain('5 de oct');
         expect(text(rows[1])).toContain('Arriendo local');
         expect(text(rows[1])).toContain('$ 800.000');
         expect(text(rows[2])).toContain('Sin descripción');
@@ -90,7 +90,7 @@ describe('expense rows', () => {
 
         const list = screen.getByRole('list', { name: '1 gasto(s)' });
         expect(text(list)).toContain('Arriendo');
-        expect(text(list)).toContain('05 oct · Arriendo');
+        expect(text(list)).toContain('5 de oct · Arriendo');
     });
 });
 

@@ -101,7 +101,17 @@ export function formatPeriod(period: string | null | undefined, groupBy: string 
     if (parts && groupBy === 'month' && Number(parts[2]) >= 1 && Number(parts[2]) <= 12) {
         return new Date(Number(parts[1]), Number(parts[2]) - 1, 1).toLocaleDateString(LOCALE, { month: 'short', year: 'numeric' });
     }
-    if (parts && groupBy === 'week') return `Semana ${Number(parts[2])} de ${parts[1]}`;
+    if (parts && groupBy === 'week') {
+        return Number(parts[2]) === 0 ? `Días previos a la semana 1 de ${parts[1]}` : `Semana ${Number(parts[2])} de ${parts[1]}`;
+    }
 
     return value;
+}
+
+/** "24 dic" for a plain Y-m-d date, read as that calendar day (no timezone shift). */
+export function formatDayMonth(date: string | null | undefined): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? '');
+    if (!match) return '—';
+
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
 }

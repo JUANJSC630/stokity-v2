@@ -4,6 +4,7 @@ import {
     formatDate,
     formatDateOnly,
     formatDateTime,
+    formatDayMonth,
     formatPeriod,
     formatRelativeTime,
     formatTime,
@@ -175,6 +176,8 @@ describe('formatPeriod', () => {
         expect(formatPeriod('2026-12', 'month')).toBe('dic de 2026');
         expect(formatPeriod('2026-12', 'week')).toBe('Semana 12 de 2026');
         expect(formatPeriod('2026', 'year')).toBe('2026');
+        expect(formatPeriod('2027-00', 'week')).toBe('Días previos a la semana 1 de 2027');
+        expect(formatPeriod('2026-53', 'week')).toBe('Semana 53 de 2026');
     });
 
     it('does not break on empty values or ones it does not know', () => {
@@ -182,5 +185,18 @@ describe('formatPeriod', () => {
         expect(formatPeriod('')).toBe('—');
         expect(formatPeriod('mañana', 'day')).toBe('mañana');
         expect(formatPeriod('2026-13', 'month')).toBe('2026-13');
+    });
+});
+
+describe('formatDayMonth', () => {
+    it('keeps the calendar day of a date-only value, also in a browser behind or ahead of Bogota', () => {
+        expect(formatDayMonth('2026-12-24')).toBe('24 de dic');
+        expect(formatDayMonth('2026-12-24T00:00:00.000000Z')).toBe('24 de dic');
+        expect(formatDayMonth('2026-01-01')).toBe('1 de ene');
+    });
+
+    it('does not break on empty or invalid values', () => {
+        expect(formatDayMonth(null)).toBe('—');
+        expect(formatDayMonth('mañana')).toBe('—');
     });
 });

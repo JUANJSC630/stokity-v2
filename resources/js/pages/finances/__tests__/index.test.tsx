@@ -382,7 +382,7 @@ describe('Finances: expenses of the period', () => {
 
         const page = text(document.body);
         expect(page).toContain('Arriendo local');
-        expect(page).toContain('05 oct');
+        expect(page).toContain('5 de oct');
         expect(text(screen.getByRole('table', { name: 'Gastos del periodo' }))).toContain('Arriendo');
         expect(page).toContain('$ 800.000');
         expect(page).toContain('Sin descripción');
@@ -396,7 +396,7 @@ describe('Finances: expenses of the period', () => {
         expect(screen.queryByRole('table', { name: 'Gastos del periodo' })).not.toBeInTheDocument();
         const list = screen.getByRole('list', { name: '2 gasto(s)' });
         expect(text(list)).toContain('Arriendo local');
-        expect(text(list)).toContain('05 oct · Arriendo');
+        expect(text(list)).toContain('5 de oct · Arriendo');
         expect(text(list)).toContain('$ 800.000');
         expect(text(list)).toContain('Sin descripción');
     });
