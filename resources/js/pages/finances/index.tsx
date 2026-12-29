@@ -189,7 +189,7 @@ export default function FinancesIndex({
 
     const netProfitPositive = (netProfit ?? 0) >= 0;
     const showReceivables = receivables > 0 || activeCreditsCount > 0;
-    const tone = netProfitPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
+    const tone = netProfitPositive ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400';
     const Trend = netProfitPositive ? TrendingUp : TrendingDown;
 
     return (
@@ -325,7 +325,7 @@ export default function FinancesIndex({
                     {grossProfit !== null && (
                         <Kpi
                             label="Ganancia bruta"
-                            tone="text-green-600 dark:text-green-400"
+                            tone="text-green-700 dark:text-green-400"
                             hint={
                                 <span className="inline-block rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-700 dark:bg-green-950/50 dark:text-green-300">
                                     {(grossMarginPct ?? 0).toFixed(1)}% de margen
@@ -337,7 +337,7 @@ export default function FinancesIndex({
                     )}
                     <Kpi
                         label="Gastos"
-                        tone="text-orange-600 dark:text-orange-400"
+                        tone="text-orange-700 dark:text-orange-400"
                         hint={`Gastos operativos • ${expenses.length} registro${expenses.length !== 1 ? 's' : ''}`}
                     >
                         <RollingNumber value={totalExpenses} format={formatPesos} intro />

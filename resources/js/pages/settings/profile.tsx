@@ -108,7 +108,7 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                                     </Link>
                                 </p>
                                 {status === 'verification-link-sent' && (
-                                    <div className="mt-2 text-sm font-medium text-green-600">
+                                    <div className="mt-2 text-sm font-medium text-green-700">
                                         Se ha enviado un nuevo enlace de verificación a tu correo electrónico.
                                     </div>
                                 )}

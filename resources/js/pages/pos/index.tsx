@@ -1624,7 +1624,7 @@ export default function PosIndex({
                                     }}
                                     title="Vaciar carrito"
                                     aria-label="Vaciar carrito"
-                                    className="flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 lg:size-10 dark:border-red-900 dark:hover:bg-red-950/30"
+                                    className="flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-red-200 text-destructive-foreground transition-colors hover:bg-red-50 lg:size-10 dark:border-red-900 dark:hover:bg-red-950/30"
                                 >
                                     <Trash2 className="size-4" aria-hidden="true" />
                                 </button>

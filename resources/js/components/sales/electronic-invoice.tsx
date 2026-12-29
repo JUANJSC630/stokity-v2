@@ -226,7 +226,7 @@ function BillNotice({ saleId, invoice }: { saleId: number; invoice: ElectronicIn
         >
             <div className="flex flex-col gap-1">
                 <p className="flex items-center gap-2 font-medium">
-                    {invoice.status && <FileWarning className="h-4 w-4 text-amber-600" aria-hidden="true" />}
+                    {invoice.status && <FileWarning className="h-4 w-4 text-amber-700" aria-hidden="true" />}
                     {invoice.status === 'rejected' && 'La factura electrónica no pasó'}
                     {waiting && 'La factura electrónica quedó pendiente'}
                     {invoice.status === null &&

@@ -28,7 +28,7 @@ export function MetricCard({ title, value, format, description, icon, trend, cla
                             ? 'bg-muted text-muted-foreground'
                             : trend.isPositive
                               ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:ring-emerald-800'
-                              : 'bg-red-50 text-red-600 ring-1 ring-red-200 dark:bg-red-950/40 dark:text-red-400 dark:ring-red-800',
+                              : 'bg-red-50 text-red-700 ring-1 ring-red-200 dark:bg-red-950/40 dark:text-red-400 dark:ring-red-800',
                     )}
                 >
                     {trend.value === 0 ? (

@@ -311,7 +311,7 @@ export function ProductSearchPanel({
                                                         'rounded-full px-2 py-0.5 text-[11px] font-medium',
                                                         sellable > 0
                                                             ? 'bg-muted text-muted-foreground'
-                                                            : 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
+                                                            : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
                                                     )}
                                                 >
                                                     {sellable <= 0 && product.stock > 0 ? 'Sin stock vendible' : `Stock: ${sellable}`}

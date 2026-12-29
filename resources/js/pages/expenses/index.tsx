@@ -364,7 +364,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                     <div className="grid grid-cols-2 gap-3">
                         <div className="rounded-2xl border border-border/60 bg-card p-4">
                             <p className="text-xs text-muted-foreground">Total mostrado:</p>
-                            <p className="mt-1 text-xl font-bold text-orange-600 tabular-nums sm:text-2xl dark:text-orange-400">
+                            <p className="mt-1 text-xl font-bold text-orange-700 tabular-nums sm:text-2xl dark:text-orange-400">
                                 <RollingNumber value={shownTotal} format={formatPesos} intro />
                             </p>
                         </div>

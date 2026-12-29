@@ -197,7 +197,7 @@ export default function PrinterSettings() {
                             <div>
                                 <p className="text-sm font-medium">Estado de QZ Tray</p>
                                 <p className="text-sm text-muted-foreground">Agente QZ Tray</p>
-                                <p className="text-xs text-muted-foreground/70">
+                                <p className="text-xs text-muted-foreground">
                                     Solo indica si el programa está corriendo en este equipo, no el estado de la impresora.
                                 </p>
                             </div>
@@ -503,7 +503,7 @@ export default function PrinterSettings() {
                                         {isComplete ? <CheckCircle className="size-4" aria-hidden="true" /> : step.number}
                                     </div>
                                     <div className="min-w-0 space-y-1 pt-0.5">
-                                        <p className={cn('text-sm font-semibold', isComplete && 'text-green-600 line-through dark:text-green-400')}>
+                                        <p className={cn('text-sm font-semibold', isComplete && 'text-green-700 line-through dark:text-green-400')}>
                                             {step.title}
                                         </p>
                                         <p className="text-sm leading-relaxed text-muted-foreground">{step.description}</p>

@@ -254,7 +254,7 @@ export default function CashSessionClose({
                                 </div>
                             )}
                             {form.errors.closing_amount_declared && (
-                                <p role="alert" className="text-xs text-red-500">
+                                <p role="alert" className="text-xs text-destructive-foreground">
                                     {form.errors.closing_amount_declared}
                                 </p>
                             )}

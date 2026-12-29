@@ -61,7 +61,7 @@ export default function RolesIndex({ roles }: { roles: RoleRow[] }) {
                     type="button"
                     aria-label="Eliminar"
                     title="Eliminar"
-                    className={cn(iconButton, 'text-red-500 hover:text-red-600')}
+                    className={cn(iconButton, 'text-destructive-foreground hover:text-red-600')}
                     onClick={() => setRoleToDelete(role)}
                 >
                     <Trash2 className="size-4" />
@@ -164,7 +164,7 @@ export default function RolesIndex({ roles }: { roles: RoleRow[] }) {
                         <DialogDescription>
                             ¿Eliminar el rol <strong>{roleToDelete?.name}</strong>? Esta acción no se puede deshacer.
                             {roleToDelete && roleToDelete.users_count > 0 && (
-                                <span className="mt-2 block text-red-500">
+                                <span className="mt-2 block text-destructive-foreground">
                                     Tiene {roleToDelete.users_count} usuario(s) asignado(s) — reasígnalos antes de eliminarlo.
                                 </span>
                             )}

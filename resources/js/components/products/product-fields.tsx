@@ -33,7 +33,7 @@ export function TypeSwitch({ value, onChange }: { value: ProductKind; onChange: 
                     <Icon className="size-5 shrink-0" aria-hidden="true" />
                     <span className="flex flex-col">
                         <span className="text-sm font-semibold">{label}</span>
-                        <span className="text-xs opacity-80">{hint}</span>
+                        <span className="text-xs">{hint}</span>
                     </span>
                 </button>
             ))}
@@ -144,7 +144,7 @@ export function SwitchRow({ id, title, checked, onCheckedChange, label, hint, di
             </div>
             {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
             {error && (
-                <p role="alert" className="text-xs text-red-500">
+                <p role="alert" className="text-xs text-destructive-foreground">
                     {error}
                 </p>
             )}

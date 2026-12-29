@@ -166,7 +166,7 @@ export default function ProductsReport({
                         label="Bajo Stock"
                         icon={<AlertTriangle className="size-4" />}
                         hint="Productos con stock bajo"
-                        tone={lowStockCount > 0 ? 'text-orange-600 dark:text-orange-400' : undefined}
+                        tone={lowStockCount > 0 ? 'text-orange-700 dark:text-orange-400' : undefined}
                     >
                         {formatNumber(lowStockCount)}
                     </ReportKpi>

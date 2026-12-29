@@ -86,7 +86,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                                         className={INPUT_CLASS}
                                     />
                                     {errors[`presentations.${index}.name`] && (
-                                        <span role="alert" className="text-xs font-normal text-red-500">
+                                        <span role="alert" className="text-xs font-normal text-destructive-foreground">
                                             {errors[`presentations.${index}.name`]}
                                         </span>
                                     )}
@@ -102,7 +102,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                                         className={INPUT_CLASS}
                                     />
                                     {errors[`presentations.${index}.units`] && (
-                                        <span role="alert" className="text-xs font-normal text-red-500">
+                                        <span role="alert" className="text-xs font-normal text-destructive-foreground">
                                             {errors[`presentations.${index}.units`]}
                                         </span>
                                     )}
@@ -118,7 +118,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                                         className={INPUT_CLASS}
                                     />
                                     {errors[`presentations.${index}.barcode`] && (
-                                        <span role="alert" className="text-xs font-normal text-red-500">
+                                        <span role="alert" className="text-xs font-normal text-destructive-foreground">
                                             {errors[`presentations.${index}.barcode`]}
                                         </span>
                                     )}
@@ -136,7 +136,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                     </ul>
                 )}
                 {errors.presentations && (
-                    <p role="alert" className="text-xs text-red-500">
+                    <p role="alert" className="text-xs text-destructive-foreground">
                         {errors.presentations}
                     </p>
                 )}

@@ -103,8 +103,8 @@ const formatPercentage = (value: number) => {
 
 const getReturnRateColor = (rate: number) => {
     if (rate > 10) return 'text-red-600 dark:text-red-400';
-    if (rate > 5) return 'text-orange-600 dark:text-orange-400';
-    return 'text-green-600 dark:text-green-400';
+    if (rate > 5) return 'text-orange-700 dark:text-orange-400';
+    return 'text-green-700 dark:text-green-400';
 };
 
 const getReturnRateBadge = (rate: number) => {

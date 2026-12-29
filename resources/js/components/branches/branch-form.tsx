@@ -104,7 +104,7 @@ export function BranchForm({ mode, data, errors, setData, processing, managers, 
                             placeholder="Seleccionar encargado"
                         />
                         {managers.length === 0 ? (
-                            <p className="text-xs text-amber-600 dark:text-amber-400">No hay encargados o administradores registrados aún.</p>
+                            <p className="text-xs text-amber-700 dark:text-amber-400">No hay encargados o administradores registrados aún.</p>
                         ) : (
                             <p className="text-xs text-muted-foreground">
                                 {isEdit

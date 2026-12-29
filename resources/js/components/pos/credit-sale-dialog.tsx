@@ -142,7 +142,9 @@ export function CreditSaleDialog({
                                 className={INPUT_CLASS}
                                 aria-label="Abono inicial"
                             />
-                            {initialPayment > total && <p className="mt-1 text-xs text-red-500">El abono no puede ser mayor al total del crédito.</p>}
+                            {initialPayment > total && (
+                                <p className="mt-1 text-xs text-destructive-foreground">El abono no puede ser mayor al total del crédito.</p>
+                            )}
                             {initialPayment > 0 && (
                                 <div className="mt-3">
                                     <label className={LABEL}>Método de pago del abono</label>

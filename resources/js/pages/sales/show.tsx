@@ -122,8 +122,8 @@ function TotalLine({ label, value, tone }: { label: string; value: string; tone?
             <dd
                 className={cn(
                     'text-sm font-medium tabular-nums',
-                    tone === 'danger' && 'text-red-500 dark:text-red-400',
-                    tone === 'good' && 'text-emerald-600 dark:text-emerald-400',
+                    tone === 'danger' && 'text-destructive-foreground dark:text-red-400',
+                    tone === 'good' && 'text-emerald-700 dark:text-emerald-400',
                 )}
             >
                 {value}
@@ -480,7 +480,7 @@ export default function Show({
                                                         <td className="px-4 py-3 text-center text-sm tabular-nums">{sp.quantity}</td>
                                                         <td className="px-4 py-3 text-center text-sm">
                                                             {returned > 0 ? (
-                                                                <span className="text-amber-600 dark:text-amber-400">{returned}</span>
+                                                                <span className="text-amber-700 dark:text-amber-400">{returned}</span>
                                                             ) : (
                                                                 <span className="text-muted-foreground/40">—</span>
                                                             )}
@@ -538,7 +538,7 @@ export default function Show({
                                                 )}
                                             </p>
                                             {returned > 0 && (
-                                                <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">Devuelto: {returned} uds</p>
+                                                <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Devuelto: {returned} uds</p>
                                             )}
                                         </li>
                                     );

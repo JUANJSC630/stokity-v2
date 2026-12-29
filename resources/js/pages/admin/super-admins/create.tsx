@@ -48,7 +48,7 @@ export default function SuperAdminCreate() {
                             onChange={(e) => form.setData('name', e.target.value)}
                             className={INPUT}
                         />
-                        {form.errors.name && <p className="text-xs text-red-500">{form.errors.name}</p>}
+                        {form.errors.name && <p className="text-xs text-destructive-foreground">{form.errors.name}</p>}
                     </div>
                     <div className="space-y-1.5">
                         <label htmlFor="email" className="text-xs font-medium">
@@ -64,7 +64,7 @@ export default function SuperAdminCreate() {
                             onChange={(e) => form.setData('email', e.target.value)}
                             className={INPUT}
                         />
-                        {form.errors.email && <p className="text-xs text-red-500">{form.errors.email}</p>}
+                        {form.errors.email && <p className="text-xs text-destructive-foreground">{form.errors.email}</p>}
                     </div>
                     <div className="space-y-1.5">
                         <label htmlFor="password" className="text-xs font-medium">
@@ -78,7 +78,7 @@ export default function SuperAdminCreate() {
                             onChange={(e) => form.setData('password', e.target.value)}
                             className={INPUT}
                         />
-                        {form.errors.password && <p className="text-xs text-red-500">{form.errors.password}</p>}
+                        {form.errors.password && <p className="text-xs text-destructive-foreground">{form.errors.password}</p>}
                     </div>
                     <div className="space-y-1.5">
                         <label htmlFor="password_confirmation" className="text-xs font-medium">

@@ -76,7 +76,7 @@ export function CashSessionWidget({ session, requireCashSession, onOpen, onMovem
                             }}
                             className={ITEM}
                         >
-                            <ArrowDownCircle className="size-4 text-emerald-600" aria-hidden="true" />
+                            <ArrowDownCircle className="size-4 text-emerald-700" aria-hidden="true" />
                             Ingreso de efectivo
                         </button>
                         <button
@@ -87,7 +87,7 @@ export function CashSessionWidget({ session, requireCashSession, onOpen, onMovem
                             }}
                             className={ITEM}
                         >
-                            <ArrowUpCircle className="size-4 text-red-500" aria-hidden="true" />
+                            <ArrowUpCircle className="size-4 text-destructive-foreground" aria-hidden="true" />
                             Egreso de efectivo
                         </button>
                         <div className="my-1 border-t border-border/60" />

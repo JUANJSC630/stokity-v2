@@ -186,7 +186,9 @@ export default function SalesDetail({ salesData = [], filters, branches = [], ca
                                         <span>{formatNumber(num(item.completed?.total_sales))} ventas</span>
                                         <span>Prom: {formatCurrency(num(item.completed?.average_sale))}</span>
                                         {num(item.cancelled?.total_sales) > 0 && (
-                                            <span className="text-red-500">{formatNumber(num(item.cancelled?.total_sales))} cancel.</span>
+                                            <span className="text-destructive-foreground">
+                                                {formatNumber(num(item.cancelled?.total_sales))} cancel.
+                                            </span>
                                         )}
                                     </div>
                                 </li>

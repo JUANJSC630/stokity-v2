@@ -50,7 +50,7 @@ export default function WholesaleDeleted({ wholesaleSales, filters }: Props) {
                     </Link>
                     <div className="min-w-0">
                         <h1 className="flex items-center gap-2 text-xl leading-tight font-bold sm:text-2xl">
-                            <Trash2 className="size-5 shrink-0 text-red-500" aria-hidden="true" />
+                            <Trash2 className="size-5 shrink-0 text-destructive-foreground" aria-hidden="true" />
                             Pedidos mayoristas eliminados
                         </h1>
                         <p className="text-sm text-muted-foreground">Pedidos cancelados que se archivaron — solo lectura</p>

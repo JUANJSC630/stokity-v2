@@ -599,7 +599,7 @@ export default function TenantShow({
                                 Nombre
                             </label>
                             <input id="edit-name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} className={INPUT} />
-                            {form.errors.name && <p className="text-xs text-red-500">{form.errors.name}</p>}
+                            {form.errors.name && <p className="text-xs text-destructive-foreground">{form.errors.name}</p>}
                         </div>
                         <div className="space-y-1.5">
                             <label htmlFor="edit-slug" className="text-xs font-medium">
@@ -613,7 +613,7 @@ export default function TenantShow({
                                 autoCorrect="off"
                                 className={INPUT}
                             />
-                            {form.errors.slug && <p className="text-xs text-red-500">{form.errors.slug}</p>}
+                            {form.errors.slug && <p className="text-xs text-destructive-foreground">{form.errors.slug}</p>}
                         </div>
                         <div className="space-y-1.5">
                             <label htmlFor="edit-plan" className="text-xs font-medium">
@@ -713,7 +713,7 @@ export default function TenantShow({
                                 onChange={(e) => apiKeyForm.setData('name', e.target.value)}
                                 className={INPUT}
                             />
-                            {apiKeyForm.errors.name && <p className="text-xs text-red-500">{apiKeyForm.errors.name}</p>}
+                            {apiKeyForm.errors.name && <p className="text-xs text-destructive-foreground">{apiKeyForm.errors.name}</p>}
                         </div>
                         <label className="flex min-h-11 items-start gap-3 text-xs">
                             <input
@@ -804,7 +804,9 @@ export default function TenantShow({
                                     onChange={(e) => impersonateForm.setData('password', e.target.value)}
                                     className={INPUT}
                                 />
-                                {impersonateForm.errors.password && <p className="text-xs text-red-500">{impersonateForm.errors.password}</p>}
+                                {impersonateForm.errors.password && (
+                                    <p className="text-xs text-destructive-foreground">{impersonateForm.errors.password}</p>
+                                )}
                             </div>
                         )}
                         <DialogFooter className="sm:items-center">

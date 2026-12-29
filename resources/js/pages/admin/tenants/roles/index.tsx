@@ -198,7 +198,7 @@ export default function AdminTenantRolesIndex({ tenant, roles }: { tenant: { id:
                         <DialogDescription>
                             ¿Eliminar el rol «{roleToDelete?.name}»? Esta acción no se puede deshacer.
                             {roleToDelete && roleToDelete.users_count > 0 && (
-                                <span className="mt-2 block text-red-500">
+                                <span className="mt-2 block text-destructive-foreground">
                                     Tiene {roleToDelete.users_count} usuario(s) asignado(s) — reasígnalos antes de eliminarlo.
                                 </span>
                             )}

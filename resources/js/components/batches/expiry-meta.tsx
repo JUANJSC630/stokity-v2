@@ -47,7 +47,7 @@ export const BAND: Record<ExpiryBand, { label: string; dot: string; chip: string
     green: {
         label: 'Verde',
         dot: 'bg-green-600',
-        chip: 'bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-300',
+        chip: 'bg-green-100 text-green-800 dark:bg-green-950/50 dark:text-green-300',
         text: 'text-green-700 dark:text-green-400',
         bar: 'bg-green-600',
     },

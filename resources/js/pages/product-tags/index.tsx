@@ -173,7 +173,7 @@ export default function ProductTags({ tags, maxPerProduct }: ProductTagsPageProp
                     <DialogContent className="sm:max-w-md">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2">
-                                <AlertTriangle className="size-5 text-red-500" aria-hidden="true" />
+                                <AlertTriangle className="size-5 text-destructive-foreground" aria-hidden="true" />
                                 ¿Eliminar etiqueta?
                             </DialogTitle>
                             <DialogDescription>

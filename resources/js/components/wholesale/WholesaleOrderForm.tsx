@@ -85,14 +85,14 @@ function Field({
             <label htmlFor={id} className="text-xs font-medium">
                 {label}
                 {required && (
-                    <span aria-hidden="true" className="text-red-500">
+                    <span aria-hidden="true" className="text-destructive-foreground">
                         {' '}
                         *
                     </span>
                 )}
             </label>
             {children}
-            {error && <p className="text-xs text-red-500">{error}</p>}
+            {error && <p className="text-xs text-destructive-foreground">{error}</p>}
         </div>
     );
 }

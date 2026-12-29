@@ -18,7 +18,7 @@ export default function VerifyEmail({ status }: { status?: string }) {
             <Head title="Verificar correo" />
 
             {status === 'verification-link-sent' && (
-                <div className="mb-5 rounded-xl bg-green-50 p-3 text-center text-sm font-medium text-green-600">
+                <div className="mb-5 rounded-xl bg-green-50 p-3 text-center text-sm font-medium text-green-700">
                     Enviamos un nuevo enlace de verificación al correo con el que te registraste.
                 </div>
             )}

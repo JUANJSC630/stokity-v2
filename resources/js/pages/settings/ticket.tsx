@@ -234,11 +234,13 @@ function PreviewHeader({ config, business }: { config: TicketConfig; business: B
             >
                 {business.name}
             </div>
-            {config.show_nit && <div style={{ ...mono, color: business.nit ? '#111' : '#aaa' }}>NIT: {business.nit ?? '(no configurado)'}</div>}
+            {config.show_nit && <div style={{ ...mono, color: business.nit ? '#111' : '#6b6b6b' }}>NIT: {business.nit ?? '(no configurado)'}</div>}
             {config.show_address && (
-                <div style={{ ...mono, color: business.address ? '#111' : '#aaa' }}>{business.address ?? '(dirección no configurada)'}</div>
+                <div style={{ ...mono, color: business.address ? '#111' : '#6b6b6b' }}>{business.address ?? '(dirección no configurada)'}</div>
             )}
-            {config.show_phone && <div style={{ ...mono, color: business.phone ? '#111' : '#aaa' }}>Tel: {business.phone ?? '(no configurado)'}</div>}
+            {config.show_phone && (
+                <div style={{ ...mono, color: business.phone ? '#111' : '#6b6b6b' }}>Tel: {business.phone ?? '(no configurado)'}</div>
+            )}
         </div>
     );
 }

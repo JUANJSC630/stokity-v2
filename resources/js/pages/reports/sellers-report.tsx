@@ -68,7 +68,7 @@ function Growth({ value }: { value: number }) {
         <span
             className={cn(
                 'inline-flex items-center gap-1 font-semibold',
-                value >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400',
+                value >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400',
             )}
         >
             <Icon className="size-4" aria-hidden="true" />

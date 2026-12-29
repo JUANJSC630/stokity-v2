@@ -8,13 +8,14 @@ vi.stubGlobal('route', (name: string) => `/${name}`);
 const sale = { id: 1, code: 'V-1', total: 10000, seller: { name: 'Laura Vendedora' }, products: [{ product_id: 1, name: 'Collar', quantity: 2 }] };
 
 describe('PendingSalesAlert', () => {
-    it('shows the name of the seller in a dark colour that does not rely on transparency', () => {
+    it('shows the name of the seller in solid colours, in light and dark, that do not rely on transparency', () => {
         render(<PendingSalesAlert sales={[sale]} total={1} />);
 
         const seller = screen.getByText('Laura Vendedora');
 
-        expect(seller.className).toContain('dark:text-blue-300');
-        expect(seller.className).not.toMatch(/dark:text-blue-\d+\/\d+/);
+        expect(seller.className).toContain('text-blue-700');
+        expect(seller.className).toContain('dark:text-blue-200');
+        expect(seller.className).not.toMatch(/text-blue-\d+\/\d+/);
     });
 
     it('renders nothing without pending sales', () => {

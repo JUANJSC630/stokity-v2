@@ -320,7 +320,7 @@ describe('Reports dashboard', () => {
             sales_summary: { ...dashboard.sales_summary, growth: { sales_count: value, total_amount: 0 } },
         });
         const { unmount } = renderDashboard();
-        expect(screen.getByText('+25%').closest('p')!.className).toContain('text-green-600');
+        expect(screen.getByText('+25%').closest('p')!.className).toContain('text-green-700');
         unmount();
         const { unmount: second } = renderDashboard(withGrowth(-10));
         expect(screen.getByText('-10%').closest('p')!.className).toContain('text-red-600');
@@ -769,8 +769,8 @@ describe('Returns report', () => {
         expect(within(table).getByText('Medio')).toBeInTheDocument();
         expect(within(table).getByText('Bajo')).toBeInTheDocument();
         expect(within(table).getByText('12.00%').className).toContain('text-red-600');
-        expect(within(table).getByText('7.00%').className).toContain('text-orange-600');
-        expect(within(table).getByText('2.00%').className).toContain('text-green-600');
+        expect(within(table).getByText('7.00%').className).toContain('text-orange-700');
+        expect(within(table).getByText('2.00%').className).toContain('text-green-700');
     });
 
     it('lists the reasons and writes "Sin especificar" when there is none', () => {

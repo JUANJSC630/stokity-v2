@@ -73,7 +73,7 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                     aria-label="Des-registrar pago de este mes"
                     title="Des-registrar pago de este mes"
                     onClick={() => setUnregisterTarget(t)}
-                    className={`${ICON} text-amber-600`}
+                    className={`${ICON} text-amber-700`}
                 >
                     <Undo2 className="size-4" aria-hidden="true" />
                 </button>
@@ -84,7 +84,7 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                         aria-label="Registrar pago"
                         title="Registrar pago"
                         onClick={() => setRegisterTemplate(t)}
-                        className={`${ICON} text-green-600`}
+                        className={`${ICON} text-green-700`}
                     >
                         <CheckCircle2 className="size-4" aria-hidden="true" />
                     </button>

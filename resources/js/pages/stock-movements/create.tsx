@@ -182,7 +182,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                 }}
                             />
                             {errors.type && (
-                                <p role="alert" className="text-xs text-red-500 sm:col-span-2">
+                                <p role="alert" className="text-xs text-destructive-foreground sm:col-span-2">
                                     {errors.type}
                                 </p>
                             )}

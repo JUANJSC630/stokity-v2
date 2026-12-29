@@ -190,7 +190,7 @@ export function CategoryTable({ categories, actions, dateLabel, dateOf, showStat
                                         className={cn(
                                             'flex size-9 items-center justify-center rounded-lg hover:bg-muted [&>svg]:size-4',
                                             action.tone === 'danger'
-                                                ? 'text-red-500 hover:text-red-600'
+                                                ? 'text-destructive-foreground hover:text-red-600'
                                                 : 'text-muted-foreground hover:text-foreground',
                                         )}
                                     >

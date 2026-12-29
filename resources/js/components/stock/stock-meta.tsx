@@ -34,8 +34,8 @@ const TYPES: Record<MovementType, TypeStyle> = {
         hint: 'Sale stock sin ser una venta',
         icon: ArrowUpCircle,
         sign: -1,
-        pill: 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
-        marker: 'bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-400',
+        pill: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
+        marker: 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400',
     },
     write_off: {
         label: 'Baja',

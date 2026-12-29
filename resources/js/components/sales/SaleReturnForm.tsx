@@ -219,7 +219,7 @@ export default function SaleReturnForm({ saleId, products, open, onClose, onSucc
                         </div>
                     )}
                     {success && (
-                        <div role="status" className="text-sm text-green-600">
+                        <div role="status" className="text-sm text-green-700">
                             {success}
                         </div>
                     )}

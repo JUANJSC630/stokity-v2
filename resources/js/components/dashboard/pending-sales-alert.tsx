@@ -46,7 +46,7 @@ export function PendingSalesAlert({ sales, total }: PendingSalesAlertProps) {
                         {total} {total === 1 ? 'venta pendiente' : 'ventas pendientes'} —{' '}
                         <span className="font-normal">el stock no se ha descontado todavía</span>
                     </span>
-                    <div className="flex items-center gap-1 rounded-md border border-blue-300 bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                    <div className="flex items-center gap-1 rounded-md border border-blue-300 bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-700 dark:bg-blue-900/40 dark:text-blue-200">
                         <TriangleAlert className="h-3 w-3" />
                         No descuenta inventario
                     </div>
@@ -73,7 +73,7 @@ export function PendingSalesAlert({ sales, total }: PendingSalesAlertProps) {
                             >
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-xs font-semibold text-blue-900 dark:text-blue-100">#{sale.code}</p>
-                                    {sale.seller && <p className="truncate text-xs text-blue-600/70 dark:text-blue-300">{sale.seller.name}</p>}
+                                    {sale.seller && <p className="truncate text-xs text-blue-700 dark:text-blue-200">{sale.seller.name}</p>}
                                     <ul className="mt-1 space-y-0.5">
                                         {sale.products.slice(0, 3).map((p, i) => (
                                             <li key={`${p.product_id}-${i}`} className="truncate text-[11px] text-blue-700 dark:text-blue-300">

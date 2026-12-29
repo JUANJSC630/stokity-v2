@@ -479,7 +479,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                                                     className={cn(
                                                                         'rounded-full px-2 py-0.5 font-medium',
                                                                         p.stock <= 0
-                                                                            ? 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400'
+                                                                            ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400'
                                                                             : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400',
                                                                     )}
                                                                 >
@@ -832,7 +832,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                             {formatCOP(form.data.change_amount || 0)}
                                         </span>
                                     </div>
-                                    {form.errors.change_amount && <p className="text-xs text-red-500">{form.errors.change_amount}</p>}
+                                    {form.errors.change_amount && <p className="text-xs text-destructive-foreground">{form.errors.change_amount}</p>}
                                 </div>
                             </Section>
                         )}
@@ -851,7 +851,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                     maxLength={500}
                                     className="w-full resize-none rounded-lg border border-border/60 bg-white p-3 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:text-sm dark:bg-neutral-800"
                                 />
-                                {form.errors.notes && <p className="mt-1 text-xs text-red-500">{form.errors.notes}</p>}
+                                {form.errors.notes && <p className="mt-1 text-xs text-destructive-foreground">{form.errors.notes}</p>}
                             </div>
                         </Section>
 
@@ -868,7 +868,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                 {discountApplied && (
                                     <div className="flex items-center justify-between gap-4">
                                         <dt className="text-sm text-muted-foreground">Descuento</dt>
-                                        <dd className="text-sm text-red-500 tabular-nums dark:text-red-400">
+                                        <dd className="text-sm text-destructive-foreground tabular-nums dark:text-red-400">
                                             − {formatCOP(form.data.discount_amount)}
                                         </dd>
                                     </div>
@@ -879,8 +879,8 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                         <RollingNumber value={totalValue} format={formatCurrency} />
                                     </dd>
                                 </div>
-                                {form.errors.net && <p className="text-xs text-red-500">{form.errors.net}</p>}
-                                {form.errors.total && <p className="text-xs text-red-500">{form.errors.total}</p>}
+                                {form.errors.net && <p className="text-xs text-destructive-foreground">{form.errors.net}</p>}
+                                {form.errors.total && <p className="text-xs text-destructive-foreground">{form.errors.total}</p>}
                             </dl>
                         </Section>
                     </div>

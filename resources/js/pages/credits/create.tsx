@@ -638,7 +638,9 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                     </div>
                                                 )}
                                                 {initialPayment > cartTotal && (
-                                                    <p className="text-sm text-red-500">El abono no puede superar el total ({cop(cartTotal)})</p>
+                                                    <p className="text-sm text-destructive-foreground">
+                                                        El abono no puede superar el total ({cop(cartTotal)})
+                                                    </p>
                                                 )}
                                             </div>
                                         )}
@@ -683,7 +685,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                         {initialPayment > 0 && (
                                             <div>
                                                 <p className="text-sm text-muted-foreground">Abono inicial</p>
-                                                <p className="font-medium text-emerald-600">{cop(initialPayment)}</p>
+                                                <p className="font-medium text-emerald-700">{cop(initialPayment)}</p>
                                             </div>
                                         )}
                                         {initialPayment > 0 && (

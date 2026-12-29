@@ -92,7 +92,7 @@ const formatNumber = (num: number | null | undefined) => {
 };
 
 const getGrowthColor = (growth: number) => {
-    if (growth > 0) return 'text-green-600 dark:text-green-400';
+    if (growth > 0) return 'text-green-700 dark:text-green-400';
     if (growth < 0) return 'text-red-600 dark:text-red-400';
     return 'text-neutral-600 dark:text-neutral-400';
 };

@@ -297,7 +297,7 @@ export function StockPreview({ type, current, quantity }: { type: MovementType; 
             <span
                 className={cn(
                     'rounded-md px-2 py-1 text-sm font-semibold tabular-nums',
-                    change > 0 ? 'text-emerald-600 dark:text-emerald-400' : change < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground',
+                    change > 0 ? 'text-emerald-700 dark:text-emerald-400' : change < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground',
                 )}
             >
                 {change > 0 ? `+${change.toLocaleString('es-CO')}` : change < 0 ? `−${Math.abs(change).toLocaleString('es-CO')}` : '0'}

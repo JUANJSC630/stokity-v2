@@ -71,7 +71,9 @@ export function AbonoDialog({ open, onClose, credit, hasOpenCashSession }: Dialo
                         <label className={LABEL}>Monto del abono</label>
                         <CurrencyInput value={amount} onChange={setAmount} autoFocus className={`${INPUT_CLASS} h-14 text-xl font-bold sm:h-12`} />
                         {amount > maxAmount && (
-                            <p className="mt-1 text-sm text-red-500">El abono no puede ser mayor al saldo restante de {cop(maxAmount)}</p>
+                            <p className="mt-1 text-sm text-destructive-foreground">
+                                El abono no puede ser mayor al saldo restante de {cop(maxAmount)}
+                            </p>
                         )}
                         <div className="mt-2 flex flex-wrap gap-2">
                             {[10000, 20000, 50000]

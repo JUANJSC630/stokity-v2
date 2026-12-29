@@ -67,7 +67,7 @@ export default function Deleted({ sales, filters }: PageProps) {
                     </Link>
                     <div className="min-w-0">
                         <h1 className="flex items-center gap-2 text-xl leading-tight font-bold sm:text-2xl">
-                            <Trash2 className="size-5 shrink-0 text-red-500" aria-hidden="true" />
+                            <Trash2 className="size-5 shrink-0 text-destructive-foreground" aria-hidden="true" />
                             Ventas eliminadas
                         </h1>
                         <p className="text-sm text-muted-foreground">Historial de ventas eliminadas, solo visible para administradores.</p>

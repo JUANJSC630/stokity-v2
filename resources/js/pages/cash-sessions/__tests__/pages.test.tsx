@@ -140,9 +140,9 @@ describe('Cash history', () => {
             .getAllByRole('row')
             .slice(1)
             .map((row) => within(row).getAllByRole('cell')[7].className);
-        expect(cells[0]).toContain('text-green-600');
+        expect(cells[0]).toContain('text-green-700');
         expect(cells[1]).toContain('text-red-600');
-        expect(cells[2]).toContain('text-amber-600');
+        expect(cells[2]).toContain('text-amber-700');
     });
 
     it('opens a session from its table row', () => {

@@ -97,7 +97,10 @@ export function CategoryConfirmDialog({ open, onOpenChange, title, tone, childre
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <Icon className={cn('size-5', tone === 'danger' ? 'text-red-500' : 'text-[var(--brand-primary)]')} aria-hidden="true" />
+                        <Icon
+                            className={cn('size-5', tone === 'danger' ? 'text-destructive-foreground' : 'text-[var(--brand-primary)]')}
+                            aria-hidden="true"
+                        />
                         {title}
                     </DialogTitle>
                 </DialogHeader>
