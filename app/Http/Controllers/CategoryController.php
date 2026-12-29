@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class CategoryController extends Controller
 {
@@ -82,24 +83,41 @@ class CategoryController extends Controller
     }
 
     /**
-     * Display the specified category.
+     * Display the specified category with the products filed under it.
+     * The product list follows the same rules as the catalog: it needs
+     * products.view and a user tied to one branch only sees that branch.
      */
-    public function show(Category $category)
+    public function show(Request $request, Category $category): Response
     {
-        $category->loadCount('products');
+        $user = $request->user();
+        $canSeeProducts = $user->can('products.view');
+        $products = $category->products();
+
+        if ($user->isRestrictedToOwnBranch()) {
+            $user->branch_id ? $products->where('branch_id', $user->branch_id) : $products->whereRaw('0 = 1');
+        }
 
         return Inertia::render('categories/show', [
-            'category' => $category,
+            'category' => $category->only(['id', 'name', 'description', 'status', 'created_at', 'updated_at']),
+            'productsCount' => $canSeeProducts ? (clone $products)->count() : null,
+            'products' => $canSeeProducts
+                ? $products->select(['id', 'name', 'code', 'stock', 'status', 'type', 'category_id'])
+                    ->orderBy('name')
+                    ->paginate(10, pageName: 'products_page')
+                    ->withQueryString()
+                : null,
         ]);
     }
 
     /**
      * Show the form for editing the specified category.
      */
-    public function edit(Category $category)
+    public function edit(Request $request, Category $category): Response
     {
+        abort_unless($request->user()->can('categories.update'), 403, 'No tienes permisos para editar categorías.');
+
         return Inertia::render('categories/edit', [
-            'category' => $category,
+            'category' => $category->only(['id', 'name', 'description', 'status']),
         ]);
     }
 
@@ -108,7 +126,14 @@ class CategoryController extends Controller
      */
     public function update(CategoryRequest $request, Category $category)
     {
+        abort_unless($request->user()->can('categories.update'), 403, 'No tienes permisos para editar categorías.');
+
         $category->update($request->validated());
+
+        if ($request->query('return_to') === 'show') {
+            return redirect()->route('categories.show', $category)
+                ->with('success', 'Categoría actualizada correctamente.');
+        }
 
         return redirect()->route('categories.index')
             ->with('success', 'Categoría actualizada correctamente.');

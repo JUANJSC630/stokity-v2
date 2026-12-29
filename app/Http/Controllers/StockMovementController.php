@@ -255,16 +255,75 @@ class StockMovementController extends Controller
     /**
      * Display the specified stock movement.
      */
-    public function show(StockMovement $stockMovement): Response
+    public function show(StockMovement $stockMovement, BatchLedger $batches): Response
     {
         $user = Auth::user();
-        abort_if($user->isRestrictedToOwnBranch() && $stockMovement->branch_id !== $user->branch_id, 403, 'No tienes acceso a este movimiento.');
+        abort_if($user->isRestrictedToOwnBranch() && $stockMovement->branch_id !== $user->branch_id, 404);
 
-        $stockMovement->load(['product', 'user', 'branch', 'supplier']);
+        $showLots = $batches->enabled();
+
+        $stockMovement->load([
+            'product' => fn ($query) => $query->withTrashed(),
+            'user' => fn ($query) => $query->withTrashed(),
+            'branch' => fn ($query) => $query->withTrashed(),
+            'supplier' => fn ($query) => $query->withTrashed(),
+        ]);
+
+        if ($showLots) {
+            $stockMovement->load('batchMovements.batch');
+        }
 
         return Inertia::render('stock-movements/show', [
-            'movement' => $stockMovement,
+            'movement' => [
+                ...$stockMovement->only([
+                    'id', 'type', 'quantity', 'previous_stock', 'new_stock',
+                    'reference', 'notes', 'movement_date', 'created_at',
+                ]),
+                'product' => $stockMovement->product?->only(['id', 'name', 'code', 'deleted_at']),
+                'user' => $stockMovement->user?->only(['id', 'name']),
+                'branch' => $stockMovement->branch?->only(['id', 'name']),
+                'supplier' => $stockMovement->supplier?->only(['id', 'name']),
+                'cost' => $user->can('products.view_purchase_price') ? $this->costOf($stockMovement) : null,
+                'lots' => $showLots
+                    ? $stockMovement->batchMovements->map(fn ($lotMovement) => [
+                        'id' => $lotMovement->id,
+                        'batch_number' => $lotMovement->batch?->batch_number,
+                        'expires_at' => $lotMovement->batch?->expires_at?->toDateString(),
+                        'quantity' => $lotMovement->quantity,
+                    ])->values()
+                    : null,
+            ],
         ]);
+    }
+
+    /**
+     * The recorded unit cost and, only where the quantity is a change of stock
+     * (goods received), what that came to. For an adjustment the quantity is the
+     * new total, so a total would be meaningless.
+     *
+     * @return array{unit_cost: string|null, total: string|null}
+     */
+    private function costOf(StockMovement $movement): array
+    {
+        $unitCost = $movement->unit_cost;
+
+        return [
+            'unit_cost' => $unitCost,
+            'total' => $unitCost !== null && $movement->type === 'ingreso' ? $this->multiplyExactly($unitCost, $movement->quantity) : null,
+        ];
+    }
+
+    /**
+     * A two-decimal amount times a whole number, in integer cents so no float
+     * rounding can creep in.
+     */
+    private function multiplyExactly(string $amount, int $times): string
+    {
+        $cents = (int) round((float) $amount * 100) * $times;
+        $sign = $cents < 0 ? '-' : '';
+        $cents = abs($cents);
+
+        return sprintf('%s%d.%02d', $sign, intdiv($cents, 100), $cents % 100);
     }
 
     /**
