@@ -1581,7 +1581,7 @@ export default function PosIndex({
 
                     {/* ── RIGHT: Cart + Payment ── */}
                     <div
-                        className={`min-h-0 w-full flex-1 flex-col overflow-hidden md:w-[360px] md:flex-none lg:w-[420px] ${mobileTab === 'search' ? 'hidden md:flex' : 'flex'}`}
+                        className={`min-h-0 w-full flex-1 flex-col overflow-hidden md:w-[360px] md:flex-none xl:w-[420px] ${mobileTab === 'search' ? 'hidden md:flex' : 'flex'}`}
                     >
                         {/* Client, quotes and clear cart */}
                         <div className="flex items-center gap-2 border-b border-border/60 p-3">
