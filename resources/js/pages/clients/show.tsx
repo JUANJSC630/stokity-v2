@@ -109,7 +109,7 @@ export default function Show({ client, sales, stats, credit = null }: Props) {
                     <Link
                         href={backHref}
                         aria-label={fromSale ? 'Volver a la venta' : 'Volver a clientes'}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
+                        className="flex h-11 touch-target w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
                     >
                         <ChevronLeft className="h-4 w-4" />
                     </Link>
@@ -346,14 +346,14 @@ export default function Show({ client, sales, stats, credit = null }: Props) {
                         <button
                             type="button"
                             onClick={() => setIsDeleteDialogOpen(false)}
-                            className="h-11 rounded-lg border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9"
+                            className="h-11 touch-target rounded-lg border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9"
                         >
                             Cancelar
                         </button>
                         <button
                             type="button"
                             onClick={handleDelete}
-                            className="h-11 rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:opacity-90 sm:h-9"
+                            className="h-11 touch-target rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:opacity-90 sm:h-9"
                         >
                             Eliminar
                         </button>

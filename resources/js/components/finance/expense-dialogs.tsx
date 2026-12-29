@@ -117,14 +117,14 @@ export function RegisterMonthlyExpensesDialog({
                 </div>
 
                 <DialogFooter className="gap-2 sm:gap-2">
-                    <Button variant="outline" onClick={onClose} disabled={submitting} className="h-11 sm:h-10">
+                    <Button variant="outline" onClick={onClose} disabled={submitting} className="h-11 touch-target sm:h-10">
                         Cancelar
                     </Button>
                     <button
                         type="button"
                         onClick={handleSubmit}
                         disabled={submitting}
-                        className="flex h-11 items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         {submitting ? 'Registrando...' : 'Registrar gastos'}
@@ -274,13 +274,13 @@ export function ExpenseFormDialog({
                     )}
 
                     <DialogFooter className="gap-2 sm:gap-2">
-                        <Button type="button" variant="outline" onClick={handleClose} disabled={processing} className="h-11 sm:h-10">
+                        <Button type="button" variant="outline" onClick={handleClose} disabled={processing} className="h-11 touch-target sm:h-10">
                             Cancelar
                         </Button>
                         <button
                             type="submit"
                             disabled={processing}
-                            className="flex h-11 items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             {processing ? 'Guardando...' : isEdit ? editLabel : 'Registrar'}

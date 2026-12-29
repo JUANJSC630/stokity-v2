@@ -34,13 +34,13 @@ export function CashTender({ total, amountPaid, amountDisplay, onAmountTyped, on
                     placeholder="Pago exacto"
                     value={amountDisplay}
                     onChange={(event) => onAmountTyped(event.target.value)}
-                    className="h-12 min-w-0 flex-1 rounded-xl border border-border/60 bg-background px-3 text-right text-xl font-bold tabular-nums placeholder:text-sm placeholder:font-normal focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none lg:h-11"
+                    className="h-12 touch-target min-w-0 flex-1 rounded-xl border border-border/60 bg-background px-3 text-right text-xl font-bold tabular-nums placeholder:text-sm placeholder:font-normal focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none lg:h-11"
                 />
                 <button
                     type="button"
                     onClick={onExact}
                     aria-label={`Pago exacto de ${formatCurrency(total)}`}
-                    className="h-12 shrink-0 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium transition-colors hover:bg-muted lg:h-11"
+                    className="h-12 touch-target shrink-0 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium transition-colors hover:bg-muted lg:h-11"
                 >
                     Exacto
                 </button>
@@ -51,7 +51,7 @@ export function CashTender({ total, amountPaid, amountDisplay, onAmountTyped, on
                         key={bill}
                         type="button"
                         onClick={() => onBill(bill)}
-                        className="h-11 min-w-16 rounded-full border border-border/60 bg-card px-4 text-sm font-medium tabular-nums transition-colors hover:bg-muted lg:h-9"
+                        className="h-11 touch-target min-w-16 rounded-full border border-border/60 bg-card px-4 text-sm font-medium tabular-nums transition-colors hover:bg-muted lg:h-9"
                     >
                         {formatBill(bill)}
                     </button>

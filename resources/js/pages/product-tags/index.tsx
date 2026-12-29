@@ -77,7 +77,7 @@ export default function ProductTags({ tags, maxPerProduct }: ProductTagsPageProp
                     <button
                         type="button"
                         onClick={openCreate}
-                        className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold whitespace-nowrap transition-opacity hover:opacity-90 sm:h-10"
+                        className="flex h-11 touch-target shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold whitespace-nowrap transition-opacity hover:opacity-90 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -109,7 +109,7 @@ export default function ProductTags({ tags, maxPerProduct }: ProductTagsPageProp
                                         type="button"
                                         variant="ghost"
                                         aria-label={`Renombrar ${tag.name}`}
-                                        className="size-11 sm:size-9"
+                                        className="size-11 touch-target sm:size-9"
                                         onClick={() => openEdit(tag)}
                                     >
                                         <Pencil className="size-4" aria-hidden="true" />
@@ -118,7 +118,7 @@ export default function ProductTags({ tags, maxPerProduct }: ProductTagsPageProp
                                         type="button"
                                         variant="ghost"
                                         aria-label={`Eliminar ${tag.name}`}
-                                        className="size-11 text-destructive hover:text-destructive sm:size-9"
+                                        className="size-11 touch-target text-destructive hover:text-destructive sm:size-9"
                                         onClick={() => setDeleting(tag)}
                                     >
                                         <Trash2 className="size-4" aria-hidden="true" />
@@ -153,13 +153,13 @@ export default function ProductTags({ tags, maxPerProduct }: ProductTagsPageProp
                                 />
                             </LabeledField>
                             <DialogFooter className="gap-2 sm:gap-2">
-                                <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={() => setFormOpen(false)}>
+                                <Button type="button" variant="outline" className="h-11 touch-target sm:h-10" onClick={() => setFormOpen(false)}>
                                     Cancelar
                                 </Button>
                                 <button
                                     type="submit"
                                     disabled={form.processing}
-                                    className="flex h-11 items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                                    className="flex h-11 touch-target items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                                     style={{ color: onBrand.hex }}
                                 >
                                     {editing ? 'Guardar cambios' : 'Crear etiqueta'}
@@ -173,7 +173,7 @@ export default function ProductTags({ tags, maxPerProduct }: ProductTagsPageProp
                     <DialogContent className="sm:max-w-md">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2">
-                                <AlertTriangle className="size-5 text-red-500" aria-hidden="true" />
+                                <AlertTriangle className="size-5 text-destructive-foreground" aria-hidden="true" />
                                 ¿Eliminar etiqueta?
                             </DialogTitle>
                             <DialogDescription>
@@ -186,10 +186,10 @@ export default function ProductTags({ tags, maxPerProduct }: ProductTagsPageProp
                             </DialogDescription>
                         </DialogHeader>
                         <DialogFooter className="gap-2 sm:gap-2">
-                            <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={() => setDeleting(null)}>
+                            <Button type="button" variant="outline" className="h-11 touch-target sm:h-10" onClick={() => setDeleting(null)}>
                                 Cancelar
                             </Button>
-                            <Button type="button" variant="destructive" className="h-11 sm:h-10" onClick={confirmDelete}>
+                            <Button type="button" variant="destructive" className="h-11 touch-target sm:h-10" onClick={confirmDelete}>
                                 Eliminar
                             </Button>
                         </DialogFooter>

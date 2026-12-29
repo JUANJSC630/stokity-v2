@@ -191,11 +191,23 @@ export default function SaleReturnForm({ saleId, products, open, onClose, onSucc
                         {canReturnSomething && (
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
                                 {formProducts.some((p) => p.returnQuantity > 0) && (
-                                    <Button type="button" variant="outline" className="h-11 sm:h-9" onClick={handleClearAll} disabled={loading}>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="h-11 touch-target sm:h-9"
+                                        onClick={handleClearAll}
+                                        disabled={loading}
+                                    >
                                         Limpiar todo
                                     </Button>
                                 )}
-                                <Button type="button" variant="outline" className="h-11 sm:h-9" onClick={handleReturnAll} disabled={loading}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="h-11 touch-target sm:h-9"
+                                    onClick={handleReturnAll}
+                                    disabled={loading}
+                                >
                                     Devolver todo
                                 </Button>
                             </div>
@@ -219,21 +231,21 @@ export default function SaleReturnForm({ saleId, products, open, onClose, onSucc
                         </div>
                     )}
                     {success && (
-                        <div role="status" className="text-sm text-green-600">
+                        <div role="status" className="text-sm text-green-700">
                             {success}
                         </div>
                     )}
                     <DialogFooter className="gap-2 sm:gap-2">
                         {success ? (
-                            <Button type="button" variant="outline" className="h-11 sm:h-9" onClick={handleClose}>
+                            <Button type="button" variant="outline" className="h-11 touch-target sm:h-9" onClick={handleClose}>
                                 Cerrar
                             </Button>
                         ) : (
                             <>
-                                <Button type="button" variant="outline" className="h-11 sm:h-9" onClick={handleClose} disabled={loading}>
+                                <Button type="button" variant="outline" className="h-11 touch-target sm:h-9" onClick={handleClose} disabled={loading}>
                                     Cancelar
                                 </Button>
-                                <Button type="submit" className="h-11 sm:h-9" disabled={loading}>
+                                <Button type="submit" className="h-11 touch-target sm:h-9" disabled={loading}>
                                     Registrar devolución
                                 </Button>
                             </>

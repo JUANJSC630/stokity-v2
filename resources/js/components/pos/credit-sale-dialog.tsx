@@ -3,6 +3,7 @@ import { INPUT_CLASS } from '@/components/sales/form-fields';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
+import { creditDueDateError } from '@/lib/credit-due-date';
 import { formatCurrency, toDateInput } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -59,6 +60,7 @@ export function CreditSaleDialog({
 }: CreditSaleDialogProps) {
     const onBrand = useOnBrandColor();
     const today = toDateInput();
+    const dueDateError = creditDueDateError(type, dueDate, today);
 
     return (
         <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -118,9 +120,17 @@ export function CreditSaleDialog({
                                 type="date"
                                 value={dueDate}
                                 min={today}
+                                required={type === 'due_date'}
+                                aria-invalid={dueDateError !== null}
+                                aria-describedby={dueDateError ? 'credit-due-error' : undefined}
                                 onChange={(event) => onDueDateChange(event.target.value)}
-                                className={INPUT_CLASS}
+                                className={cn(INPUT_CLASS, dueDateError && 'border-red-600 dark:border-red-400')}
                             />
+                            {dueDateError && (
+                                <p id="credit-due-error" role="alert" className="mt-1 text-xs text-red-700 dark:text-red-400">
+                                    {dueDateError}
+                                </p>
+                            )}
                         </div>
                     )}
                     {type !== 'hold' && (
@@ -132,7 +142,9 @@ export function CreditSaleDialog({
                                 className={INPUT_CLASS}
                                 aria-label="Abono inicial"
                             />
-                            {initialPayment > total && <p className="mt-1 text-xs text-red-500">El abono no puede ser mayor al total del crédito.</p>}
+                            {initialPayment > total && (
+                                <p className="mt-1 text-xs text-destructive-foreground">El abono no puede ser mayor al total del crédito.</p>
+                            )}
                             {initialPayment > 0 && (
                                 <div className="mt-3">
                                     <label className={LABEL}>Método de pago del abono</label>
@@ -189,7 +201,7 @@ export function CreditSaleDialog({
                     <button
                         type="button"
                         onClick={onConfirm}
-                        disabled={submitting || initialPayment > total}
+                        disabled={submitting || initialPayment > total || dueDateError !== null}
                         className="h-12 rounded-xl bg-[var(--brand-primary)] text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-40"
                         style={{ color: onBrand.hex }}
                     >

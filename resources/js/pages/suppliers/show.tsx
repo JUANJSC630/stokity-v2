@@ -141,7 +141,7 @@ export default function Show({ supplier, movements, totalCost, filters }: PagePr
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
                     <Link
                         href={route('suppliers.edit', supplier.id)}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         <Pencil className="size-4" aria-hidden="true" />
@@ -163,7 +163,7 @@ export default function Show({ supplier, movements, totalCost, filters }: PagePr
                         type="button"
                         variant="outline"
                         onClick={handleDelete}
-                        className="h-11 gap-2 rounded-xl border-red-200 px-4 text-red-600 hover:bg-red-50 hover:text-red-700 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                        className="h-11 touch-target gap-2 rounded-xl border-red-200 px-4 text-red-600 hover:bg-red-50 hover:text-red-700 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
                     >
                         <Trash2 className="size-4" aria-hidden="true" />
                         Eliminar
@@ -299,13 +299,18 @@ export default function Show({ supplier, movements, totalCost, filters }: PagePr
                                 <Button
                                     type="button"
                                     onClick={applyDateFilter}
-                                    className="h-11 bg-[var(--brand-primary)] hover:bg-[var(--brand-primary)] hover:opacity-90 sm:h-9"
+                                    className="h-11 touch-target bg-[var(--brand-primary)] hover:bg-[var(--brand-primary)] hover:opacity-90 sm:h-9"
                                     style={{ color: onBrand.hex }}
                                 >
                                     Filtrar
                                 </Button>
                                 {(filters.start_date || filters.end_date) && (
-                                    <Button type="button" variant="ghost" onClick={clearFilter} className="h-11 text-muted-foreground sm:h-9">
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        onClick={clearFilter}
+                                        className="h-11 touch-target text-muted-foreground sm:h-9"
+                                    >
                                         Limpiar
                                     </Button>
                                 )}

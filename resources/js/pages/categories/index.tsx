@@ -188,7 +188,7 @@ export default function Categories({ categories, filters = { search: '' } }: Cat
                         {can('categories.delete') && (
                             <Link
                                 href="/categories/trashed"
-                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
+                                className="flex h-11 touch-target shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
                             >
                                 <Trash2 className="size-4" aria-hidden="true" />
                                 <span className="hidden sm:inline">Categorías Eliminadas</span>
@@ -199,7 +199,7 @@ export default function Categories({ categories, filters = { search: '' } }: Cat
                             <button
                                 type="button"
                                 onClick={openCreateModal}
-                                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10 sm:flex-none"
+                                className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10 sm:flex-none"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Plus className="size-4" aria-hidden="true" />

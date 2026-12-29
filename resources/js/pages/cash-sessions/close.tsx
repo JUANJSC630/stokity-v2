@@ -254,7 +254,7 @@ export default function CashSessionClose({
                                 </div>
                             )}
                             {form.errors.closing_amount_declared && (
-                                <p role="alert" className="text-xs text-red-500">
+                                <p role="alert" className="text-xs text-destructive-foreground">
                                     {form.errors.closing_amount_declared}
                                 </p>
                             )}
@@ -281,14 +281,14 @@ export default function CashSessionClose({
                             <button
                                 type="button"
                                 onClick={() => router.visit(route('pos.index'))}
-                                className="flex h-11 items-center justify-center rounded-xl border border-border/60 px-4 text-sm text-muted-foreground hover:bg-muted sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center rounded-xl border border-border/60 px-4 text-sm text-muted-foreground hover:bg-muted sm:h-10"
                             >
                                 Cancelar
                             </button>
                             <button
                                 type="submit"
                                 disabled={form.processing || nothingCounted}
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-50 sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-50 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 {form.processing && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}

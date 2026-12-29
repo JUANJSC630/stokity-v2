@@ -1,6 +1,5 @@
+import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { ArrowDownCircle, ArrowUpCircle, Equal, RotateCcw, Trash2, type LucideIcon } from 'lucide-react';
 
 export type MovementType = 'ingreso' | 'out' | 'adjustment' | 'write_off' | 'supplier_return';
@@ -35,8 +34,8 @@ const TYPES: Record<MovementType, TypeStyle> = {
         hint: 'Sale stock sin ser una venta',
         icon: ArrowUpCircle,
         sign: -1,
-        pill: 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
-        marker: 'bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-400',
+        pill: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
+        marker: 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400',
     },
     write_off: {
         label: 'Baja',
@@ -109,7 +108,7 @@ export const stockAfter = (type: string, current: number, quantity: number): num
     return quantity;
 };
 
-export const formatMovementDate = (date: string): string => format(new Date(date), 'dd/MM/yyyy HH:mm', { locale: es });
+export const formatMovementDate = (date: string): string => formatDateTime(date);
 
 export function MovementTypePill({ type, className }: { type: string; className?: string }) {
     const style = typeStyle(type);

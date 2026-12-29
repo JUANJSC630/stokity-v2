@@ -74,7 +74,7 @@ export default function SuperAdminsIndex({ superAdmins }: { superAdmins: SuperAd
                     </div>
                     <Link
                         href="/admin/super-admins/create"
-                        className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 sm:h-9 sm:px-3 sm:text-xs"
+                        className="flex h-11 touch-target items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 sm:h-9 sm:px-3 sm:text-xs"
                     >
                         <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         Nuevo super admin

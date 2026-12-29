@@ -173,7 +173,7 @@ export default function ProductShow({ product, sameIngredientProducts, lots }: P
                             {canAll(['products.create', 'products.update']) && (
                                 <Link
                                     href={`/products/${product.id}/edit`}
-                                    className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:col-span-1 sm:h-10"
+                                    className="col-span-2 flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:col-span-1 sm:h-10"
                                     style={{ color: onBrand.hex }}
                                 >
                                     <Pencil className="size-4" aria-hidden="true" />
@@ -304,7 +304,7 @@ export default function ProductShow({ product, sameIngredientProducts, lots }: P
                                     <button
                                         type="button"
                                         onClick={downloadQr}
-                                        className="-ml-3 flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-[var(--brand-primary)] hover:bg-muted sm:h-9"
+                                        className="-ml-3 flex h-11 touch-target items-center gap-2 rounded-xl px-3 text-sm font-medium text-[var(--brand-primary)] hover:bg-muted sm:h-9"
                                     >
                                         <Download className="size-4" aria-hidden="true" />
                                         Descargar PNG

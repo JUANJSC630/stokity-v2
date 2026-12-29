@@ -189,7 +189,7 @@ export default function FinancesIndex({
 
     const netProfitPositive = (netProfit ?? 0) >= 0;
     const showReceivables = receivables > 0 || activeCreditsCount > 0;
-    const tone = netProfitPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
+    const tone = netProfitPositive ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400';
     const Trend = netProfitPositive ? TrendingUp : TrendingDown;
 
     return (
@@ -277,7 +277,7 @@ export default function FinancesIndex({
                         <button
                             type="button"
                             onClick={() => applyFilters()}
-                            className="flex h-11 w-full items-center justify-center rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold sm:h-9 sm:w-auto"
+                            className="flex h-11 touch-target w-full items-center justify-center rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold sm:h-9 sm:w-auto"
                             style={{ color: onBrand.hex }}
                         >
                             Aplicar
@@ -325,7 +325,7 @@ export default function FinancesIndex({
                     {grossProfit !== null && (
                         <Kpi
                             label="Ganancia bruta"
-                            tone="text-green-600 dark:text-green-400"
+                            tone="text-green-700 dark:text-green-400"
                             hint={
                                 <span className="inline-block rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-700 dark:bg-green-950/50 dark:text-green-300">
                                     {(grossMarginPct ?? 0).toFixed(1)}% de margen
@@ -337,7 +337,7 @@ export default function FinancesIndex({
                     )}
                     <Kpi
                         label="Gastos"
-                        tone="text-orange-600 dark:text-orange-400"
+                        tone="text-orange-700 dark:text-orange-400"
                         hint={`Gastos operativos • ${expenses.length} registro${expenses.length !== 1 ? 's' : ''}`}
                     >
                         <RollingNumber value={totalExpenses} format={formatPesos} intro />
@@ -350,7 +350,10 @@ export default function FinancesIndex({
                                 <>
                                     {activeCreditsCount} crédito{activeCreditsCount !== 1 ? 's' : ''} activo{activeCreditsCount !== 1 ? 's' : ''}
                                     {' — '}
-                                    <a href="/credits" className="font-medium text-purple-600 hover:underline dark:text-purple-400">
+                                    <a
+                                        href="/credits"
+                                        className="inline-flex touch-target items-center font-medium text-purple-700 hover:underline dark:text-purple-400"
+                                    >
                                         Ver créditos
                                     </a>
                                 </>
@@ -465,7 +468,7 @@ export default function FinancesIndex({
                                     <div className="min-w-0">
                                         <p className="flex items-center gap-2 font-medium">
                                             {entry.href ? (
-                                                <Link href={entry.href} className="hover:underline">
+                                                <Link href={entry.href} className="inline-flex touch-target items-center hover:underline">
                                                     {entry.title}
                                                 </Link>
                                             ) : (
@@ -511,7 +514,7 @@ export default function FinancesIndex({
                         <button
                             type="button"
                             onClick={() => setShowCreateModal(true)}
-                            className="flex h-11 items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-9"
+                            className="flex h-11 touch-target items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-9"
                             style={{ color: onBrand.hex }}
                         >
                             <Plus className="size-4" aria-hidden="true" />
@@ -531,7 +534,7 @@ export default function FinancesIndex({
                             <button
                                 type="button"
                                 onClick={() => setShowMonthlyModal(true)}
-                                className="flex h-11 items-center justify-center rounded-xl border border-amber-300 px-4 text-sm font-medium text-amber-800 hover:bg-amber-100 sm:h-9 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                                className="flex h-11 touch-target items-center justify-center rounded-xl border border-amber-300 px-4 text-sm font-medium text-amber-800 hover:bg-amber-100 sm:h-9 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/40"
                             >
                                 Registrar
                             </button>
@@ -544,7 +547,7 @@ export default function FinancesIndex({
                             <button
                                 type="button"
                                 onClick={() => setShowCreateModal(true)}
-                                className="flex h-11 items-center gap-2 rounded-xl border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
+                                className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
                             >
                                 <Plus className="size-4" aria-hidden="true" />
                                 Registrar primer gasto

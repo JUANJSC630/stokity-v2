@@ -41,7 +41,7 @@ export default function CreateRole({ permissionsByModule }: { permissionsByModul
                         <ArrowLeft className="size-4" aria-hidden="true" />
                     </Link>
                     <div className="min-w-0">
-                        <h3 className="text-base font-semibold">Nuevo rol</h3>
+                        <h2 className="text-base font-semibold">Nuevo rol</h2>
                         <p className="text-sm text-muted-foreground">Define un nombre, el alcance de datos y qué puede hacer</p>
                     </div>
                 </div>

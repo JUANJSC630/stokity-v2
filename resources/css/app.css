@@ -118,7 +118,7 @@
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
+    --muted-foreground: oklch(0.5 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
@@ -513,5 +513,31 @@ input:-webkit-autofill:active {
 
     .btn-auth:hover:not(:disabled) {
         transform: none;
+    }
+}
+
+/*
+ * One shared rule for every control that shrinks on a desktop: a finger or a tablet needs 44 px (below 1024 px, or
+ * with a coarse pointer at any width). The desktop with a mouse keeps its dense size. Links that sit in text use
+ * `touch-link` together with `block` or `inline-block`. A checkbox grows to 24 px (never an overlay that reaches its neighbours).
+ */
+@utility touch-target {
+    @media (pointer: coarse), (max-width: 1023.98px) {
+        min-height: 2.75rem;
+        min-width: 2.75rem;
+    }
+}
+
+@utility touch-check {
+    @media (pointer: coarse), (max-width: 1023.98px) {
+        min-width: 1.5rem;
+        min-height: 1.5rem;
+    }
+}
+
+@utility touch-link {
+    @media (pointer: coarse), (max-width: 1023.98px) {
+        min-height: 2.75rem;
+        line-height: 2.75rem;
     }
 }

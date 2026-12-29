@@ -20,7 +20,7 @@ function PrimaryButton({ children, disabled }: { children: React.ReactNode; disa
         <button
             type="submit"
             disabled={disabled}
-            className="flex h-11 items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+            className="flex h-11 touch-target items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
             style={{ color: onBrand.hex }}
         >
             {children}
@@ -195,7 +195,7 @@ export function TemplateFormDialog({
                     )}
 
                     <DialogFooter className="gap-2 sm:gap-2">
-                        <Button type="button" variant="outline" onClick={handleClose} disabled={processing} className="h-11 sm:h-10">
+                        <Button type="button" variant="outline" onClick={handleClose} disabled={processing} className="h-11 touch-target sm:h-10">
                             Cancelar
                         </Button>
                         <PrimaryButton disabled={processing}>
@@ -286,7 +286,7 @@ export function QuickRegisterDialog({
                     )}
 
                     <DialogFooter className="gap-2 sm:gap-2">
-                        <Button type="button" variant="outline" onClick={handleClose} disabled={processing} className="h-11 sm:h-10">
+                        <Button type="button" variant="outline" onClick={handleClose} disabled={processing} className="h-11 touch-target sm:h-10">
                             Cancelar
                         </Button>
                         <PrimaryButton disabled={processing}>{processing ? 'Registrando...' : 'Registrar pago'}</PrimaryButton>
@@ -323,10 +323,10 @@ export function ConfirmActionDialog({
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
                 <DialogFooter className="gap-2 sm:gap-2">
-                    <Button variant="outline" onClick={onCancel} className="h-11 sm:h-10">
+                    <Button variant="outline" onClick={onCancel} className="h-11 touch-target sm:h-10">
                         Cancelar
                     </Button>
-                    <Button variant={destructive ? 'destructive' : 'default'} onClick={onConfirm} className="h-11 sm:h-10">
+                    <Button variant={destructive ? 'destructive' : 'default'} onClick={onConfirm} className="h-11 touch-target sm:h-10">
                         {confirmLabel}
                     </Button>
                 </DialogFooter>

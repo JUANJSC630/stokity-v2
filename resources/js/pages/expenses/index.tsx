@@ -117,7 +117,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                     <button
                         type="button"
                         onClick={clearFilters}
-                        className="flex h-11 items-center rounded-xl border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
+                        className="flex h-11 touch-target items-center rounded-xl border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
                     >
                         Limpiar filtros
                     </button>
@@ -129,7 +129,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                     <button
                         type="button"
                         onClick={() => setShowCreateModal(true)}
-                        className="flex h-11 items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold sm:h-9"
+                        className="flex h-11 touch-target items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold sm:h-9"
                         style={{ color: onBrand.hex }}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -202,7 +202,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                             <button
                                 type="button"
                                 onClick={() => setShowRegisterModal(true)}
-                                className="flex h-11 items-center justify-center rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
                             >
                                 Registrar gastos fijos
                             </button>
@@ -210,7 +210,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                         <button
                             type="button"
                             onClick={() => setShowCreateModal(true)}
-                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             <Plus className="size-4" aria-hidden="true" />
@@ -231,7 +231,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                         <button
                             type="button"
                             onClick={() => setShowRegisterModal(true)}
-                            className="flex h-11 items-center justify-center rounded-xl border border-amber-300 px-4 text-sm font-medium text-amber-800 hover:bg-amber-100 sm:h-9 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                            className="flex h-11 touch-target items-center justify-center rounded-xl border border-amber-300 px-4 text-sm font-medium text-amber-800 hover:bg-amber-100 sm:h-9 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/40"
                         >
                             Registrar ahora
                         </button>
@@ -342,7 +342,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                                 <button
                                     type="button"
                                     onClick={applyFilters}
-                                    className="flex h-11 flex-1 items-center justify-center rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold sm:h-9 sm:flex-none"
+                                    className="flex h-11 touch-target flex-1 items-center justify-center rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold sm:h-9 sm:flex-none"
                                     style={{ color: onBrand.hex }}
                                 >
                                     Filtrar
@@ -350,7 +350,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                                 <button
                                     type="button"
                                     onClick={clearFilters}
-                                    className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9 sm:flex-none"
+                                    className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9 sm:flex-none"
                                 >
                                     <X className="size-4" aria-hidden="true" />
                                     Limpiar
@@ -364,7 +364,7 @@ export default function ExpensesIndex({ expenses, pendingTemplates, categories, 
                     <div className="grid grid-cols-2 gap-3">
                         <div className="rounded-2xl border border-border/60 bg-card p-4">
                             <p className="text-xs text-muted-foreground">Total mostrado:</p>
-                            <p className="mt-1 text-xl font-bold text-orange-600 tabular-nums sm:text-2xl dark:text-orange-400">
+                            <p className="mt-1 text-xl font-bold text-orange-700 tabular-nums sm:text-2xl dark:text-orange-400">
                                 <RollingNumber value={shownTotal} format={formatPesos} intro />
                             </p>
                         </div>

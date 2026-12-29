@@ -159,7 +159,7 @@ export default function Edit({ sale, branches, clients, sellers, annuls_invoice:
                     <Link
                         href={route('sales.show', sale.id)}
                         aria-label="Volver a la venta"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
+                        className="flex h-11 touch-target w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
                     >
                         <ChevronLeft className="h-4 w-4" />
                     </Link>
@@ -294,21 +294,21 @@ export default function Edit({ sale, branches, clients, sellers, annuls_invoice:
                         type="button"
                         onClick={() => setIsDeleteDialogOpen(true)}
                         aria-label="Eliminar venta"
-                        className="mr-auto flex h-11 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-card px-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-9 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+                        className="mr-auto flex h-11 touch-target items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-card px-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-9 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
                     >
                         <Trash2 className="size-4" aria-hidden="true" />
                         <span className="hidden sm:inline">Eliminar</span>
                     </button>
                     <Link
                         href={route('sales.show', sale.id)}
-                        className="flex h-11 items-center justify-center rounded-lg border border-border/60 bg-card px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted sm:h-9"
+                        className="flex h-11 touch-target items-center justify-center rounded-lg border border-border/60 bg-card px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted sm:h-9"
                     >
                         Cancelar
                     </Link>
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-5 text-sm font-medium transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50 sm:h-9"
+                        className="flex h-11 touch-target items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-5 text-sm font-medium transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50 sm:h-9"
                         style={{ color: onBrand.hex }}
                     >
                         <Save className="size-4" aria-hidden="true" />
@@ -339,7 +339,7 @@ export default function Edit({ sale, branches, clients, sellers, annuls_invoice:
                         <button
                             type="button"
                             onClick={() => setIsDeleteDialogOpen(false)}
-                            className="h-11 rounded-lg border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9"
+                            className="h-11 touch-target rounded-lg border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9"
                         >
                             Cancelar
                         </button>

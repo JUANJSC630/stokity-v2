@@ -17,9 +17,9 @@ export type DifferenceTone = 'balanced' | 'short' | 'over';
 export const differenceTone = (value: number): DifferenceTone => (value === 0 ? 'balanced' : value < 0 ? 'short' : 'over');
 
 const TONE_TEXT: Record<DifferenceTone, string> = {
-    balanced: 'text-green-600 dark:text-green-400',
+    balanced: 'text-green-700 dark:text-green-400',
     short: 'text-red-600 dark:text-red-400',
-    over: 'text-amber-600 dark:text-amber-400',
+    over: 'text-amber-700 dark:text-amber-400',
 };
 
 const TONE_WORD: Record<DifferenceTone, string> = { balanced: 'Cuadra', short: 'Faltante', over: 'Sobrante' };

@@ -27,6 +27,13 @@ const buttonVariants = cva(
         icon: "size-9",
       },
     },
+    compoundVariants: [
+      {
+        variant: ["default", "destructive", "outline", "secondary", "ghost"],
+        size: ["default", "lg"],
+        className: "touch-target",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

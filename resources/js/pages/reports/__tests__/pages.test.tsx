@@ -320,7 +320,7 @@ describe('Reports dashboard', () => {
             sales_summary: { ...dashboard.sales_summary, growth: { sales_count: value, total_amount: 0 } },
         });
         const { unmount } = renderDashboard();
-        expect(screen.getByText('+25%').closest('p')!.className).toContain('text-green-600');
+        expect(screen.getByText('+25%').closest('p')!.className).toContain('text-green-700');
         unmount();
         const { unmount: second } = renderDashboard(withGrowth(-10));
         expect(screen.getByText('-10%').closest('p')!.className).toContain('text-red-600');
@@ -559,7 +559,7 @@ describe('Sales detail report', () => {
         renderDetail();
 
         const rows = within(screen.getByRole('table')).getAllByRole('row');
-        expect(text(rows[2])).toContain('2026-10-01');
+        expect(text(rows[2])).toContain('1 de oct de 2026');
         expect(text(rows[2])).toContain('$ 4.000.000');
         expect(screen.queryByText('2 cancel.')).toBeNull();
     });
@@ -769,8 +769,8 @@ describe('Returns report', () => {
         expect(within(table).getByText('Medio')).toBeInTheDocument();
         expect(within(table).getByText('Bajo')).toBeInTheDocument();
         expect(within(table).getByText('12.00%').className).toContain('text-red-600');
-        expect(within(table).getByText('7.00%').className).toContain('text-orange-600');
-        expect(within(table).getByText('2.00%').className).toContain('text-green-600');
+        expect(within(table).getByText('7.00%').className).toContain('text-orange-700');
+        expect(within(table).getByText('2.00%').className).toContain('text-green-700');
     });
 
     it('lists the reasons and writes "Sin especificar" when there is none', () => {

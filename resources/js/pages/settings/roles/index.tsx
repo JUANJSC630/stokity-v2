@@ -61,7 +61,7 @@ export default function RolesIndex({ roles }: { roles: RoleRow[] }) {
                     type="button"
                     aria-label="Eliminar"
                     title="Eliminar"
-                    className={cn(iconButton, 'text-red-500 hover:text-red-600')}
+                    className={cn(iconButton, 'text-destructive-foreground hover:text-red-600')}
                     onClick={() => setRoleToDelete(role)}
                 >
                     <Trash2 className="size-4" />
@@ -90,12 +90,12 @@ export default function RolesIndex({ roles }: { roles: RoleRow[] }) {
             <SettingsLayout wide>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h3 className="text-base font-semibold">Roles y permisos</h3>
+                        <h2 className="text-base font-semibold">Roles y permisos</h2>
                         <p className="text-sm text-muted-foreground">Crea roles personalizados y decide qué puede hacer cada uno</p>
                     </div>
                     <Link
                         href={route('settings.roles.create')}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -164,7 +164,7 @@ export default function RolesIndex({ roles }: { roles: RoleRow[] }) {
                         <DialogDescription>
                             ¿Eliminar el rol <strong>{roleToDelete?.name}</strong>? Esta acción no se puede deshacer.
                             {roleToDelete && roleToDelete.users_count > 0 && (
-                                <span className="mt-2 block text-red-500">
+                                <span className="mt-2 block text-destructive-foreground">
                                     Tiene {roleToDelete.users_count} usuario(s) asignado(s) — reasígnalos antes de eliminarlo.
                                 </span>
                             )}

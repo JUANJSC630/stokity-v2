@@ -234,11 +234,13 @@ function PreviewHeader({ config, business }: { config: TicketConfig; business: B
             >
                 {business.name}
             </div>
-            {config.show_nit && <div style={{ ...mono, color: business.nit ? '#111' : '#aaa' }}>NIT: {business.nit ?? '(no configurado)'}</div>}
+            {config.show_nit && <div style={{ ...mono, color: business.nit ? '#111' : '#6b6b6b' }}>NIT: {business.nit ?? '(no configurado)'}</div>}
             {config.show_address && (
-                <div style={{ ...mono, color: business.address ? '#111' : '#aaa' }}>{business.address ?? '(dirección no configurada)'}</div>
+                <div style={{ ...mono, color: business.address ? '#111' : '#6b6b6b' }}>{business.address ?? '(dirección no configurada)'}</div>
             )}
-            {config.show_phone && <div style={{ ...mono, color: business.phone ? '#111' : '#aaa' }}>Tel: {business.phone ?? '(no configurado)'}</div>}
+            {config.show_phone && (
+                <div style={{ ...mono, color: business.phone ? '#111' : '#6b6b6b' }}>Tel: {business.phone ?? '(no configurado)'}</div>
+            )}
         </div>
     );
 }
@@ -555,7 +557,7 @@ export default function TicketSettings({ config, business }: Props) {
             <Head title="Plantilla del ticket" />
             <SettingsLayout wide>
                 <div>
-                    <h3 className="text-base font-semibold">Plantilla del ticket</h3>
+                    <h2 className="text-base font-semibold">Plantilla del ticket</h2>
                     <p className="text-sm text-muted-foreground">Personaliza el diseño del recibo térmico de venta y devolución</p>
                 </div>
 
@@ -706,7 +708,7 @@ export default function TicketSettings({ config, business }: Props) {
                             <button
                                 type="submit"
                                 disabled={processing}
-                                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                                className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Save className="size-4" aria-hidden="true" />
@@ -716,7 +718,7 @@ export default function TicketSettings({ config, business }: Props) {
                                 type="button"
                                 disabled={printing || printer.status !== 'connected'}
                                 onClick={handleTestPrint}
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:h-10"
                                 title={printer.status !== 'connected' ? 'QZ Tray no conectado' : undefined}
                             >
                                 <Printer className="size-4" aria-hidden="true" />

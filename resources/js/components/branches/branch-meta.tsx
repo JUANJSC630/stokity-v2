@@ -24,7 +24,7 @@ export function BranchStatusPill({ active, className }: { active: boolean; class
                 'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap',
                 active
                     ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                    : 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-300',
+                    : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300',
                 className,
             )}
         >

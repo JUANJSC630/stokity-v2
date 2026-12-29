@@ -23,7 +23,7 @@ interface TopProductsProps {
 const RANK_COLORS = [
     'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
     'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
-    'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-400',
+    'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
 ];
 
 export function TopProducts({ products }: TopProductsProps) {
@@ -33,7 +33,7 @@ export function TopProducts({ products }: TopProductsProps) {
         <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-none">
             <CardHeader className="px-4 pt-4 pb-2 md:px-5">
                 <CardTitle className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                    <TrendingUp className="h-3.5 w-3.5 text-emerald-500" />
+                    <TrendingUp className="h-3.5 w-3.5 text-emerald-700" />
                     Más Vendidos
                 </CardTitle>
             </CardHeader>

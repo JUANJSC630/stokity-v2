@@ -29,7 +29,7 @@ interface MovementListProps {
 
 const quantityTone = (type: string) => {
     const { sign } = typeStyle(type);
-    return sign > 0 ? 'text-emerald-600 dark:text-emerald-400' : sign < 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400';
+    return sign > 0 ? 'text-emerald-700 dark:text-emerald-400' : sign < 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400';
 };
 
 function StockChange({ previous, next }: { previous: number; next: number }) {
@@ -55,7 +55,7 @@ function ProductName({ movement, className }: { movement: MovementRow; className
         );
     }
     return (
-        <Link href={`/products/${product.id}`} className={cn('hover:underline', className)}>
+        <Link href={`/products/${product.id}`} className={cn('inline-flex touch-target items-center hover:underline', className)}>
             {product.code} - {product.name}
         </Link>
     );

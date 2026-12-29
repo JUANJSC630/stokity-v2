@@ -3,7 +3,7 @@ import { type ReportFilters, type ReportUser, useReportFilters } from '@/compone
 import { Section } from '@/components/sales/form-fields';
 import { Badge } from '@/components/ui/badge';
 import AppLayout from '@/layouts/app-layout';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDateOnly, formatDateTime } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 import { AlertTriangle, RotateCcw, TrendingUp } from 'lucide-react';
@@ -62,12 +62,15 @@ function SaleLinkCell({ ret }: { ret: ReturnDetail }) {
             {ret.sale_deleted ? (
                 <Link
                     href={route('sales.deleted.show', ret.sale_id)}
-                    className="font-medium text-muted-foreground [text-decoration-line:underline_line-through] underline-offset-2 hover:opacity-80"
+                    className="inline-flex touch-target items-center font-medium text-muted-foreground [text-decoration-line:underline_line-through] underline-offset-2 hover:opacity-80"
                 >
                     #{ret.sale_code}
                 </Link>
             ) : (
-                <Link href={route('sales.show', ret.sale_id)} className="font-medium text-primary underline underline-offset-2 hover:opacity-80">
+                <Link
+                    href={route('sales.show', ret.sale_id)}
+                    className="inline-flex touch-target items-center font-medium text-primary underline underline-offset-2 hover:opacity-80"
+                >
                     #{ret.sale_code}
                 </Link>
             )}
@@ -103,8 +106,8 @@ const formatPercentage = (value: number) => {
 
 const getReturnRateColor = (rate: number) => {
     if (rate > 10) return 'text-red-600 dark:text-red-400';
-    if (rate > 5) return 'text-orange-600 dark:text-orange-400';
-    return 'text-green-600 dark:text-green-400';
+    if (rate > 5) return 'text-orange-700 dark:text-orange-400';
+    return 'text-green-700 dark:text-green-400';
 };
 
 const getReturnRateBadge = (rate: number) => {
@@ -255,7 +258,7 @@ export default function ReturnsReport({
                             rows={detail}
                             rowKey={(ret) => ret.id}
                             columns={[
-                                { key: 'date', header: 'Fecha', cell: (r) => r.created_at, mobile: 'subtitle' },
+                                { key: 'date', header: 'Fecha', cell: (r) => formatDateTime(r.created_at), mobile: 'subtitle' },
                                 { key: 'sale', header: 'Venta origen', cell: (r) => <SaleLinkCell ret={r} />, mobile: 'title' },
                                 { key: 'products', header: 'Productos devueltos', cell: productsLabel, mobile: 'detail' },
                                 { key: 'reason', header: 'Razón', cell: (r) => r.reason || '—', mobile: 'detail' },
@@ -273,7 +276,12 @@ export default function ReturnsReport({
                             rows={trend}
                             rowKey={(_t, index) => index}
                             columns={[
-                                { key: 'date', header: 'Fecha', cell: (t) => <Badge variant="outline">{t.date}</Badge>, mobile: 'title' },
+                                {
+                                    key: 'date',
+                                    header: 'Fecha',
+                                    cell: (t) => <Badge variant="outline">{formatDateOnly(t.date)}</Badge>,
+                                    mobile: 'title',
+                                },
                                 {
                                     key: 'count',
                                     header: 'Devoluciones',

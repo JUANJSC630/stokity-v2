@@ -36,8 +36,9 @@ import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
+import { creditDueDateError, dueDateForType, dueDateToSend } from '@/lib/credit-due-date';
 import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-limit';
-import { formatCurrency, toDateInput } from '@/lib/format';
+import { formatCurrency } from '@/lib/format';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
 import { isModalOpen } from '@/lib/modal';
 import { cyclePaymentMethod, paymentMethodKey, readPaymentMethod, resolveActiveMethod, writePaymentMethod } from '@/lib/pos-payment-method';
@@ -1379,6 +1380,11 @@ export default function PosIndex({
             return;
         }
         if (blockOnMissingPrescription()) return;
+        const dueDateError = creditDueDateError(creditType, creditDueDate);
+        if (dueDateError) {
+            toast.error(dueDateError);
+            return;
+        }
 
         if (!startSubmit()) return;
         router.post(
@@ -1387,7 +1393,7 @@ export default function PosIndex({
                 type: creditType,
                 client_id: parseInt(clientId),
                 branch_id: parseInt(defaultBranchId),
-                due_date: creditDueDate || null,
+                due_date: dueDateToSend(creditType, creditDueDate),
                 installments_count: creditType === 'installments' ? creditInstallments : null,
                 initial_payment: creditInitialPayment > 0 ? creditInitialPayment : null,
                 initial_payment_method: creditInitialPayment > 0 ? creditInitialMethod : null,
@@ -1440,6 +1446,7 @@ export default function PosIndex({
     return (
         <AppLayout breadcrumbs={breadcrumbs} headerActions={headerActions} collapseSidebarOnTablet>
             <Head title="POS — Punto de Venta" />
+            <h1 className="sr-only">Punto de venta</h1>
 
             <OpenSessionDialog
                 open={(!currentSession && requireCashSession) || (showOpenSessionModal && !requireCashSession)}
@@ -1511,7 +1518,7 @@ export default function PosIndex({
                                 <button
                                     type="button"
                                     onClick={() => setShowOpenSessionModal(true)}
-                                    className="h-11 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 lg:h-9 dark:border-amber-700 dark:hover:bg-amber-900/40"
+                                    className="h-11 touch-target shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 lg:h-9 dark:border-amber-700 dark:hover:bg-amber-900/40"
                                 >
                                     Abrir mi caja
                                 </button>
@@ -1574,7 +1581,7 @@ export default function PosIndex({
 
                     {/* ── RIGHT: Cart + Payment ── */}
                     <div
-                        className={`min-h-0 w-full flex-1 flex-col overflow-hidden md:w-[360px] md:flex-none lg:w-[420px] ${mobileTab === 'search' ? 'hidden md:flex' : 'flex'}`}
+                        className={`min-h-0 w-full flex-1 flex-col overflow-hidden md:w-[360px] md:flex-none xl:w-[420px] ${mobileTab === 'search' ? 'hidden md:flex' : 'flex'}`}
                     >
                         {/* Client, quotes and clear cart */}
                         <div className="flex items-center gap-2 border-b border-border/60 p-3">
@@ -1590,7 +1597,7 @@ export default function PosIndex({
                                 <button
                                     type="button"
                                     onClick={openPendingPanel}
-                                    className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 lg:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                    className="relative flex size-11 touch-target flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 lg:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
                                     title="Cotizaciones pendientes"
                                     aria-label="Cotizaciones pendientes"
                                 >
@@ -1617,7 +1624,7 @@ export default function PosIndex({
                                     }}
                                     title="Vaciar carrito"
                                     aria-label="Vaciar carrito"
-                                    className="flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 lg:size-10 dark:border-red-900 dark:hover:bg-red-950/30"
+                                    className="flex size-11 touch-target flex-shrink-0 items-center justify-center rounded-xl border border-red-200 text-destructive-foreground transition-colors hover:bg-red-50 lg:size-10 dark:border-red-900 dark:hover:bg-red-950/30"
                                 >
                                     <Trash2 className="size-4" aria-hidden="true" />
                                 </button>
@@ -1700,7 +1707,7 @@ export default function PosIndex({
                                         <Select value={discountType} onValueChange={(v) => setDiscountType(v as typeof discountType)}>
                                             <SelectTrigger
                                                 aria-label="Tipo de descuento"
-                                                className="h-11 w-36 bg-background text-base lg:h-9 lg:text-xs"
+                                                className="h-11 touch-target w-36 bg-background text-base lg:h-9 lg:text-xs"
                                             >
                                                 <SelectValue />
                                             </SelectTrigger>
@@ -1715,7 +1722,7 @@ export default function PosIndex({
                                                 <CurrencyInput
                                                     value={Number(discountValue) || 0}
                                                     onChange={(v) => setDiscountValue(v > 0 ? String(v) : '0')}
-                                                    className="h-11 w-28 text-base lg:h-9 lg:text-xs"
+                                                    className="h-11 touch-target w-28 text-base lg:h-9 lg:text-xs"
                                                     placeholder="0"
                                                 />
                                             ) : (
@@ -1728,7 +1735,7 @@ export default function PosIndex({
                                                     aria-invalid={discountError !== null}
                                                     value={discountValue === '0' ? '' : discountValue}
                                                     onChange={(e) => setDiscountValue(e.target.value || '0')}
-                                                    className="h-11 w-24 text-base lg:h-9 lg:text-xs"
+                                                    className="h-11 touch-target w-24 text-base lg:h-9 lg:text-xs"
                                                     placeholder="0"
                                                 />
                                             ))}
@@ -1782,7 +1789,7 @@ export default function PosIndex({
                                             label=""
                                             placeholder="Método de pago *"
                                             required
-                                            triggerClassName="h-12 text-base lg:h-10 lg:text-sm"
+                                            triggerClassName="h-12 text-base lg:h-10 lg:text-sm touch-target"
                                         />
                                     </div>
                                 )}
@@ -1838,7 +1845,7 @@ export default function PosIndex({
                                             type="button"
                                             onClick={handleSaveQuote}
                                             disabled={submitting || cart.length === 0 || discountError !== null}
-                                            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-40 lg:h-10 lg:text-xs dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                            className="flex h-11 touch-target flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-40 lg:h-10 lg:text-xs dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
                                         >
                                             <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
                                             <span className="truncate">{activePendingId ? 'Actualizar cotización' : 'Guardar cotización'}</span>
@@ -1859,7 +1866,7 @@ export default function PosIndex({
                                                     setShowCreditModal(true);
                                                 }}
                                                 disabled={submitting || cart.length === 0}
-                                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 transition-colors hover:bg-blue-100 disabled:opacity-40 lg:h-10 lg:text-xs dark:border-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
+                                                className="flex h-11 touch-target flex-1 items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 transition-colors hover:bg-blue-100 disabled:opacity-40 lg:h-10 lg:text-xs dark:border-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
                                             >
                                                 <HandCoins className="size-4 shrink-0" aria-hidden="true" />
                                                 <span className="truncate">Vender a crédito</span>
@@ -1912,20 +1919,12 @@ export default function PosIndex({
                 onSelectType={(key) => {
                     setCreditType(key);
                     if (key === 'hold') setCreditInitialPayment(0);
-                    if (key === 'installments') {
-                        const d = new Date();
-                        d.setMonth(d.getMonth() + creditInstallments);
-                        setCreditDueDate(toDateInput(d));
-                    } else if (key !== 'due_date') {
-                        setCreditDueDate('');
-                    }
+                    setCreditDueDate(dueDateForType(key, creditInstallments));
                 }}
                 installments={creditInstallments}
                 onInstallmentsChange={(n) => {
                     setCreditInstallments(n);
-                    const d = new Date();
-                    d.setMonth(d.getMonth() + n);
-                    setCreditDueDate(toDateInput(d));
+                    if (creditType === 'installments') setCreditDueDate(dueDateForType('installments', n));
                 }}
                 dueDate={creditDueDate}
                 onDueDateChange={setCreditDueDate}

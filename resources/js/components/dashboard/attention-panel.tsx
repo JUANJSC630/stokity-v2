@@ -30,7 +30,7 @@ export function AttentionPanel({ count, watched, children }: AttentionPanelProps
                 children
             ) : (
                 <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-card px-4 py-4">
-                    <CircleCheck className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <CircleCheck className="size-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
                     <div>
                         <p className="text-sm font-semibold">Todo al día</p>
                         <p className="text-xs text-muted-foreground">Sin {new Intl.ListFormat('es', { type: 'disjunction' }).format(watched)}.</p>

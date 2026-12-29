@@ -30,6 +30,7 @@
             }
         </style>
 
+        <meta name="application-name" content="{{ config('app.name', 'Stokity') }}">
         <title inertia>{{ config('app.name', 'Stokity') }}</title>
 
         @php $branding = \App\Models\BusinessSetting::getSettings(); @endphp

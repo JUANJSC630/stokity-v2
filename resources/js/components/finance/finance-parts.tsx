@@ -1,11 +1,9 @@
 import { SwipeActions, SwipeActionsRow } from '@/components/ui/arc/swipe-actions';
 import { GrowBar } from '@/components/ui/bencho/grow-bar';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDateOnly, formatDayMonth } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Expense } from '@/types';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { Pencil, Trash2 } from 'lucide-react';
 import { colorHex } from './expense-colors';
 
@@ -34,7 +32,7 @@ export function PeriodChips({ value, onChange }: { value: PeriodOption; onChange
                     aria-pressed={value === period}
                     onClick={() => onChange(period)}
                     className={cn(
-                        'inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
+                        'inline-flex h-11 touch-target shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
                         value === period
                             ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                             : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',
@@ -126,7 +124,7 @@ export function OriginPill({ recurring, className }: { recurring: boolean; class
 
 const titleOf = (expense: Expense): string => expense.description || expense.category?.name || 'Sin descripción';
 const dayOf = (expense: Expense, detailed = false): string =>
-    format(new Date(expense.expense_date), detailed ? 'dd/MM/yyyy' : 'dd MMM', { locale: es });
+    detailed ? formatDateOnly(expense.expense_date) : formatDayMonth(expense.expense_date);
 
 /** Phones: a row per expense; swipe (or the row menu) to edit or delete. */
 export function ExpenseCards({ expenses, onEdit, onDelete, detailed = false }: ExpenseRowsProps) {

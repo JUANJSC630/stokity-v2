@@ -81,7 +81,7 @@ export default function ExpenseCategoriesIndex({ categories }: Props) {
                     <button
                         type="button"
                         onClick={() => setShowCreate(true)}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -99,7 +99,7 @@ export default function ExpenseCategoriesIndex({ categories }: Props) {
                             <button
                                 type="button"
                                 onClick={() => setShowCreate(true)}
-                                className="flex h-11 items-center gap-2 rounded-xl border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
+                                className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
                             >
                                 <Plus className="size-4" aria-hidden="true" />
                                 Crear la primera
@@ -119,7 +119,7 @@ export default function ExpenseCategoriesIndex({ categories }: Props) {
                                             aria-label="Editar"
                                             title="Editar"
                                             onClick={() => setEditCategory(cat)}
-                                            className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:size-9"
+                                            className="flex size-11 touch-target items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:size-9"
                                         >
                                             <Pencil className="size-4" aria-hidden="true" />
                                         </button>
@@ -128,7 +128,7 @@ export default function ExpenseCategoriesIndex({ categories }: Props) {
                                             aria-label="Eliminar"
                                             title="Eliminar"
                                             onClick={() => setDeleteTarget(cat)}
-                                            className="flex size-11 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 sm:size-9 dark:hover:bg-red-950/40"
+                                            className="flex size-11 touch-target items-center justify-center rounded-lg text-red-600 hover:bg-red-50 sm:size-9 dark:hover:bg-red-950/40"
                                         >
                                             <Trash2 className="size-4" aria-hidden="true" />
                                         </button>

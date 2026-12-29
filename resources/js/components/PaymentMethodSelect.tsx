@@ -78,7 +78,7 @@ export default function PaymentMethodSelect({
             <div className="space-y-2">
                 {label && (
                     <Label htmlFor="payment_method">
-                        {label} {required && <span className="text-red-500">*</span>}
+                        {label} {required && <span className="text-destructive-foreground">*</span>}
                     </Label>
                 )}
                 {/* Its own key: reusing this instance for the loaded list makes Radix clear the saved value inside a form. */}
@@ -108,7 +108,7 @@ export default function PaymentMethodSelect({
         <div className="space-y-2">
             {label && (
                 <Label htmlFor="payment_method">
-                    {label} {required && <span className="text-red-500">*</span>}
+                    {label} {required && <span className="text-destructive-foreground">*</span>}
                 </Label>
             )}
             {/* Radix reports '' when its hidden native select loses the option; no method has an empty code. */}
@@ -139,7 +139,7 @@ export default function PaymentMethodSelect({
                     )}
                 </SelectContent>
             </Select>
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            {error && <p className="text-sm text-destructive-foreground">{error}</p>}
         </div>
     );
 }

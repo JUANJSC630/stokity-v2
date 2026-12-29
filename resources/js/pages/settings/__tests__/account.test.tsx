@@ -103,6 +103,14 @@ describe('Settings layout', () => {
         expect(screen.getByText('Configuración')).toBeInTheDocument();
     });
 
+    it('titles the page with the only h1 of the settings screens', () => {
+        render(<SettingsLayout>x</SettingsLayout>);
+
+        expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+        expect(screen.getByRole('heading', { level: 1, name: 'Configuración' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { level: 2, name: 'Configuración' })).toBeNull();
+    });
+
     it('adds the business group, roles and modules only with their permissions', () => {
         env.permissions = ['settings.business.view', 'settings.roles.manage', 'settings.modules.manage'];
         render(<SettingsLayout>x</SettingsLayout>);

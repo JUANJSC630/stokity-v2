@@ -129,7 +129,7 @@ export default function Branches({ branches, filters = { search: '', status: 'al
                         {can('branches.delete') && (
                             <Link
                                 href="/branches/trashed"
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted sm:h-10"
                             >
                                 <Trash2 className="size-4" aria-hidden="true" />
                                 <span>Sucursales Eliminadas</span>
@@ -138,7 +138,7 @@ export default function Branches({ branches, filters = { search: '', status: 'al
                         {can('branches.create') && (
                             <Link
                                 href="/branches/create"
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Plus className="size-4" aria-hidden="true" />
@@ -169,7 +169,7 @@ export default function Branches({ branches, filters = { search: '', status: 'al
                                 aria-pressed={status === chip.value}
                                 onClick={() => handleStatusChange(chip.value)}
                                 className={cn(
-                                    'inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
+                                    'inline-flex h-11 touch-target shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
                                     status === chip.value
                                         ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                                         : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',

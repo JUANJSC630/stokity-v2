@@ -57,7 +57,7 @@ export function UserTable({ users }: UserListProps) {
                         Usuario
                     </th>
                     <th scope="col" className={HEAD}>
-                        Email
+                        Correo electrónico
                     </th>
                     <th scope="col" className={HEAD}>
                         Rol

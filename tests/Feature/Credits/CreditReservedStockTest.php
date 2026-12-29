@@ -24,6 +24,7 @@ function holdFor(User $user, Product $product, Client $client, Branch $branch, i
 {
     return test()->actingAs($user)->post(route('credits.store'), [
         'type' => $type, 'client_id' => $client->id, 'branch_id' => $branch->id,
+        'due_date' => $type === 'due_date' ? now()->addMonth()->toDateString() : null,
         'items' => [['product_id' => $product->id, 'quantity' => $quantity, 'unit_price' => 9000, 'subtotal' => 9000 * $quantity]],
     ]);
 }

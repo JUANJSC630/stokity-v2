@@ -122,8 +122,8 @@ function TotalLine({ label, value, tone }: { label: string; value: string; tone?
             <dd
                 className={cn(
                     'text-sm font-medium tabular-nums',
-                    tone === 'danger' && 'text-red-500 dark:text-red-400',
-                    tone === 'good' && 'text-emerald-600 dark:text-emerald-400',
+                    tone === 'danger' && 'text-destructive-foreground dark:text-red-400',
+                    tone === 'good' && 'text-emerald-700 dark:text-emerald-400',
                 )}
             >
                 {value}
@@ -283,7 +283,7 @@ export default function Show({
                     <Link
                         href={deleted ? route('sales.deleted.index') : route('sales.index')}
                         aria-label="Volver a ventas"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
+                        className="flex h-11 touch-target w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
                     >
                         <ChevronLeft className="h-4 w-4" />
                     </Link>
@@ -406,7 +406,7 @@ export default function Show({
                             />
                         </div>
                         <DialogClose asChild>
-                            <Button variant="outline" className="mt-4 h-11 w-full sm:h-9">
+                            <Button variant="outline" className="mt-4 h-11 touch-target w-full sm:h-9">
                                 Cerrar
                             </Button>
                         </DialogClose>
@@ -480,7 +480,7 @@ export default function Show({
                                                         <td className="px-4 py-3 text-center text-sm tabular-nums">{sp.quantity}</td>
                                                         <td className="px-4 py-3 text-center text-sm">
                                                             {returned > 0 ? (
-                                                                <span className="text-amber-600 dark:text-amber-400">{returned}</span>
+                                                                <span className="text-amber-700 dark:text-amber-400">{returned}</span>
                                                             ) : (
                                                                 <span className="text-muted-foreground/40">—</span>
                                                             )}
@@ -538,7 +538,7 @@ export default function Show({
                                                 )}
                                             </p>
                                             {returned > 0 && (
-                                                <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">Devuelto: {returned} uds</p>
+                                                <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Devuelto: {returned} uds</p>
                                             )}
                                         </li>
                                     );

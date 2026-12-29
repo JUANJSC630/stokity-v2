@@ -66,7 +66,7 @@ const movement = (id: number, overrides: Record<string, unknown> = {}) => ({
     unit_cost: 8000,
     reference: 'Factura #001',
     notes: null,
-    movement_date: '2026-10-05T10:30:00',
+    movement_date: '2026-10-05T15:30:00.000000Z',
     created_at: '2026-10-05T10:30:00',
     product: { id: 4, name: 'Collar Luna', code: 'COL-001', deleted_at: null },
     user: { id: 1, name: 'Carlos' },
@@ -121,7 +121,7 @@ describe('Stock movements list', () => {
         renderIndex([movement(1)]);
 
         const row = text(within(screen.getByRole('table', { name: 'Movimientos de stock' })).getAllByRole('row')[1]);
-        expect(row).toContain('05/10/2026 10:30');
+        expect(row).toContain('5 de oct de 2026, 10:30 a. m.');
         expect(row).toContain('COL-001 - Collar Luna');
         expect(row).toContain('Ingreso');
         expect(row).toContain('12');
@@ -482,7 +482,7 @@ describe('Product stock history', () => {
         expect(page).toContain('Centro');
         expect(page).toContain('Historial de Movimientos (1)');
         const row = text(within(screen.getByRole('table', { name: 'Movimientos de stock del producto' })).getAllByRole('row')[1]);
-        expect(row).toContain('05/10/2026 10:30');
+        expect(row).toContain('5 de oct de 2026, 10:30 a. m.');
         expect(row).toContain('Ingreso');
         expect(row).toContain('$ 8.000');
         expect(row).toContain('Pedido mensual');

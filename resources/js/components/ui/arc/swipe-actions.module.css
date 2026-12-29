@@ -16,6 +16,9 @@
 /* The button anchors a menu, so a press answers with colour, never scale. */
 .more:active, .more[data-state="open"] { background: var(--surface-muted); color: var(--foreground); }
 .more:focus-visible { outline: none; }
+@media (pointer: coarse), (max-width: 1023.98px) {
+  .more { width: 44px; height: 44px; }
+}
 @media (hover: hover) and (pointer: fine) {
   .content { cursor: grab; }
   .more:hover { background: var(--surface-muted); color: var(--foreground); }

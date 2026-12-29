@@ -35,6 +35,29 @@ function panel(overrides: Partial<React.ComponentProps<typeof ProductSearchPanel
     return { props, ...render(<ProductSearchPanel {...props} />) };
 }
 
+describe('ProductSearchPanel on a tablet', () => {
+    const longName = 'Acetaminofén 500 mg tableta recubierta caja por 100 unidades';
+
+    it('lets the name wrap over three lines on a tablet and keeps the whole name in a tooltip', () => {
+        panel({ results: [product(1, longName)] });
+
+        const name = screen.getByText(longName);
+
+        expect(name).toHaveAttribute('title', longName);
+        expect(name).toHaveClass('line-clamp-3', 'xl:line-clamp-2');
+    });
+
+    it('keeps the info button of the medicine at 44 px and the whole row as the option', () => {
+        panel({
+            results: [{ ...(product(1, longName) as object), drug_info: { active_ingredients: 'Acetaminofén' } } as never],
+            onOpenDrugSheet: vi.fn(),
+        });
+
+        expect(screen.getByRole('option', { name: /Agregar Acetaminofén 500 mg tableta recubierta/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Ver ficha de/ })).toHaveClass('size-11');
+    });
+});
+
 describe('ProductSearchPanel accessibility', () => {
     it('is a combobox that owns a listbox of options', () => {
         panel();

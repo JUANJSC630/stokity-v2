@@ -1,11 +1,9 @@
 import { SwipeActions, SwipeActionsRow } from '@/components/ui/arc/swipe-actions';
 import { StaggerItem } from '@/components/ui/bencho/stagger-item';
 import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { type WholesaleSale } from '@/types';
 import { Link, router } from '@inertiajs/react';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { Eye, Pencil } from 'lucide-react';
 import { OrderMarker, OrderStatusPill } from './wholesale-meta';
 
@@ -14,7 +12,7 @@ interface OrderListProps {
     canUpdate: boolean;
 }
 
-const dateOf = (order: WholesaleSale): string => format(new Date(order.date), 'd MMM yyyy', { locale: es });
+const dateOf = (order: WholesaleSale): string => formatDate(order.date);
 
 /** Phones: one tappable row per order; swipe (or the row menu) to view or, for a completed order, edit it. */
 export function OrderCards({ orders, canUpdate }: OrderListProps) {

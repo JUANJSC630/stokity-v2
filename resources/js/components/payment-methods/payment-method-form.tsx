@@ -101,14 +101,14 @@ export function PaymentMethodForm({ data, errors, setData, processing, submitLab
             <div className="lg:col-span-2">
                 <StickyActions>
                     <Link href={cancelHref}>
-                        <Button type="button" variant="outline" className="h-11 sm:h-10" disabled={processing}>
+                        <Button type="button" variant="outline" className="h-11 touch-target sm:h-10" disabled={processing}>
                             Cancelar
                         </Button>
                     </Link>
                     <button
                         type="submit"
                         disabled={processing}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         {processing ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}

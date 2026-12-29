@@ -116,7 +116,7 @@ export default function StockMovementsIndex({ movements, branches, products, fil
                     <Can permission="stock_movements.create">
                         <Link
                             href="/stock-movements/create"
-                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             <Plus className="size-4" aria-hidden="true" />
@@ -255,13 +255,13 @@ export default function StockMovementsIndex({ movements, branches, products, fil
                             <div className="flex gap-2">
                                 <Button
                                     onClick={handleFilter}
-                                    className="h-11 flex-1 gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-primary)] hover:opacity-90 sm:h-10 sm:flex-none"
+                                    className="h-11 touch-target flex-1 gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-primary)] hover:opacity-90 sm:h-10 sm:flex-none"
                                     style={{ color: onBrand.hex }}
                                 >
                                     <Search className="size-4" aria-hidden="true" />
                                     Filtrar
                                 </Button>
-                                <Button variant="outline" onClick={clearFilters} className="h-11 flex-1 gap-2 sm:h-10 sm:flex-none">
+                                <Button variant="outline" onClick={clearFilters} className="h-11 touch-target flex-1 gap-2 sm:h-10 sm:flex-none">
                                     <X className="size-4" aria-hidden="true" />
                                     Limpiar
                                 </Button>

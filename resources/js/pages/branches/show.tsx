@@ -89,7 +89,7 @@ export default function BranchDetail({ branch }: Props) {
                         {can('branches.update') && (
                             <Link
                                 href={`/branches/${branch.id}/edit`}
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Edit className="size-4" aria-hidden="true" />
@@ -100,7 +100,7 @@ export default function BranchDetail({ branch }: Props) {
                             <button
                                 type="button"
                                 onClick={() => setDeleteModalOpen(true)}
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-card px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-red-200 bg-card px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
                             >
                                 <Trash2 className="size-4" aria-hidden="true" />
                                 <span>Eliminar</span>
@@ -118,7 +118,7 @@ export default function BranchDetail({ branch }: Props) {
                             {branch.phone}
                         </InfoItem>
                         {branch.email && (
-                            <InfoItem icon={<Mail className="size-4" />} label="Email">
+                            <InfoItem icon={<Mail className="size-4" />} label="Correo electrónico">
                                 {branch.email}
                             </InfoItem>
                         )}

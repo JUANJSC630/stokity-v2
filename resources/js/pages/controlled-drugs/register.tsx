@@ -144,7 +144,7 @@ export default function ControlledDrugsRegister({ entries, filters }: Props) {
                     </div>
                     <a
                         href={route('controlled-drugs.register.export', query(filters))}
-                        className="inline-flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
+                        className="inline-flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
                     >
                         <Download className="size-4" aria-hidden="true" />
                         Exportar CSV

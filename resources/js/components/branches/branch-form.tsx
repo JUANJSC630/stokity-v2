@@ -104,7 +104,7 @@ export function BranchForm({ mode, data, errors, setData, processing, managers, 
                             placeholder="Seleccionar encargado"
                         />
                         {managers.length === 0 ? (
-                            <p className="text-xs text-amber-600 dark:text-amber-400">No hay encargados o administradores registrados aún.</p>
+                            <p className="text-xs text-amber-700 dark:text-amber-400">No hay encargados o administradores registrados aún.</p>
                         ) : (
                             <p className="text-xs text-muted-foreground">
                                 {isEdit
@@ -127,14 +127,14 @@ export function BranchForm({ mode, data, errors, setData, processing, managers, 
             <div className="lg:col-span-2">
                 <StickyActions>
                     <Link href={cancelHref}>
-                        <Button type="button" variant="outline" className="h-11 sm:h-10">
+                        <Button type="button" variant="outline" className="h-11 touch-target sm:h-10">
                             Cancelar
                         </Button>
                     </Link>
                     <button
                         type="submit"
                         disabled={processing}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         {processing ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}

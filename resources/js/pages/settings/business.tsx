@@ -74,7 +74,7 @@ export default function BusinessSettings({ business }: { business: BusinessSetti
                                         type="button"
                                         onClick={() => setShowUrlInput((v) => !v)}
                                         aria-expanded={showUrlInput}
-                                        className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--brand-primary)] transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] sm:h-10"
+                                        className="inline-flex h-11 touch-target items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--brand-primary)] transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] sm:h-10"
                                     >
                                         <Link className="size-4" aria-hidden="true" />
                                         Usar URL

@@ -114,7 +114,7 @@ export default function PaymentMethodsIndex({ paymentMethods }: Props) {
                     {can('payment_methods.create') && (
                         <Link
                             href="/payment-methods/create"
-                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             <Plus className="size-4" aria-hidden="true" />

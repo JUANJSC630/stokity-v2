@@ -284,6 +284,15 @@ beforeEach(() => {
 });
 
 describe('POS: cart and totals', () => {
+    it('titles the screen with one h1 for screen readers that is not drawn', () => {
+        renderPos();
+
+        const headings = screen.getAllByRole('heading', { level: 1 });
+        expect(headings).toHaveLength(1);
+        expect(headings[0]).toHaveTextContent('Punto de venta');
+        expect(headings[0]).toHaveClass('sr-only');
+    });
+
     it('starts with an empty cart and the charge button disabled', () => {
         renderPos();
 
@@ -1023,6 +1032,39 @@ describe('POS: credit sales', () => {
             initial_payment: null,
             items: [{ product_id: 11, quantity: 1, unit_price: 45000, subtotal: 45000 }],
         });
+    });
+
+    it('does not carry the date of installments to an agreed date, nor any date to a layaway', async () => {
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        fireEvent.click(screen.getByRole('button', { name: /Vender a crédito/ }));
+
+        fireEvent.click(screen.getByRole('button', { name: /^Cuotas/ }));
+        expect((screen.getByLabelText('Fecha última cuota') as HTMLInputElement).value).not.toBe('');
+
+        fireEvent.click(screen.getByRole('button', { name: /Fecha acordada/ }));
+        expect((screen.getByLabelText('Fecha límite de pago') as HTMLInputElement).value).toBe('');
+        expect(screen.getByRole('button', { name: 'Confirmar crédito' })).toBeDisabled();
+
+        fireEvent.change(screen.getByLabelText('Fecha límite de pago'), { target: { value: '2999-01-15' } });
+        fireEvent.click(screen.getByRole('button', { name: /Separado/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Confirmar crédito/ }));
+
+        expect(lastPost().data).toMatchObject({ type: 'layaway', due_date: null });
+    });
+
+    it('sends the agreed date and the installments date for their own types', async () => {
+        renderPos();
+        await addProduct('co', 'Collar de perlas Luna');
+        fireEvent.change(clientSelect(), { target: { value: '3' } });
+        fireEvent.click(screen.getByRole('button', { name: /Vender a crédito/ }));
+
+        fireEvent.click(screen.getByRole('button', { name: /Fecha acordada/ }));
+        fireEvent.change(screen.getByLabelText('Fecha límite de pago'), { target: { value: '2999-01-15' } });
+        fireEvent.click(screen.getByRole('button', { name: /Confirmar crédito/ }));
+
+        expect(lastPost().data).toMatchObject({ type: 'due_date', due_date: '2999-01-15' });
     });
 
     it('does not allow an initial payment above the total', async () => {

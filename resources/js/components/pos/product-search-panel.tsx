@@ -178,7 +178,7 @@ export function ProductSearchPanel({
                         onClick={() => onShowShortcuts(true)}
                         aria-label="Mostrar atajos de teclado"
                         aria-expanded={showShortcuts}
-                        className="ml-auto flex size-11 items-center justify-center rounded border border-border text-[10px] font-bold text-muted-foreground hover:bg-muted lg:size-8"
+                        className="ml-auto flex size-11 touch-target items-center justify-center rounded border border-border text-[10px] font-bold text-muted-foreground hover:bg-muted lg:size-8"
                         title="Ver todos los atajos (?)"
                     >
                         <span aria-hidden="true">?</span>
@@ -188,7 +188,7 @@ export function ProductSearchPanel({
                 {showShortcuts && (
                     <div className="mt-2 rounded-xl border border-border bg-popover p-3 shadow-lg">
                         <div className="mb-2 flex items-center justify-between">
-                            <h3 className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Atajos de teclado</h3>
+                            <h2 className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Atajos de teclado</h2>
                             <button
                                 type="button"
                                 aria-label="Cerrar atajos"
@@ -258,10 +258,10 @@ export function ProductSearchPanel({
                                             <img
                                                 src={product.image_url}
                                                 alt=""
-                                                className="size-12 shrink-0 rounded-xl border border-border/60 object-cover"
+                                                className="size-12 shrink-0 rounded-xl border border-border/60 object-cover lg:max-xl:size-10"
                                             />
                                         ) : (
-                                            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted text-sm font-bold text-muted-foreground">
+                                            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted text-sm font-bold text-muted-foreground lg:max-xl:hidden">
                                                 {product.name ? (
                                                     product.name.charAt(0).toUpperCase()
                                                 ) : (
@@ -270,7 +270,9 @@ export function ProductSearchPanel({
                                             </span>
                                         )}
                                         <span className="min-w-0 flex-1">
-                                            <span className="line-clamp-2 text-[15px] leading-snug font-medium">{product.name}</span>
+                                            <span title={product.name} className="line-clamp-3 text-[15px] leading-snug font-medium xl:line-clamp-2">
+                                                {product.name}
+                                            </span>
                                             <span className="block truncate font-mono text-xs text-muted-foreground">{product.code}</span>
                                             <ControlPills control={product.control} className="mt-0.5" />
                                             {product.expiry?.next_batch && product.expiry.next_band && (
@@ -311,7 +313,7 @@ export function ProductSearchPanel({
                                                         'rounded-full px-2 py-0.5 text-[11px] font-medium',
                                                         sellable > 0
                                                             ? 'bg-muted text-muted-foreground'
-                                                            : 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
+                                                            : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
                                                     )}
                                                 >
                                                     {sellable <= 0 && product.stock > 0 ? 'Sin stock vendible' : `Stock: ${sellable}`}

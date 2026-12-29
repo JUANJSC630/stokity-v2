@@ -53,7 +53,7 @@ export function RoleForm({
                         className={`${INPUT} disabled:opacity-50`}
                     />
                     {nameLocked && <p className="mt-1 text-xs text-muted-foreground">El nombre de un rol del sistema no se puede cambiar.</p>}
-                    {errors.name && <p className="text-xs text-red-500">{errors.name}</p>}
+                    {errors.name && <p className="text-xs text-destructive-foreground">{errors.name}</p>}
                 </div>
                 <div className="space-y-1.5">
                     <label htmlFor="data_scope" className="text-xs font-medium">
@@ -69,7 +69,7 @@ export function RoleForm({
                         <option value="branch">Solo su sucursal</option>
                         <option value="all">Todas las sucursales</option>
                     </select>
-                    {errors.data_scope && <p className="text-xs text-red-500">{errors.data_scope}</p>}
+                    {errors.data_scope && <p className="text-xs text-destructive-foreground">{errors.data_scope}</p>}
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                     <label htmlFor="description" className="text-xs font-medium">
@@ -83,14 +83,14 @@ export function RoleForm({
                         rows={2}
                         className="w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:text-sm"
                     />
-                    {errors.description && <p className="text-xs text-red-500">{errors.description}</p>}
+                    {errors.description && <p className="text-xs text-destructive-foreground">{errors.description}</p>}
                 </div>
             </div>
 
             <div className={CARD}>
                 <p className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Permisos</p>
                 <PermissionMatrix permissionsByModule={permissionsByModule} selected={selected} onChange={onSelectedChange} disabled={processing} />
-                {errors.permissions && <p className="mt-2 text-xs text-red-500">{errors.permissions}</p>}
+                {errors.permissions && <p className="mt-2 text-xs text-destructive-foreground">{errors.permissions}</p>}
             </div>
 
             <StickyActions>

@@ -74,7 +74,7 @@ export default function PaginationFooter({ data }: PaginationFooterProps) {
             )}
 
             {/* Tablets and up: previous, every page, next */}
-            <nav aria-label="Paginación" className="hidden items-center gap-1 sm:flex">
+            <nav aria-label="Paginación" className="hidden min-w-0 flex-wrap items-center justify-end gap-1 sm:flex">
                 <Button aria-label="Anterior" variant="ghost" size="icon" disabled={!prevUrl} className="size-8" onClick={() => navigate(prevUrl)}>
                     <ChevronLeft className="size-4" />
                 </Button>

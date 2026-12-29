@@ -125,7 +125,7 @@ export default function Users({ users, filters = { search: '', status: 'all' } }
                     </div>
                     <Link
                         href="/users/create"
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -154,7 +154,7 @@ export default function Users({ users, filters = { search: '', status: 'all' } }
                                 aria-pressed={status === chip.value}
                                 onClick={() => handleStatusChange(chip.value)}
                                 className={cn(
-                                    'inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
+                                    'inline-flex h-11 touch-target shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
                                     status === chip.value
                                         ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                                         : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',

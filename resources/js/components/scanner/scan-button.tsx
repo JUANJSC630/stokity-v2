@@ -26,7 +26,7 @@ export function ScanButton({ label = 'Escanear con la cámara', className, showT
                 title={label}
                 onClick={() => setOpen(true)}
                 className={cn(
-                    'flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9',
+                    'flex h-11 touch-target shrink-0 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9',
                     className,
                 )}
             >

@@ -103,7 +103,7 @@ export function PendingQuotesSheet({ open, loading, quotes, ownOnlyByDefault = f
                                                 type="button"
                                                 onClick={() => onDelete(quote)}
                                                 aria-label={`Eliminar cotización ${quote.code.slice(-8)}`}
-                                                className="flex size-11 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/30"
+                                                className="flex size-11 items-center justify-center rounded-xl border border-red-200 text-destructive-foreground transition-colors hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/30"
                                             >
                                                 <Trash2 className="size-4" aria-hidden="true" />
                                             </button>

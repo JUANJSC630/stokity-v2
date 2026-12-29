@@ -73,7 +73,7 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                     aria-label="Des-registrar pago de este mes"
                     title="Des-registrar pago de este mes"
                     onClick={() => setUnregisterTarget(t)}
-                    className={`${ICON} text-amber-600`}
+                    className={`${ICON} text-amber-700`}
                 >
                     <Undo2 className="size-4" aria-hidden="true" />
                 </button>
@@ -84,7 +84,7 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                         aria-label="Registrar pago"
                         title="Registrar pago"
                         onClick={() => setRegisterTemplate(t)}
-                        className={`${ICON} text-green-600`}
+                        className={`${ICON} text-green-700`}
                     >
                         <CheckCircle2 className="size-4" aria-hidden="true" />
                     </button>
@@ -177,7 +177,7 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                     <button
                         type="button"
                         onClick={() => setShowCreate(true)}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -205,7 +205,7 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                             <button
                                 type="button"
                                 onClick={() => setShowCreate(true)}
-                                className="flex h-11 items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold sm:h-9"
+                                className="flex h-11 touch-target items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold sm:h-9"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Plus className="size-4" aria-hidden="true" />

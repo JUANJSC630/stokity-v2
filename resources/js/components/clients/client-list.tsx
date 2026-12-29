@@ -135,7 +135,7 @@ export function ClientTable({ clients }: ClientListProps) {
                                     <Link
                                         href={route('clients.show', client.id)}
                                         onClick={(event) => event.stopPropagation()}
-                                        className="truncate font-medium hover:underline"
+                                        className="touch-link truncate font-medium hover:underline"
                                     >
                                         {client.name}
                                     </Link>
@@ -149,7 +149,7 @@ export function ClientTable({ clients }: ClientListProps) {
                                 <a
                                     href={`tel:${client.phone}`}
                                     onClick={(event) => event.stopPropagation()}
-                                    className="hover:text-foreground hover:underline"
+                                    className="inline-block touch-link hover:text-foreground hover:underline"
                                 >
                                     {client.phone}
                                 </a>
@@ -165,7 +165,7 @@ export function ClientTable({ clients }: ClientListProps) {
                                     href={route('clients.show', client.id)}
                                     onClick={(event) => event.stopPropagation()}
                                     aria-label={`Ver cliente ${client.name}`}
-                                    className="flex size-9 items-center justify-center rounded-lg text-muted-foreground opacity-60 group-hover:opacity-100 hover:bg-muted hover:text-foreground"
+                                    className="flex size-9 touch-target items-center justify-center rounded-lg text-muted-foreground opacity-60 group-hover:opacity-100 hover:bg-muted hover:text-foreground"
                                 >
                                     <Eye className="size-4" aria-hidden="true" />
                                 </Link>

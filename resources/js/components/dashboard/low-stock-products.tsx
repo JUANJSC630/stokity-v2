@@ -43,7 +43,7 @@ function StockLevel({ stock, minStock }: { stock: number; minStock: number }) {
                     style={{ width: `${Math.max(percent, isOut ? 0 : 6)}%` }}
                 />
             </div>
-            <p className={cn('text-xs font-semibold tabular-nums', isOut ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400')}>
+            <p className={cn('text-xs font-semibold tabular-nums', isOut ? 'text-red-600 dark:text-red-300' : 'text-amber-700 dark:text-amber-400')}>
                 {isOut ? 'Sin stock' : `${stock} de ${minStock}`}
             </p>
         </div>
@@ -109,7 +109,7 @@ export function LowStockProducts({ products }: LowStockProductsProps) {
                     </span>
                     <ChevronDown
                         className={cn(
-                            'h-4 w-4 flex-shrink-0 text-amber-600 transition-transform duration-200 dark:text-amber-400',
+                            'h-4 w-4 flex-shrink-0 text-amber-700 transition-transform duration-200 dark:text-amber-400',
                             expanded && 'rotate-180',
                         )}
                         aria-hidden="true"

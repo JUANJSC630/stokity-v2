@@ -217,14 +217,14 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
                     <button
                         type="button"
                         onClick={() => router.visit(route('cash-sessions.index'))}
-                        className="flex h-11 flex-1 items-center justify-center rounded-xl border border-border/60 px-5 text-sm font-medium hover:bg-muted sm:h-10 sm:flex-none"
+                        className="flex h-11 touch-target flex-1 items-center justify-center rounded-xl border border-border/60 px-5 text-sm font-medium hover:bg-muted sm:h-10 sm:flex-none"
                     >
                         Historial
                     </button>
                     {canClose && (
                         <Link
                             href={route('cash-sessions.close.form', session.id)}
-                            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90 sm:h-10 sm:flex-none"
+                            className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90 sm:h-10 sm:flex-none"
                         >
                             <DoorOpen className="size-4" aria-hidden="true" />
                             Cerrar caja
@@ -235,7 +235,7 @@ export default function CashSessionShow({ session, movements, salesDetail, refun
                             type="button"
                             onClick={handlePrint}
                             disabled={printing}
-                            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-50 sm:h-10 sm:flex-none"
+                            className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-50 sm:h-10 sm:flex-none"
                         >
                             <Printer className="size-4" aria-hidden="true" />
                             {printing ? 'Imprimiendo...' : 'Imprimir'}

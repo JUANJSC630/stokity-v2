@@ -182,7 +182,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                 }}
                             />
                             {errors.type && (
-                                <p role="alert" className="text-xs text-red-500 sm:col-span-2">
+                                <p role="alert" className="text-xs text-destructive-foreground sm:col-span-2">
                                     {errors.type}
                                 </p>
                             )}
@@ -346,13 +346,13 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
 
                     <div className="lg:col-span-2">
                         <StickyActions>
-                            <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={() => window.history.back()}>
+                            <Button type="button" variant="outline" className="h-11 touch-target sm:h-10" onClick={() => window.history.back()}>
                                 Cancelar
                             </Button>
                             <button
                                 type="submit"
                                 disabled={processing || overStock}
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 {processing ? (

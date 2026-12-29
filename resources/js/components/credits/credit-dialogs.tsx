@@ -71,7 +71,9 @@ export function AbonoDialog({ open, onClose, credit, hasOpenCashSession }: Dialo
                         <label className={LABEL}>Monto del abono</label>
                         <CurrencyInput value={amount} onChange={setAmount} autoFocus className={`${INPUT_CLASS} h-14 text-xl font-bold sm:h-12`} />
                         {amount > maxAmount && (
-                            <p className="mt-1 text-sm text-red-500">El abono no puede ser mayor al saldo restante de {cop(maxAmount)}</p>
+                            <p className="mt-1 text-sm text-destructive-foreground">
+                                El abono no puede ser mayor al saldo restante de {cop(maxAmount)}
+                            </p>
                         )}
                         <div className="mt-2 flex flex-wrap gap-2">
                             {[10000, 20000, 50000]
@@ -81,7 +83,7 @@ export function AbonoDialog({ open, onClose, credit, hasOpenCashSession }: Dialo
                                         key={value}
                                         type="button"
                                         onClick={() => setAmount(value)}
-                                        className="h-11 rounded-full border border-border/60 bg-card px-4 text-sm font-medium tabular-nums transition-colors hover:bg-muted sm:h-9"
+                                        className="h-11 touch-target rounded-full border border-border/60 bg-card px-4 text-sm font-medium tabular-nums transition-colors hover:bg-muted sm:h-9"
                                     >
                                         {cop(value)}
                                     </button>
@@ -89,7 +91,7 @@ export function AbonoDialog({ open, onClose, credit, hasOpenCashSession }: Dialo
                             <button
                                 type="button"
                                 onClick={() => setAmount(maxAmount)}
-                                className="h-11 rounded-full border border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] px-4 text-sm font-medium text-[var(--brand-primary)] sm:h-9"
+                                className="h-11 touch-target rounded-full border border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] px-4 text-sm font-medium text-[var(--brand-primary)] sm:h-9"
                             >
                                 Pagar todo
                             </button>
@@ -247,7 +249,7 @@ export function EditPlanDialog({ open, onClose, credit }: DialogProps) {
                     <div>
                         <label className={LABEL}>Número de cuotas</label>
                         <Select value={String(count)} onValueChange={(value) => setCount(Number(value))}>
-                            <SelectTrigger className="h-11 w-full text-base sm:h-9 sm:text-sm">
+                            <SelectTrigger className="h-11 touch-target w-full text-base sm:h-9 sm:text-sm">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

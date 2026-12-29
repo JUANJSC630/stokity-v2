@@ -98,7 +98,7 @@ export function QuantityField({ id, label, value, onChange, min, hint, error }: 
                     type="button"
                     aria-label="Más cantidad"
                     onClick={() => step(1)}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 hover:bg-muted sm:size-9"
+                    className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg border border-border/60 hover:bg-muted sm:size-9"
                 >
                     <Plus className="size-4" aria-hidden="true" />
                 </button>
@@ -209,7 +209,7 @@ export function ProductPicker({ selected, onSelect, onClear, error }: ProductPic
                             type="button"
                             onClick={clear}
                             title="Cambiar producto"
-                            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:size-9"
+                            className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:size-9"
                         >
                             <X className="size-4" aria-hidden="true" />
                         </button>
@@ -297,7 +297,7 @@ export function StockPreview({ type, current, quantity }: { type: MovementType; 
             <span
                 className={cn(
                     'rounded-md px-2 py-1 text-sm font-semibold tabular-nums',
-                    change > 0 ? 'text-emerald-600 dark:text-emerald-400' : change < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground',
+                    change > 0 ? 'text-emerald-700 dark:text-emerald-400' : change < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground',
                 )}
             >
                 {change > 0 ? `+${change.toLocaleString('es-CO')}` : change < 0 ? `−${Math.abs(change).toLocaleString('es-CO')}` : '0'}

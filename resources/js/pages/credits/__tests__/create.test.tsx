@@ -264,6 +264,50 @@ describe('New credit: step 2 (conditions)', () => {
         expect(next()).toBeEnabled();
     });
 
+    it('refuses a past agreed date with the message of the server and keeps Next blocked', () => {
+        renderWizard();
+        toConditions('due_date');
+
+        fireEvent.change(dateInput(), { target: { value: '2020-01-01' } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent('La fecha límite de pago no puede ser anterior a hoy.');
+        expect(dateInput()).toHaveAttribute('aria-invalid', 'true');
+        expect(next()).toBeDisabled();
+    });
+
+    it('says the deadline is missing as soon as the agreed date is chosen', () => {
+        renderWizard();
+        toConditions('due_date');
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Indica la fecha límite de pago del crédito.');
+    });
+
+    it('does not carry the installments date over to an agreed date, in either direction', () => {
+        renderWizard();
+        toConditions('installments');
+        expect(dateInput().value).not.toBe('');
+
+        fireEvent.click(screen.getByRole('button', { name: /Fecha acordada/ }));
+        expect(dateInput().value).toBe('');
+        expect(next()).toBeDisabled();
+
+        fireEvent.change(dateInput(), { target: { value: '2999-01-15' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Cuotas/ }));
+        expect(dateInput().value).not.toBe('2999-01-15');
+        expect(dateInput().value).not.toBe('');
+    });
+
+    it('sends no date for a layaway chosen after an agreed date', () => {
+        renderWizard();
+        toConditions('due_date');
+        fireEvent.change(dateInput(), { target: { value: '2999-01-15' } });
+        fireEvent.click(screen.getByRole('button', { name: /Separado/ }));
+        fireEvent.click(next());
+        fireEvent.click(screen.getByRole('button', { name: /Confirmar crédito/ }));
+
+        expect(vi.mocked(router.post).mock.calls[0][1]).toMatchObject({ type: 'layaway', due_date: null });
+    });
+
     it('does not ask for an initial payment on a reservation', () => {
         renderWizard();
         toConditions('hold');
@@ -345,7 +389,7 @@ describe('New credit: step 3 (confirmation)', () => {
         fireEvent.click(next());
 
         expect(screen.getByText('Los productos se entregarán de inmediato')).toBeInTheDocument();
-        expect(text(screen.getByText('Fecha límite').parentElement as HTMLElement)).toContain('15/01/2027');
+        expect(text(screen.getByText('Fecha límite').parentElement as HTMLElement)).toContain('15 de ene de 2027');
     });
 
     it('goes back one step with "Atrás"', () => {

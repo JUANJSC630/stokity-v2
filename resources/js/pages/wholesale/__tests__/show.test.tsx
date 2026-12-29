@@ -66,7 +66,7 @@ describe('Wholesale order detail', () => {
         expect(screen.getByText('Distribuidora El Dorado')).toBeInTheDocument();
         expect(screen.getByText('Carlos')).toBeInTheDocument();
         expect(screen.getByText('Centro')).toBeInTheDocument();
-        expect(screen.getByText('5 oct 2026')).toBeInTheDocument();
+        expect(screen.getByText('5 de oct de 2026')).toBeInTheDocument();
         expect(screen.getByText('Transferencia')).toBeInTheDocument();
     });
 
@@ -172,7 +172,7 @@ describe('Wholesale order detail: deleted order', () => {
     it('is read-only and says when it was deleted', () => {
         renderShow({ deleted_at: '2026-10-08T15:00:00Z' }, { deleted: true });
 
-        expect(screen.getByText(/Este pedido fue eliminado el 8 oct 2026/)).toBeInTheDocument();
+        expect(screen.getByText(/Este pedido fue eliminado el 8 de oct de 2026/)).toBeInTheDocument();
         expect(screen.queryByRole('link', { name: /Editar/ })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Cancelar pedido/ })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Eliminar/ })).not.toBeInTheDocument();

@@ -22,7 +22,7 @@ export function Field({ id, label, error, ...input }: FieldProps) {
                 {...input}
             />
             {error && (
-                <p id={`${id}-error`} className="text-xs text-red-500">
+                <p id={`${id}-error`} className="text-xs text-destructive-foreground">
                     {error}
                 </p>
             )}

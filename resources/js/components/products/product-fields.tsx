@@ -33,7 +33,7 @@ export function TypeSwitch({ value, onChange }: { value: ProductKind; onChange: 
                     <Icon className="size-5 shrink-0" aria-hidden="true" />
                     <span className="flex flex-col">
                         <span className="text-sm font-semibold">{label}</span>
-                        <span className="text-xs opacity-80">{hint}</span>
+                        <span className="text-xs">{hint}</span>
                     </span>
                 </button>
             ))}
@@ -103,7 +103,7 @@ export function TaxField({ value, error, onInput, hint }: TaxFieldProps) {
                         aria-pressed={value === rate}
                         onClick={() => onInput(rate)}
                         className={cn(
-                            'h-11 shrink-0 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:h-9',
+                            'h-11 touch-target shrink-0 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors sm:h-9',
                             value === rate
                                 ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200'
                                 : 'border-border/60 bg-muted text-muted-foreground hover:bg-muted/70',
@@ -144,7 +144,7 @@ export function SwitchRow({ id, title, checked, onCheckedChange, label, hint, di
             </div>
             {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
             {error && (
-                <p role="alert" className="text-xs text-red-500">
+                <p role="alert" className="text-xs text-destructive-foreground">
                     {error}
                 </p>
             )}

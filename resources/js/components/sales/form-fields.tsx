@@ -40,7 +40,7 @@ export function LabeledField({
             <label htmlFor={id} className="text-xs font-medium">
                 {label}
                 {required && (
-                    <span aria-hidden="true" className="text-red-500">
+                    <span aria-hidden="true" className="text-destructive-foreground">
                         {' '}
                         *
                     </span>
@@ -48,7 +48,7 @@ export function LabeledField({
             </label>
             {children}
             {error && (
-                <p id={`${id}-error`} role="alert" className="text-xs text-red-500">
+                <p id={`${id}-error`} role="alert" className="text-xs text-destructive-foreground">
                     {error}
                 </p>
             )}

@@ -47,7 +47,7 @@ export function TagPicker({ tags, selectedIds, onChange, max, error, canManage =
                                 disabled={!selected && atLimit}
                                 onClick={() => toggle(tag.id)}
                                 className={cn(
-                                    'inline-flex h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors disabled:opacity-50 sm:h-9',
+                                    'inline-flex h-11 touch-target items-center rounded-full border px-4 text-sm font-medium transition-colors disabled:opacity-50 sm:h-9',
                                     selected
                                         ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                                         : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',

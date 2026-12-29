@@ -60,8 +60,8 @@ describe('stock meta', () => {
         expect(screen.getByText('Dev. Proveedor')).toBeInTheDocument();
     });
 
-    it('writes the date as day/month/year and time', () => {
-        expect(formatMovementDate('2026-10-05T10:30:00')).toBe('05/10/2026 10:30');
+    it('writes the date with the shared format, in Bogota time', () => {
+        expect(formatMovementDate('2026-10-05T15:30:00.000000Z')).toBe('5 de oct de 2026, 10:30 a. m.');
     });
 });
 

@@ -86,7 +86,7 @@ export default function TenantsCreate() {
                             />
                             <Field
                                 id="admin_email"
-                                label="Email"
+                                label="Correo electrónico"
                                 type="email"
                                 inputMode="email"
                                 autoCapitalize="none"

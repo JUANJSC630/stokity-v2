@@ -86,7 +86,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                                         className={INPUT_CLASS}
                                     />
                                     {errors[`presentations.${index}.name`] && (
-                                        <span role="alert" className="text-xs font-normal text-red-500">
+                                        <span role="alert" className="text-xs font-normal text-destructive-foreground">
                                             {errors[`presentations.${index}.name`]}
                                         </span>
                                     )}
@@ -102,7 +102,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                                         className={INPUT_CLASS}
                                     />
                                     {errors[`presentations.${index}.units`] && (
-                                        <span role="alert" className="text-xs font-normal text-red-500">
+                                        <span role="alert" className="text-xs font-normal text-destructive-foreground">
                                             {errors[`presentations.${index}.units`]}
                                         </span>
                                     )}
@@ -118,7 +118,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                                         className={INPUT_CLASS}
                                     />
                                     {errors[`presentations.${index}.barcode`] && (
-                                        <span role="alert" className="text-xs font-normal text-red-500">
+                                        <span role="alert" className="text-xs font-normal text-destructive-foreground">
                                             {errors[`presentations.${index}.barcode`]}
                                         </span>
                                     )}
@@ -127,7 +127,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                                     type="button"
                                     aria-label={`Quitar ${row.name || 'presentación'}`}
                                     onClick={() => remove(index)}
-                                    className="col-span-2 flex h-11 items-center justify-center rounded-lg border border-border/60 text-muted-foreground hover:bg-muted hover:text-red-600 sm:col-span-1 sm:mt-5 sm:h-9 sm:w-9"
+                                    className="col-span-2 flex h-11 touch-target items-center justify-center rounded-lg border border-border/60 text-muted-foreground hover:bg-muted hover:text-red-600 sm:col-span-1 sm:mt-5 sm:h-9 sm:w-9"
                                 >
                                     <Trash2 className="size-4" aria-hidden="true" />
                                 </button>
@@ -136,7 +136,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                     </ul>
                 )}
                 {errors.presentations && (
-                    <p role="alert" className="text-xs text-red-500">
+                    <p role="alert" className="text-xs text-destructive-foreground">
                         {errors.presentations}
                     </p>
                 )}
@@ -144,7 +144,7 @@ export function PresentationFields({ rows, errors, rounding, onChange, onUseUnit
                     <button
                         type="button"
                         onClick={() => onChange([...rows, { id: null, name: '', units: '', barcode: '' }])}
-                        className="flex h-11 items-center gap-2 self-start rounded-lg border border-dashed border-border px-3 text-sm font-medium hover:bg-muted sm:h-9"
+                        className="flex h-11 touch-target items-center gap-2 self-start rounded-lg border border-dashed border-border px-3 text-sm font-medium hover:bg-muted sm:h-9"
                     >
                         <Plus className="size-4" aria-hidden="true" />
                         Agregar presentación
