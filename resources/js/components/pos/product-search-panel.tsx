@@ -188,7 +188,7 @@ export function ProductSearchPanel({
                 {showShortcuts && (
                     <div className="mt-2 rounded-xl border border-border bg-popover p-3 shadow-lg">
                         <div className="mb-2 flex items-center justify-between">
-                            <h3 className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Atajos de teclado</h3>
+                            <h2 className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Atajos de teclado</h2>
                             <button
                                 type="button"
                                 aria-label="Cerrar atajos"

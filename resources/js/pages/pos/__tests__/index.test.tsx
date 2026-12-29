@@ -284,6 +284,15 @@ beforeEach(() => {
 });
 
 describe('POS: cart and totals', () => {
+    it('titles the screen with one h1 for screen readers that is not drawn', () => {
+        renderPos();
+
+        const headings = screen.getAllByRole('heading', { level: 1 });
+        expect(headings).toHaveLength(1);
+        expect(headings[0]).toHaveTextContent('Punto de venta');
+        expect(headings[0]).toHaveClass('sr-only');
+    });
+
     it('starts with an empty cart and the charge button disabled', () => {
         renderPos();
 

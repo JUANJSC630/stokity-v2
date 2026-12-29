@@ -1446,6 +1446,7 @@ export default function PosIndex({
     return (
         <AppLayout breadcrumbs={breadcrumbs} headerActions={headerActions} collapseSidebarOnTablet>
             <Head title="POS — Punto de Venta" />
+            <h1 className="sr-only">Punto de venta</h1>
 
             <OpenSessionDialog
                 open={(!currentSession && requireCashSession) || (showOpenSessionModal && !requireCashSession)}

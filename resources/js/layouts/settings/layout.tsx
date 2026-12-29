@@ -72,7 +72,7 @@ export default function SettingsLayout({ children, wide = false }: PropsWithChil
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 lg:p-6">
             <div>
-                <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Configuración</h2>
+                <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Configuración</h1>
                 <p className="text-sm text-muted-foreground">Administra tu perfil y la configuración de tu cuenta</p>
             </div>
 

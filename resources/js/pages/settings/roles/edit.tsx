@@ -53,7 +53,7 @@ export default function EditRole({ role, permissionsByModule }: { role: RoleData
                     </Link>
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-semibold">Editar rol: {role.name}</h3>
+                            <h2 className="text-base font-semibold">Editar rol: {role.name}</h2>
                             {role.is_system && <Badge variant="secondary">del sistema</Badge>}
                         </div>
                         <p className="text-sm text-muted-foreground">Ajusta el alcance de datos y qué puede hacer este rol</p>

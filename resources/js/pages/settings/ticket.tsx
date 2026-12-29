@@ -555,7 +555,7 @@ export default function TicketSettings({ config, business }: Props) {
             <Head title="Plantilla del ticket" />
             <SettingsLayout wide>
                 <div>
-                    <h3 className="text-base font-semibold">Plantilla del ticket</h3>
+                    <h2 className="text-base font-semibold">Plantilla del ticket</h2>
                     <p className="text-sm text-muted-foreground">Personaliza el diseño del recibo térmico de venta y devolución</p>
                 </div>
 
