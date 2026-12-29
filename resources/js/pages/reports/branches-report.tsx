@@ -1,4 +1,12 @@
-import { DateField, FilterSelect, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable, SoldAmountNote } from '@/components/reports/report-parts';
+import {
+    DateField,
+    FilterSelect,
+    IncomeByEntityNote,
+    ReportFilterPanel,
+    ReportHeader,
+    ReportKpi,
+    ReportTable,
+} from '@/components/reports/report-parts';
 import { type ReportFilters, useReportFilters } from '@/components/reports/use-report-filters';
 import { Section } from '@/components/sales/form-fields';
 import { Badge } from '@/components/ui/badge';
@@ -121,7 +129,7 @@ export default function BranchesReport({
                     </ReportKpi>
                 </div>
 
-                <SoldAmountNote />
+                <IncomeByEntityNote entity="sucursal" />
 
                 <Section title="Rendimiento de Sucursales" description="Análisis detallado por sucursal">
                     <ReportTable
