@@ -136,11 +136,11 @@ describe('Category detail', () => {
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
     });
 
-    it('does not name the products to someone who cannot see the catalog, but still counts them', () => {
-        renderShow(null, 3);
+    it('neither names nor counts the products for someone who cannot see the catalog', () => {
+        render(<ShowCategory category={category()} productsCount={null} products={null} />);
 
         expect(screen.getByText('No tienes permiso para ver los productos del catálogo.')).toBeInTheDocument();
-        expect(screen.getByText('3 productos')).toBeInTheDocument();
+        expect(screen.queryByText(/\d+ productos?$/)).not.toBeInTheDocument();
     });
 
     it('writes the singular for one product and shows a service as such', () => {
@@ -229,7 +229,7 @@ describe('Category edit', () => {
         fireEvent.click(screen.getByRole('switch'));
         fireEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }));
 
-        expect(env.put).toHaveBeenCalledWith('/categories/7', undefined, { name: 'Gaseosas', description: 'Con gas', status: false });
+        expect(env.put).toHaveBeenCalledWith('/categories/7?return_to=show', undefined, { name: 'Gaseosas', description: 'Con gas', status: false });
     });
 
     it('shows the server errors next to their fields, tied to them for assistive technology', () => {

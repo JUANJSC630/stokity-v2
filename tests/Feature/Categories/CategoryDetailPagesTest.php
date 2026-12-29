@@ -234,6 +234,41 @@ describe('saving from the edit page', function () {
     ]);
 });
 
+describe('permissions on saving', function () {
+    it('refuses PUT to a user who can only see categories, and changes nothing', function () {
+        $viewer = categoryTestUser($this->tenant, $this->branch, 'custom', ['categories.view']);
+
+        $this->actingAs($viewer)
+            ->put(route('categories.update', $this->category), ['name' => 'Renombrada', 'status' => false])
+            ->assertForbidden();
+
+        expect(storedCategory($this->category->id))->name->toBe('Bebidas')->status->toBeTrue();
+    });
+
+    it('goes back to the detail when saving from the edit page', function () {
+        $this->actingAs($this->admin)
+            ->put(route('categories.update', ['category' => $this->category, 'return_to' => 'show']), ['name' => 'Gaseosas', 'status' => true])
+            ->assertRedirect(route('categories.show', $this->category))
+            ->assertSessionHas('success');
+    });
+
+    it('ignores an unknown return_to and goes to the list', function () {
+        $this->actingAs($this->admin)
+            ->put(route('categories.update', ['category' => $this->category, 'return_to' => 'http://evil.test']), ['name' => 'Gaseosas', 'status' => true])
+            ->assertRedirect(route('categories.index'));
+    });
+});
+
+it('lists no products to a user tied to a branch who has none assigned', function () {
+    inCategoryTenant(fn () => Product::factory()->create(['category_id' => $this->category->id, 'branch_id' => $this->branch->id]));
+    $user = categoryTestUser($this->tenant, $this->branch, DefaultRoleProvisioner::ENCARGADO);
+    $user->forceFill(['branch_id' => null])->save();
+
+    $this->actingAs($user)->get(route('categories.show', $this->category))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('productsCount', 0)->has('products.data', 0));
+});
+
 describe('another business', function () {
     beforeEach(function () {
         $this->other = Tenant::create(['name' => 'Otro', 'slug' => 'otro', 'status' => 'active']);
@@ -262,10 +297,10 @@ it('gives the detail to the same default roles that get the list', function (str
     expect($detail)->toBe($list);
 })->with([DefaultRoleProvisioner::ADMINISTRADOR, DefaultRoleProvisioner::ENCARGADO, DefaultRoleProvisioner::VENDEDOR]);
 
-it('hides the product list from someone who cannot see the catalog', function () {
+it('hides the products and their count from someone who cannot see the catalog', function () {
     $viewer = categoryTestUser($this->tenant, $this->branch, 'custom', ['categories.view']);
     inCategoryTenant(fn () => Product::factory()->create(['category_id' => $this->category->id, 'branch_id' => $this->branch->id]));
 
     $this->actingAs($viewer)->get(route('categories.show', $this->category))
-        ->assertInertia(fn (Assert $page) => $page->where('products', null)->where('productsCount', 1));
+        ->assertInertia(fn (Assert $page) => $page->where('products', null)->where('productsCount', null));
 });

@@ -35,7 +35,7 @@ export default function EditCategory({ category }: PageProps) {
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.put(`/categories/${category.id}`);
+        form.put(`/categories/${category.id}?return_to=show`);
     };
 
     return (

@@ -90,15 +90,17 @@ class CategoryController extends Controller
     public function show(Request $request, Category $category): Response
     {
         $user = $request->user();
-        $branchId = $user->isRestrictedToOwnBranch() && $user->branch_id ? $user->branch_id : null;
+        $canSeeProducts = $user->can('products.view');
+        $products = $category->products();
 
-        $products = $category->products()->when($branchId, fn ($query) => $query->where('branch_id', $branchId));
-        $productsCount = (clone $products)->count();
+        if ($user->isRestrictedToOwnBranch()) {
+            $user->branch_id ? $products->where('branch_id', $user->branch_id) : $products->whereRaw('0 = 1');
+        }
 
         return Inertia::render('categories/show', [
             'category' => $category->only(['id', 'name', 'description', 'status', 'created_at', 'updated_at']),
-            'productsCount' => $productsCount,
-            'products' => $user->can('products.view')
+            'productsCount' => $canSeeProducts ? (clone $products)->count() : null,
+            'products' => $canSeeProducts
                 ? $products->select(['id', 'name', 'code', 'stock', 'status', 'type', 'category_id'])
                     ->orderBy('name')
                     ->paginate(10, pageName: 'products_page')
@@ -124,7 +126,14 @@ class CategoryController extends Controller
      */
     public function update(CategoryRequest $request, Category $category)
     {
+        abort_unless($request->user()->can('categories.update'), 403, 'No tienes permisos para editar categorías.');
+
         $category->update($request->validated());
+
+        if ($request->query('return_to') === 'show') {
+            return redirect()->route('categories.show', $category)
+                ->with('success', 'Categoría actualizada correctamente.');
+        }
 
         return redirect()->route('categories.index')
             ->with('success', 'Categoría actualizada correctamente.');

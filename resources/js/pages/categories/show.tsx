@@ -24,7 +24,8 @@ interface CategoryProduct {
 
 interface PageProps {
     category: Pick<Category, 'id' | 'name' | 'description' | 'status' | 'created_at' | 'updated_at'>;
-    productsCount: number;
+    /** Null for a user who cannot see the catalog. */
+    productsCount: number | null;
     /** Null for a user who cannot see the catalog. */
     products: {
         data: CategoryProduct[];
@@ -121,7 +122,11 @@ export default function ShowCategory({ category, productsCount, products }: Page
 
                 <Section
                     title="Productos de esta categoría"
-                    description={`${productsCount.toLocaleString('es-CO')} ${productsCount === 1 ? 'producto' : 'productos'}`}
+                    description={
+                        productsCount === null
+                            ? undefined
+                            : `${productsCount.toLocaleString('es-CO')} ${productsCount === 1 ? 'producto' : 'productos'}`
+                    }
                 >
                     {products === null ? (
                         <p className="px-5 pb-5 text-sm text-muted-foreground">No tienes permiso para ver los productos del catálogo.</p>
