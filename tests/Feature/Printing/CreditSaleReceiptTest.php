@@ -62,12 +62,13 @@ function payCredit(CreditSale $credit, float $amount, string $method = 'efectivo
 
 describe('the ticket of a sale made on credit', function () {
     it('shows each abono, what was paid, the balance and the agreed date on both paper widths', function (int $width, int $cols) {
-        $sale = saleOfCredit(($this->credit)());
+        $credit = ($this->credit)();
+        $sale = saleOfCredit($credit);
 
         $lines = ticketLines(creditTicket($this->admin, $sale, $width));
         $text = implode("\n", $lines);
 
-        expect($text)->toContain('Cr')->toContain('CR-01-00001')
+        expect($text)->toContain('Cr')->toContain($credit->code)
             ->and(collect($lines)->first(fn ($line) => str_starts_with($line, '28/12/26 Efectivo')))->toEndWith('$5.000')
             ->and(collect($lines)->first(fn ($line) => str_starts_with($line, 'Abonado:')))->toEndWith('$5.000')
             ->and(collect($lines)->first(fn ($line) => str_starts_with($line, 'Saldo:')))->toEndWith('$49.000')
