@@ -7,6 +7,7 @@ use App\Models\Sale;
 use App\Models\User;
 use App\Support\DiscountSpread;
 use App\Support\PaymentMethodGroup;
+use App\Support\PriceLimit;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -159,6 +160,22 @@ class SalePricingService
             'discount_amount' => round($net + $taxCents / 100 - $total, 2),
             'total' => $total,
         ];
+    }
+
+    /**
+     * A sale (price plus tax) must fit the decimal(10,2) total of the sales table.
+     *
+     * @param  list<array{id: int, quantity: int, price: float, subtotal: float}>  $pricedLines
+     * @return array<string, string>
+     */
+    public function totalLimitErrors(array $pricedLines): array
+    {
+        $taxRates = Product::query()->whereIn('id', collect($pricedLines)->pluck('id'))->pluck('tax', 'id');
+        $gross = collect($pricedLines)->sum(fn (array $line): float => $line['subtotal'] * (1 + ((float) ($taxRates[$line['id']] ?? 0)) / 100));
+
+        return round($gross, 2) > PriceLimit::MAX
+            ? ['products' => PriceLimit::message('El total de la venta').' Divide la venta en dos.']
+            : [];
     }
 
     /**
