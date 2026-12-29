@@ -11,7 +11,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PosIndex from '../index';
 
 // These tests wait on timers and requests: a slow machine must not turn a late answer into a failure.
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 20_000 });
 configure({ asyncUtilTimeout: 10_000 });
 
 const page = vi.hoisted(() => ({
@@ -338,8 +338,6 @@ describe('POS: cart and totals', () => {
         renderPos();
         await search('co');
         await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 10000 });
-        // The keyboard listener is re-attached after the list is drawn: let that happen before pressing Enter.
-        await act(async () => {});
 
         expect(screen.getByLabelText('Buscar producto')).toHaveFocus();
         fireEvent.keyDown(window, { key: 'Enter' });
@@ -381,7 +379,6 @@ describe('POS: cart and totals', () => {
         renderPos();
         await search('co');
         await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 10000 });
-        await act(async () => {});
 
         vi.mocked(fetch).mockImplementation(async () => ({ ok: true, json: async () => [products[1]] }) as unknown as Response);
         await search('ARE-014');

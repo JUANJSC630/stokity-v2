@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PosIndex from '../index';
 
 // These tests wait on timers and requests: a slow machine must not turn a late answer into a failure.
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 20_000 });
 configure({ asyncUtilTimeout: 10_000 });
 
 const page = vi.hoisted(() => ({
