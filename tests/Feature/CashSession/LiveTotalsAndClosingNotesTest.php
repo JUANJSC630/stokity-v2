@@ -24,6 +24,7 @@ beforeEach(function () {
     $this->branch = Branch::factory()->create(['status' => true]);
     $this->seller = vendedorUser($this->branch);
     $this->admin = adminUser($this->branch);
+    $this->admin->update(['name' => 'Ana Admin']);
     $this->client = Client::factory()->create();
     $this->product = Product::factory()->create([
         'branch_id' => $this->branch->id, 'category_id' => Category::factory()->create()->id,
@@ -123,8 +124,21 @@ describe('C-19 closing notes and who closed', function () {
         $bytes = base64_decode($response->json('data'));
 
         expect($bytes)->toContain('Faltan 150 de menudo')
-            ->and($bytes)->toContain($this->admin->name);
+            ->and($bytes)->toContain('Ana Admin');
     });
+
+    it('cuts a long closer name on the ticket to the line width without splitting a letter', function (string $name) {
+        $this->admin->update(['name' => $name]);
+
+        $bytes = base64_decode($this->actingAs($this->admin)->getJson("/print/cash-session/{$this->session->id}?width=58")->json('data'));
+
+        expect($bytes)->toContain('Cerro:   ')
+            ->toContain(mb_substr($name, 0, 22).'.')
+            ->not->toContain(mb_substr($name, 0, 23));
+    })->with([
+        'plain' => ['Administradora Con Nombre Muy Largo Para El Ticket'],
+        'one word' => ['Maximiliano-Bartolomeo-Fernandez-Rodriguez'],
+    ]);
 });
 
 describe('C-38 closing a shift that is already closed', function () {
