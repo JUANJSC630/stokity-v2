@@ -43,6 +43,8 @@ const SHORTCUTS: [string, string][] = [
     ['Agregar producto resaltado', 'Enter'],
     ['Limpiar búsqueda', 'Esc'],
     ['Elegir cliente', 'F2'],
+    ['Cambiar método de pago', 'F4'],
+    ['Método de pago anterior', 'Shift + F4'],
     ['Cobrar venta', 'F9'],
     ['Ver/ocultar atajos', '?'],
 ];
@@ -152,6 +154,9 @@ export function ProductSearchPanel({
                     </span>
                     <span>
                         <kbd className="rounded border px-1">F2</kbd> cliente
+                    </span>
+                    <span>
+                        <kbd className="rounded border px-1">F4</kbd> pago
                     </span>
                     <span>
                         <kbd className="rounded border px-1">F9</kbd> cobrar

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PaymentMethodSelect from '../PaymentMethodSelect';
@@ -22,6 +22,7 @@ beforeAll(() => {
         disconnect() {}
     }
     vi.stubGlobal('ResizeObserver', NoopObserver);
+    vi.stubGlobal('route', (name: string) => `/${name}`);
     Element.prototype.scrollIntoView = vi.fn();
     Element.prototype.hasPointerCapture = vi.fn(() => false);
 });
@@ -98,5 +99,64 @@ describe('PaymentMethodSelect', () => {
         render(<PaymentMethodSelect value="cash" onValueChange={vi.fn()} error="El método de pago no es válido." />);
 
         expect(await screen.findByText('El método de pago no es válido.')).toBeInTheDocument();
+    });
+
+    it('does not overwrite what was chosen while the list was still on its way', async () => {
+        let answer: (list: typeof methods) => void = () => {};
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                () =>
+                    new Promise((resolve) => {
+                        answer = (list) => resolve({ ok: true, json: async () => list });
+                    }),
+            ),
+        );
+        const onValueChange = vi.fn();
+        function Chooser() {
+            const [value, setValue] = useState<string | undefined>(undefined);
+            return (
+                <>
+                    <button type="button" onClick={() => setValue('card')}>
+                        elegir
+                    </button>
+                    <PaymentMethodSelect
+                        value={value}
+                        onValueChange={(next) => {
+                            onValueChange(next);
+                            setValue(next);
+                        }}
+                    />
+                </>
+            );
+        }
+        render(<Chooser />);
+
+        act(() => screen.getByText('elegir').click());
+        await act(async () => answer(methods));
+
+        expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it('calls the latest onValueChange, not the one it had when it mounted', async () => {
+        let answer: (list: typeof methods) => void = () => {};
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                () =>
+                    new Promise((resolve) => {
+                        answer = (list) => resolve({ ok: true, json: async () => list });
+                    }),
+            ),
+        );
+        const first = vi.fn();
+        const second = vi.fn();
+        const view = render(<PaymentMethodSelect value={undefined} onValueChange={first} />);
+        view.rerender(<PaymentMethodSelect value={undefined} onValueChange={second} />);
+
+        await act(async () => answer(methods));
+
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledWith('cash');
     });
 });

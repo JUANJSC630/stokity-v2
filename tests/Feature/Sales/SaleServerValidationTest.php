@@ -275,3 +275,52 @@ describe('quotes', function () {
         expect($other->fresh())->toBeNull();
     });
 });
+
+describe('quantity must be a whole number', function () {
+    dataset('fractional quantities', [
+        'decimal' => [2.5],
+        'decimal text' => ['2.5'],
+        'comma text' => ['2,5'],
+        'whole number with a decimal part' => ['3.0'],
+    ]);
+
+    it('rejects a fractional quantity with a message in Spanish and sells nothing', function (mixed $quantity) {
+        $payload = counterSale();
+        $payload['products'][0]['quantity'] = $quantity;
+
+        $this->actingAs($this->juan)->post(route('sales.store'), $payload)
+            ->assertSessionHasErrors(['products.0.quantity' => 'La cantidad debe ser un número entero, sin decimales.']);
+
+        expect(Sale::count())->toBe(0)
+            ->and($this->product->fresh()->stock)->toBe(20);
+    })->with('fractional quantities');
+
+    it('rejects zero and negative quantities', function (int $quantity) {
+        $payload = counterSale();
+        $payload['products'][0]['quantity'] = $quantity;
+
+        $this->actingAs($this->juan)->post(route('sales.store'), $payload)
+            ->assertSessionHasErrors(['products.0.quantity' => 'La cantidad mínima es 1.']);
+
+        expect(Sale::count())->toBe(0);
+    })->with([0, -3]);
+
+    it('rejects it as well when a quote is charged or saved', function () {
+        $quote = quoteOf($this->juan);
+        $payload = counterSale();
+        $payload['products'][0]['quantity'] = 2.5;
+
+        $this->actingAs($this->juan)->post(route('sales.complete', $quote), $payload)
+            ->assertSessionHasErrors(['products.0.quantity' => 'La cantidad debe ser un número entero, sin decimales.']);
+        $this->actingAs($this->juan)->patch(route('sales.pending.update', $quote), $payload)
+            ->assertSessionHasErrors(['products.0.quantity' => 'La cantidad debe ser un número entero, sin decimales.']);
+
+        expect($quote->fresh()->status)->toBe('pending');
+    });
+
+    it('still takes a whole quantity', function () {
+        $this->actingAs($this->juan)->post(route('sales.store'), counterSale(quantity: 2))->assertSessionHasNoErrors();
+
+        expect($this->product->fresh()->stock)->toBe(18);
+    });
+});

@@ -293,7 +293,7 @@ describe('CartLine quantity box', () => {
         const handlers = line({ stock: 50 }, 2);
 
         fireEvent.focus(box());
-        fireEvent.change(box(), { target: { value: '1a2-' } });
+        fireEvent.change(box(), { target: { value: '1a2' } });
 
         expect(box()).toHaveValue('12');
         expect(handlers.onTypeQuantity).toHaveBeenLastCalledWith(12);

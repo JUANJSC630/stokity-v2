@@ -247,9 +247,19 @@ beforeAll(() => {
     Element.prototype.hasPointerCapture = vi.fn(() => false);
 });
 
+const defaultMethods = [
+    { id: 1, name: 'Efectivo', code: 'cash', description: null, is_active: true, sort_order: 1 },
+    { id: 2, name: 'Nequi', code: 'nequi', description: null, is_active: true, sort_order: 2 },
+    { id: 3, name: 'Transferencia', code: 'transfer', description: null, is_active: true, sort_order: 3 },
+];
+
+const activeMethods = [...defaultMethods];
+
 beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    localStorage.clear();
+    activeMethods.splice(0, activeMethods.length, ...defaultMethods);
     page.flash = {};
     page.moduleConfig = {};
     page.permissions = [
@@ -267,6 +277,7 @@ beforeEach(() => {
         'fetch',
         vi.fn(async (url: string) => {
             if (String(url).includes('sales.pending')) return { ok: true, json: async () => [pendingSale] };
+            if (String(url).includes('payment-methods')) return { ok: true, json: async () => activeMethods };
             return { ok: true, json: async () => products };
         }),
     );
@@ -379,7 +390,7 @@ describe('POS: cart and totals', () => {
         await search('NO-EXISTE');
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No se encontró «NO-EXISTE»'));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No se encontró «NO-EXISTE»', expect.anything()));
         expect(screen.getByText('Carrito vacío')).toBeInTheDocument();
     });
 
@@ -514,7 +525,8 @@ describe('POS: charging', () => {
         await addProduct('co', 'Collar de perlas Luna');
     }
 
-    it('requires a payment method', async () => {
+    it('requires a payment method when none is active', async () => {
+        activeMethods.length = 0;
         await withCollar();
 
         fireEvent.click(submitButton());
