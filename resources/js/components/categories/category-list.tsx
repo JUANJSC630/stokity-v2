@@ -3,6 +3,7 @@ import { StaggerItem } from '@/components/ui/bencho/stagger-item';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Category } from '@/types';
+import { Link } from '@inertiajs/react';
 import { Tag } from 'lucide-react';
 import { type ReactNode } from 'react';
 
@@ -23,6 +24,8 @@ interface CategoryListProps {
     visibleActions?: boolean;
     /** Show the active/inactive state (not meaningful for deleted categories). */
     showStatus?: boolean;
+    /** Where the name of a category leads (its detail page); without it the name is plain text. */
+    detailHref?: (category: Category) => string;
 }
 
 function Marker({ muted }: { muted: boolean }) {
@@ -39,6 +42,17 @@ function Marker({ muted }: { muted: boolean }) {
     );
 }
 
+export function CategoryStatusPill({ active }: { active: boolean }) {
+    return active ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
+            Activa
+        </span>
+    ) : (
+        <InactivePill />
+    );
+}
+
 function InactivePill() {
     return (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground">
@@ -48,17 +62,28 @@ function InactivePill() {
     );
 }
 
+function CategoryName({ category, detailHref, className }: { category: Category; detailHref?: (category: Category) => string; className: string }) {
+    return detailHref ? (
+        <Link href={detailHref(category)} className={cn(className, 'hover:underline focus-visible:underline')}>
+            {category.name}
+        </Link>
+    ) : (
+        <span className={className}>{category.name}</span>
+    );
+}
+
 function CardBody({
     category,
     dateLabel,
     dateOf,
     showStatus,
-}: Pick<CategoryListProps, 'dateLabel' | 'dateOf' | 'showStatus'> & { category: Category }) {
+    detailHref,
+}: Pick<CategoryListProps, 'dateLabel' | 'dateOf' | 'showStatus' | 'detailHref'> & { category: Category }) {
     return (
         <span className="flex min-w-0 flex-1 items-center gap-3">
             <Marker muted={!category.status || !showStatus} />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-[15px] leading-tight font-semibold">{category.name}</span>
+                <CategoryName category={category} detailHref={detailHref} className="truncate text-[15px] leading-tight font-semibold" />
                 {category.description && <span className="line-clamp-1 text-xs text-muted-foreground">{category.description}</span>}
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span>
@@ -80,13 +105,13 @@ const actionButton = (tone?: CategoryAction['tone']) =>
     );
 
 /** Phones: a tappable row per category; swipe (or the row menu) for its actions, or visible buttons under each row. */
-export function CategoryCards({ categories, actions, dateLabel, dateOf, visibleActions = false, showStatus = true }: CategoryListProps) {
+export function CategoryCards({ categories, actions, dateLabel, dateOf, visibleActions = false, showStatus = true, detailHref }: CategoryListProps) {
     if (visibleActions) {
         return (
             <ul className="divide-y divide-border/40" aria-label={`${categories.length} categoría(s)`}>
                 {categories.map((category) => (
                     <li key={category.id} className="flex flex-col gap-3 p-4">
-                        <CardBody category={category} dateLabel={dateLabel} dateOf={dateOf} showStatus={showStatus} />
+                        <CardBody category={category} dateLabel={dateLabel} dateOf={dateOf} showStatus={showStatus} detailHref={detailHref} />
                         <div className="flex justify-end gap-2">
                             {actions(category).map((action) => (
                                 <button
@@ -119,7 +144,7 @@ export function CategoryCards({ categories, actions, dateLabel, dateOf, visibleA
                     trailing={actions(category).map((action) => ({ ...action, keepRow: true }))}
                 >
                     <StaggerItem index={index}>
-                        <CardBody category={category} dateLabel={dateLabel} dateOf={dateOf} showStatus={showStatus} />
+                        <CardBody category={category} dateLabel={dateLabel} dateOf={dateOf} showStatus={showStatus} detailHref={detailHref} />
                     </StaggerItem>
                 </SwipeActionsRow>
             ))}
@@ -128,7 +153,7 @@ export function CategoryCards({ categories, actions, dateLabel, dateOf, visibleA
 }
 
 /** Desktop: a table with the description, state and date, and the actions on hover. */
-export function CategoryTable({ categories, actions, dateLabel, dateOf, showStatus = true }: CategoryListProps) {
+export function CategoryTable({ categories, actions, dateLabel, dateOf, showStatus = true, detailHref }: CategoryListProps) {
     return (
         <table className="w-full text-sm">
             <caption className="sr-only">Categorías</caption>
@@ -159,7 +184,7 @@ export function CategoryTable({ categories, actions, dateLabel, dateOf, showStat
                         <td className="px-6 py-3">
                             <div className="flex items-center gap-3">
                                 <Marker muted={!category.status || !showStatus} />
-                                <span className="min-w-0 truncate font-medium">{category.name}</span>
+                                <CategoryName category={category} detailHref={detailHref} className="min-w-0 truncate font-medium" />
                             </div>
                         </td>
                         <td className="max-w-xs px-3 py-3 text-muted-foreground">
@@ -167,14 +192,7 @@ export function CategoryTable({ categories, actions, dateLabel, dateOf, showStat
                         </td>
                         {showStatus && (
                             <td className="px-3 py-3">
-                                {category.status ? (
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                        <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
-                                        Activa
-                                    </span>
-                                ) : (
-                                    <InactivePill />
-                                )}
+                                <CategoryStatusPill active={category.status} />
                             </td>
                         )}
                         <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{formatDate(dateOf(category))}</td>
