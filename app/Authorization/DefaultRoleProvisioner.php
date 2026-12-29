@@ -188,6 +188,9 @@ class DefaultRoleProvisioner
      * sales.assign_seller is excluded: whose sale it is decides commissions
      * and the cash count, so only the administrator reassigns it.
      *
+     * pos.discount_unlimited is EXCLUDED: the discount without a cap is the administrator's alone. The Encargado keeps
+     * pos.discount_extended (up to 30%), which this list does not exclude.
+     *
      * sales.view_audit is excluded too, same reasoning as sales.update/
      * sales.delete right above it: only whoever can edit/cancel a sale
      * should see the trail of who did that and when.
@@ -206,6 +209,7 @@ class DefaultRoleProvisioner
             'commissions.view', 'commissions.view_own',
             'dashboard.branch_sales.view',
             'clients.wholesale.manage',
+            'pos.discount_unlimited',
             'wholesale.view', 'wholesale.create', 'wholesale.update', 'wholesale.delete', 'wholesale.view_deleted',
         ];
 

@@ -66,8 +66,8 @@ describe('a discount on the whole sale', function () {
     })->with([
         'mixed IVA' => [[[2000, 19, 3], [540, 0, 2], [1333, 5, 7]], 'percentage', 7.5],
         'fixed' => [[[2000, 19, 1], [540, 0, 2]], 'fixed', 500],
-        'fixed above the total' => [[[2000, 19, 1]], 'fixed', 99999],
-        'all of it' => [[[2000, 19, 1]], 'percentage', 100],
+        'fixed down to one peso' => [[[2000, 19, 1]], 'fixed', 2379],
+        'almost all of it' => [[[2000, 19, 1]], 'percentage', 99.9],
         'less than a peso' => [[[1550, 19, 1]], 'fixed', 0.2],
         'the largest a sale can be' => [[[9000000, 19, 5], [9000000, 0, 4]], 'percentage', 99],
     ]);

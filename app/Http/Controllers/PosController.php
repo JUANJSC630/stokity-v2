@@ -8,6 +8,7 @@ use App\Models\CashSession;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\Sale;
+use App\Support\DiscountCap;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
@@ -41,6 +42,7 @@ class PosController extends Controller
             'pendingSalesCount' => $pendingSalesCount,
             'currentSession' => $currentSession,
             'requireCashSession' => (bool) $settings->require_cash_session,
+            'discountCap' => DiscountCap::percentFor($user),
         ]);
     }
 }
