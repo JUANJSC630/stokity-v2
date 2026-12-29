@@ -63,7 +63,7 @@ it('Administrador can edit a completed sale', function () {
     $this->actingAs($admin)->get(route('sales.edit', $sale))->assertOk();
 });
 
-it('Encargado cannot view a closed cash session of someone else, but Administrador can', function () {
+it('Encargado and Administrador can view a closed cash session of someone else, a seller cannot', function () {
     $manager = roleUser($this->tenant, $this->branch, 'encargado', DefaultRoleProvisioner::ENCARGADO);
     $admin = roleUser($this->tenant, $this->branch, 'administrador', DefaultRoleProvisioner::ADMINISTRADOR);
     $session = app(TenantManager::class)->runAs($this->tenant, function () {
@@ -75,7 +75,10 @@ it('Encargado cannot view a closed cash session of someone else, but Administrad
         ]);
     });
 
-    $this->actingAs($manager)->get(route('cash-sessions.show', $session))->assertForbidden();
+    $seller = roleUser($this->tenant, $this->branch, 'vendedor', DefaultRoleProvisioner::VENDEDOR);
+
+    $this->actingAs($seller)->get(route('cash-sessions.show', $session))->assertForbidden();
+    $this->actingAs($manager)->get(route('cash-sessions.show', $session))->assertOk();
     $this->actingAs($admin)->get(route('cash-sessions.show', $session))->assertOk();
 });
 

@@ -25,6 +25,7 @@ interface Props {
     selectedType?: string;
     userBranchId: number | null;
     now: string;
+    lotExpiryRequired?: boolean;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -33,7 +34,7 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Nuevo Movimiento', href: '/stock-movements/create' },
 ];
 
-export default function StockMovementCreate({ suppliers = [], selectedProduct, selectedType = 'in', now }: Props) {
+export default function StockMovementCreate({ suppliers = [], selectedProduct, selectedType = 'in', now, lotExpiryRequired = false }: Props) {
     const onBrand = useOnBrandColor();
     const { moduleEnabled } = useModules();
     const { can } = usePermissions();
@@ -273,6 +274,7 @@ export default function StockMovementCreate({ suppliers = [], selectedProduct, s
                                 <LotFields
                                     batchNumber={data.batch_number ?? ''}
                                     expiresAt={data.expires_at ?? ''}
+                                    expiryRequired={lotExpiryRequired}
                                     onChange={setData}
                                     errors={errors}
                                 />

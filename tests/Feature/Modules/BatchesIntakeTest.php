@@ -6,14 +6,20 @@ use App\Models\Category;
 use App\Models\Client;
 use App\Models\Product;
 use App\Models\ProductBatch;
+use App\Models\ProductControl;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Batches\BatchIntent;
+use App\Services\Batches\LotIntake;
+use App\Services\StockMovementService;
 use App\Tenancy\TenantManager;
 use App\Tenancy\TenantProvisioner;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 
 /**
@@ -88,6 +94,178 @@ function intakeCreateProduct(array $world, array $payload = []): TestResponse
         'status' => true,
     ]);
 }
+
+const PHARMACY_FEATURES = INTAKE_FEATURES + ['drug_info' => true, 'controlled_drugs' => true];
+
+describe('the expiry date of a lot in a business that manages medicines', function () {
+    it('is required when the goods come in under a lot number', function (string $kind, array $features) {
+        $world = intakeWorld('SinFecha', $features);
+        $response = $kind === 'movement'
+            ? intakeMove($world, ['batch_number' => 'A1'])
+            : intakeCreateProduct($world, ['batch_number' => 'A1']);
+
+        $response->assertSessionHasErrors(['expires_at' => 'El campo fecha de vencimiento es obligatorio.']);
+        expect(ProductBatch::allTenants()->count())->toBe(0)
+            ->and(StockMovement::allTenants()->count())->toBe(0);
+    })->with([
+        'movement, drug sheet and control' => ['movement', PHARMACY_FEATURES],
+        'new product, drug sheet and control' => ['product', PHARMACY_FEATURES],
+        'movement, drug sheet only' => ['movement', INTAKE_FEATURES + ['drug_info' => true]],
+        'movement, special control only' => ['movement', INTAKE_FEATURES + ['controlled_drugs' => true]],
+    ]);
+
+    it('is refused for a controlled product too, and nothing is saved', function () {
+        $world = intakeWorld('Controlado', PHARMACY_FEATURES);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => ProductControl::factory()->create([
+            'product_id' => $world['product']->id, 'is_controlled' => true, 'requires_prescription' => true,
+        ]));
+
+        intakeMove($world, ['batch_number' => 'A4B-L001', 'quantity' => 30])->assertSessionHasErrors('expires_at');
+
+        expect(ProductBatch::allTenants()->count())->toBe(0);
+    });
+
+    it('is not asked for when the goods come in without a lot number', function (?string $lot) {
+        $world = intakeWorld('SinLote', PHARMACY_FEATURES);
+
+        intakeMove($world, ['batch_number' => $lot])->assertSessionHasNoErrors();
+        intakeCreateProduct($world, ['batch_number' => $lot])->assertSessionHasNoErrors();
+
+        expect(Product::allTenants()->where('code', 'AMX-500')->exists())->toBeTrue()
+            ->and(ProductBatch::allTenants()->count())->toBe(0);
+    })->with(['empty' => '', 'missing' => null]);
+
+    it('is not asked for when no lot will be recorded: no opening stock, or a service', function (array $payload) {
+        $world = intakeWorld('NoSeRegistra', PHARMACY_FEATURES);
+
+        intakeCreateProduct($world, $payload + ['batch_number' => 'A1'])->assertSessionHasNoErrors();
+
+        expect(Product::allTenants()->where('code', 'AMX-500')->exists())->toBeTrue()
+            ->and(ProductBatch::allTenants()->count())->toBe(0);
+    })->with([
+        'no stock' => [['stock' => 0]],
+        'service' => [['type' => 'servicio', 'stock' => 8]],
+    ]);
+
+    it('decides one way whether the opening stock is a lot', function (mixed $type, mixed $stock, bool $expected) {
+        expect(app(LotIntake::class)->recordsOpeningLot($type, $stock))->toBe($expected);
+    })->with([
+        'a product with units' => ['producto', 5, true],
+        'units as text' => ['producto', '5', true],
+        'no type means a product' => [null, '3', true],
+        'zero' => ['producto', '0', false],
+        'half a unit' => ['producto', '0.5', false],
+        'empty' => ['producto', '', false],
+        'missing' => ['producto', null, false],
+        'a service' => ['servicio', 5, false],
+        'a service in capitals' => ['SERVICIO', 5, false],
+    ]);
+
+    it('fails on the stock or the type, not on a spurious date, when the product data is off', function (array $payload, string $field) {
+        $world = intakeWorld('Raros', PHARMACY_FEATURES);
+
+        intakeCreateProduct($world, $payload + ['batch_number' => 'A1'])->assertSessionHasErrors($field)->assertSessionDoesntHaveErrors('expires_at');
+        expect(ProductBatch::allTenants()->count())->toBe(0);
+    })->with([
+        'half a unit' => [['stock' => '0.5'], 'stock'],
+        'type in capitals' => [['type' => 'SERVICIO'], 'type'],
+    ]);
+
+    it('puts the opening stock of a product with presentations under its lot', function () {
+        $world = intakeWorld('Presentaciones', PHARMACY_FEATURES + ['presentations' => true]);
+
+        intakeCreateProduct($world, ['batch_number' => 'P1', 'expires_at' => '2027-06-30'])->assertSessionHasNoErrors();
+
+        expect(ProductBatch::allTenants()->sole()->quantity_remaining)->toBe(20);
+        intakeCreateProduct($world, ['code' => 'AMX-501', 'batch_number' => 'P2'])->assertSessionHasErrors('expires_at');
+    });
+
+    it('adds units to a lot made before the date was mandatory, without inventing a date, but refuses a new lot without one', function () {
+        $world = intakeWorld('Legado', PHARMACY_FEATURES);
+        app(TenantManager::class)->runAs($world['tenant'], fn () => ProductBatch::factory()->create([
+            'product_id' => $world['product']->id, 'batch_number' => 'A1', 'expires_at' => null, 'quantity_received' => 5, 'quantity_remaining' => 5,
+        ]));
+
+        intakeMove($world, ['batch_number' => 'A1'])->assertSessionHasNoErrors();
+        $lot = ProductBatch::allTenants()->sole();
+        expect($lot->quantity_received)->toBe(15)->and($lot->expires_at)->toBeNull();
+
+        intakeMove($world, ['batch_number' => 'B2'])->assertSessionHasErrors('expires_at');
+        expect(ProductBatch::allTenants()->count())->toBe(1);
+    });
+
+    it('does not ask for the date when no lot will be recorded in a stock movement', function () {
+        $world = intakeWorld('MovSinLote', PHARMACY_FEATURES);
+        $service = app(TenantManager::class)->runAs($world['tenant'], fn () => Product::factory()->create([
+            'type' => 'servicio', 'branch_id' => $world['admin']->branch_id, 'category_id' => $world['category']->id, 'stock' => 0,
+        ]));
+
+        intakeMove($world, ['product_id' => $service->id, 'batch_number' => 'A1'])->assertSessionDoesntHaveErrors('expires_at');
+        intakeMove($world, ['quantity' => 0, 'batch_number' => 'A1'])->assertSessionHasErrors('quantity')->assertSessionDoesntHaveErrors('expires_at');
+        expect(ProductBatch::allTenants()->count())->toBe(0);
+    });
+
+    it('takes the lot number the way the form shows it: trimmed, and spaces alone are no lot', function () {
+        $world = intakeWorld('Recorte', PHARMACY_FEATURES);
+
+        intakeMove($world, ['batch_number' => '   '])->assertSessionHasNoErrors();
+        expect(ProductBatch::allTenants()->count())->toBe(0);
+
+        intakeMove($world, ['batch_number' => '  A1  ', 'expires_at' => '2027-06-30'])->assertSessionHasNoErrors();
+        expect(ProductBatch::allTenants()->sole()->batch_number)->toBe('A1');
+    });
+
+    it('only complains about the lot number when it is too long, not also about the date', function () {
+        $world = intakeWorld('LoteLargo', PHARMACY_FEATURES);
+
+        intakeMove($world, ['batch_number' => str_repeat('A', 65)])->assertSessionHasErrors('batch_number')->assertSessionDoesntHaveErrors('expires_at');
+    });
+
+    it('is also enforced by the ledger for any caller that receives a lot with no date', function (array $features, bool $refused) {
+        $world = intakeWorld('Libro', $features);
+        $record = fn () => app(TenantManager::class)->runAs($world['tenant'], fn () => DB::transaction(
+            fn () => app(StockMovementService::class)->record(
+                product: $world['product'], type: 'ingreso', quantity: 5, previousStock: 0, newStock: 5,
+                branchId: $world['admin']->branch_id, userId: $world['admin']->id, batch: BatchIntent::receipt('Z9', null),
+            ),
+        ));
+
+        if ($refused) {
+            expect($record)->toThrow(ValidationException::class);
+            expect(ProductBatch::allTenants()->count())->toBe(0);
+        } else {
+            $record();
+            expect(ProductBatch::allTenants()->sole()->expires_at)->toBeNull();
+        }
+    })->with([
+        'pharmacy' => [PHARMACY_FEATURES, true],
+        'hardware' => [INTAKE_FEATURES, false],
+    ]);
+
+    it('tells the forms whether the date is required', function (array $features, bool $required) {
+        $world = intakeWorld('Prop', $features);
+
+        $this->actingAs($world['admin'])->get(route('products.create'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('lotExpiryRequired', $required));
+        $this->actingAs($world['admin'])->get(route('stock-movements.create'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('lotExpiryRequired', $required));
+    })->with([
+        'pharmacy' => [PHARMACY_FEATURES, true],
+        'hardware' => [INTAKE_FEATURES, false],
+    ]);
+
+    it('takes a lot that comes with its date', function () {
+        intakeMove(intakeWorld('ConFecha', PHARMACY_FEATURES), ['batch_number' => 'A1', 'expires_at' => '2027-06-30'])->assertSessionHasNoErrors();
+    });
+
+    it('rejects a date that is not a date', function () {
+        intakeMove(intakeWorld('Mala', PHARMACY_FEATURES), ['batch_number' => 'A1', 'expires_at' => 'pronto'])->assertSessionHasErrors('expires_at');
+    });
+
+    it('is not asked for in a business that does not manage medicines, nor while the module is off', function (array $features) {
+        intakeMove(intakeWorld('Ferreteria', $features), ['batch_number' => 'A1'])->assertSessionHasNoErrors();
+    })->with(['batches only' => [INTAKE_FEATURES], 'module off' => [[]]]);
+});
 
 describe('confirming a lot before it goes in', function () {
     it('asks to confirm an expired lot and records nothing until then', function () {

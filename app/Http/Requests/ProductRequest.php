@@ -108,7 +108,7 @@ class ProductRequest extends FormRequest
             // Same reason as `sync_tags`: "these ARE all the suppliers, even if none".
             'sync_suppliers' => ['sometimes', 'boolean'],
             ...$this->savesSuppliers() ? self::supplierRules($this->supplierBranchId()) : [],
-            ...$this->isMethod('POST') ? app(LotIntake::class)->rules($this) : [],
+            ...$this->isMethod('POST') ? app(LotIntake::class)->rules($this, app(LotIntake::class)->recordsOpeningLot($this->input('type'), $this->input('stock'))) : [],
             ...app(DrugInfoService::class)->rules(),
             ...app(ControlledDrugService::class)->rules(),
             ...app(PresentationService::class)->rules($productId),
@@ -234,6 +234,9 @@ class ProductRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'sale_price.min' => 'El precio de venta no puede ser negativo.',
+            'purchase_price.min' => 'El precio de compra no puede ser negativo.',
+            'suppliers.*.purchase_price.min' => 'El precio del proveedor no puede ser negativo.',
             'sale_price.gt' => 'El precio de venta debe ser mayor que 0.',
             'sale_price.max' => PriceLimit::message('El precio de venta'),
             'purchase_price.max' => PriceLimit::message('El precio de compra'),

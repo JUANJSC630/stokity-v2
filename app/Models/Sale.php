@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\InvalidatesReportCache;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,7 +34,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Sale extends Model
 {
-    use BelongsToTenant, HasFactory, SoftDeletes;
+    use BelongsToTenant, HasFactory, InvalidatesReportCache, SoftDeletes;
 
     protected $fillable = [
         'branch_id',
@@ -99,6 +100,24 @@ class Sale extends Model
     public function isQuoteOf(User $user): bool
     {
         return ($this->quoted_by_user_id ?? $this->seller_id) === $user->id;
+    }
+
+    /**
+     * The single guard of a return: the permission, the branch, and the owner. The owner is who sold (charged) the
+     * sale, `seller_id`: authoring the quote it came from does not make the sale theirs. A seller returns only their
+     * own sales; "sales.refund_any" lifts that limit. Used by the controller and by the "Devolución" button.
+     */
+    public function canBeReturnedBy(User $user): bool
+    {
+        if (! $user->can('sales.refund')) {
+            return false;
+        }
+
+        if ($user->isRestrictedToOwnBranch() && $user->branch_id && $this->branch_id !== $user->branch_id) {
+            return false;
+        }
+
+        return $this->seller_id === $user->id || $user->can('sales.refund_any');
     }
 
     public function cashSession(): BelongsTo

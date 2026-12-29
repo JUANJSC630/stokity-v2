@@ -18,11 +18,11 @@ final class PriceLimit
     }
 
     /**
-     * The limit as shown to people, in whole pesos.
+     * The limit exactly as accepted, with cents.
      */
     public static function display(): string
     {
-        return '$'.number_format((int) floor(self::MAX), 0, ',', '.');
+        return '$'.number_format(self::MAX, 2, ',', '.');
     }
 
     /**

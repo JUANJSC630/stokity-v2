@@ -26,20 +26,17 @@ class SaleReturnController extends Controller
 
     public function store(Request $request, $saleId)
     {
+        $sale = Sale::with('saleProducts')->findOrFail($saleId);
+        $user = Auth::user();
+
+        abort_unless($sale->canBeReturnedBy($user), 403, 'No puedes devolver esta venta: es de otro vendedor o de otra sucursal.');
+
         $request->validate([
             'products' => 'required|array',
             'products.*.product_id' => ['required', 'distinct', TenantExists::in('products')],
             'products.*.quantity' => 'required|integer|min:1',
             'reason' => 'nullable|string',
         ]);
-
-        $sale = Sale::with('saleProducts')->findOrFail($saleId);
-        $user = Auth::user();
-
-        // Verify user belongs to the sale's branch (prevent cross-branch returns)
-        if ($user->isRestrictedToOwnBranch() && $user->branch_id && $sale->branch_id !== $user->branch_id) {
-            abort(403, 'No tienes acceso a ventas de otra sucursal.');
-        }
 
         // A credit sale is paid through its abonos: returning items here would put them back in stock
         // while the customer kept owing them. Those returns go through the credit.
