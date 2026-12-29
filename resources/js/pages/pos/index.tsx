@@ -36,6 +36,7 @@ import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import AppLayout from '@/layouts/app-layout';
 import { resolveScannedProduct } from '@/lib/barcode-scanner';
 import { isSessionOpenTooLong } from '@/lib/cash-session';
+import { creditDueDateError } from '@/lib/credit-due-date';
 import { discountProblem, isDiscountExempt, percentLabel } from '@/lib/discount-limit';
 import { formatCurrency, toDateInput } from '@/lib/format';
 import { readLastPrintedSale, writeLastPrintedSale } from '@/lib/last-printed-sale';
@@ -1379,6 +1380,11 @@ export default function PosIndex({
             return;
         }
         if (blockOnMissingPrescription()) return;
+        const dueDateError = creditDueDateError(creditType, creditDueDate);
+        if (dueDateError) {
+            toast.error(dueDateError);
+            return;
+        }
 
         if (!startSubmit()) return;
         router.post(

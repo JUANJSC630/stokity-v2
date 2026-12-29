@@ -124,6 +124,39 @@ function credit(overrides: Partial<React.ComponentProps<typeof CreditSaleDialog>
 }
 
 describe('CreditSaleDialog', () => {
+    it('does not let an agreed-date credit go without its date and says why', () => {
+        const props = credit({ type: 'due_date', dueDate: '' });
+
+        expect(screen.getByLabelText('Fecha límite de pago')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('alert')).toHaveTextContent('Indica la fecha límite de pago del crédito.');
+        expect(screen.getByLabelText('Fecha límite de pago')).toHaveAccessibleDescription('Indica la fecha límite de pago del crédito.');
+        expect(screen.getByRole('button', { name: 'Confirmar crédito' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar crédito' }));
+        expect(props.onConfirm).not.toHaveBeenCalled();
+    });
+
+    it('confirms an agreed-date credit once it has a date from today on', () => {
+        const props = credit({ type: 'due_date', dueDate: '2999-01-31' });
+
+        expect(screen.queryByRole('alert')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar crédito' }));
+        expect(props.onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a date before today', () => {
+        credit({ type: 'due_date', dueDate: '2020-01-01' });
+
+        expect(screen.getByRole('alert')).toHaveTextContent('La fecha límite de pago no puede ser anterior a hoy.');
+        expect(screen.getByRole('button', { name: 'Confirmar crédito' })).toBeDisabled();
+    });
+
+    it('does not ask for a date on a layaway or a hold', () => {
+        credit({ type: 'layaway', dueDate: '' });
+
+        expect(screen.queryByLabelText('Fecha límite de pago')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Confirmar crédito' })).toBeEnabled();
+    });
+
     it('offers the four credit types and marks the selected one', () => {
         const props = credit({ type: 'installments' });
 
