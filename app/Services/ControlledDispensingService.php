@@ -129,13 +129,16 @@ class ControlledDispensingService
      * the thermal ticket and the one printed from the browser say the same; each only wraps them to its paper.
      *
      * A product line has one entry; if a line was registered twice, the latest one that was not annulled speaks.
-     * Empty while the module is off.
+     * Empty while the module is off and for whoever may not read them: the prescription number is health data, so only
+     * who reads the register (controlled_drugs.view_register) and the seller of the sale, who hands over the ticket,
+     * get it. Every way out (thermal receipt, sale page, browser ticket) comes through here; the rest of the ticket is
+     * printed as usual.
      *
      * @return array<int, list<string>> sale line id => lines
      */
-    public function ticketLines(Sale $sale): array
+    public function ticketLines(Sale $sale, User $user): array
     {
-        if (! $this->controls->enabled()) {
+        if (! $this->controls->enabled() || ! ($user->can('controlled_drugs.view_register') || $sale->seller_id === $user->id)) {
             return [];
         }
 

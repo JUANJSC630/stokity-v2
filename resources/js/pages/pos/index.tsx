@@ -291,10 +291,10 @@ export default function PosIndex({
     const abortRef = useRef<AbortController | null>(null);
     // The query the current results belong to.
     const resultsQueryRef = useRef<string | null>(null);
-    // The text an Enter sent to the scan queue and that is still in the box while the queue looks it up.
-    const lastSubmitted = useRef<string | null>(null);
-    // The same text, kept until what follows it shows whether a scanner sent the next code (see handleQueryChange).
-    const scanPrefix = useRef<{ text: string; firstExtraAt: number | null } | null>(null);
+    // The Enters sent to the scan queue, in order: a text that is not found comes back to the box only if no Enter came after it.
+    // A text brought back to the box to be selected once it is drawn.
+    const selectAfterDraw = useRef<string | null>(null);
+    const sentEnters = useRef({ last: 0, waiting: [] as number[] });
 
     // Credit mini-modal
     const [showCreditModal, setShowCreditModal] = useState(false);
@@ -414,6 +414,12 @@ export default function PosIndex({
         });
         // Run whenever printer connects OR a new sale flash arrives
     }, [flash?.last_sale_id, printer.autoPrint, printer.status, printer.selectedPrinter]);
+
+    useEffect(() => {
+        if (selectAfterDraw.current === null) return;
+        if (searchRef.current?.value === selectAfterDraw.current) searchRef.current.select();
+        selectAfterDraw.current = null;
+    }, [query]);
 
     // --- Product search ---
     useEffect(() => {
@@ -970,34 +976,20 @@ export default function PosIndex({
     // not exactly a product's code is taken as a name, as when it was typed: the first product found is added.
     const processTypedCode = useCallback(
         async (code: string): Promise<ScanOutcome> => {
-            const boxStillHolds = () => searchRef.current?.value.trim() === code;
-            const finish = () => {
-                if (lastSubmitted.current?.trim() === code) lastSubmitted.current = null;
-            };
-            let product: Product | null;
-            try {
-                product = await findScannedProduct(code, true);
-            } catch (error) {
-                finish();
-                throw error;
-            }
+            const enter = sentEnters.current.waiting.shift() ?? 0;
+            const product = await findScannedProduct(code, true);
 
             const verdict: ScanVerdict = product ? addScannedProduct(product, true) : { kind: 'problem', text: `No se encontró «${code}»` };
             if (!product) playSound('error');
-            finish();
+            if (verdict.kind !== 'problem') return {};
 
-            if (verdict.kind === 'problem') {
-                // The text stays for the cashier to correct; a scanner's next code types over it.
-                if (boxStillHolds() && document.activeElement === searchRef.current) searchRef.current?.select();
-                return { problem: verdict.text };
+            // Nothing was found: the text comes back to the box, selected, for the cashier to correct (a scanner's next code
+            // types over it), unless the box was already used again, since the Enter that sent it emptied it.
+            if (enter === sentEnters.current.last && searchRef.current?.value === '') {
+                selectAfterDraw.current = code;
+                setQuery(code);
             }
-            if (boxStillHolds()) {
-                scanPrefix.current = null;
-                setQuery('');
-                resultsQueryRef.current = null;
-                setResults([]);
-            }
-            return {};
+            return { problem: verdict.text };
         },
         [addScannedProduct, playSound],
     );
@@ -1010,31 +1002,6 @@ export default function PosIndex({
     useEffect(() => {
         if (varPriceProduct === null) resumeScanQueue();
     }, [varPriceProduct, resumeScanQueue]);
-
-    // The next code of a scanner may arrive while the previous one is still in the box: the old text is not part of it. That is told
-    // from a person typing by speed: several characters at once, or a second one right after the first.
-    const handleQueryChange = (value: string) => {
-        const prefix = scanPrefix.current;
-        if (prefix !== null && value.length > prefix.text.length && value.startsWith(prefix.text)) {
-            const extra = value.length - prefix.text.length;
-            const now = performance.now();
-            const burst = extra > 1 && (prefix.firstExtraAt === null || now - prefix.firstExtraAt < 60);
-            if (burst) {
-                scanPrefix.current = null;
-                lastSubmitted.current = null;
-                setQuery(value.slice(prefix.text.length));
-                return;
-            }
-            if (extra === 1 && prefix.firstExtraAt === null) {
-                prefix.firstExtraAt = now;
-                setQuery(value);
-                return;
-            }
-        }
-        scanPrefix.current = null;
-        if (value !== lastSubmitted.current) lastSubmitted.current = null;
-        setQuery(value);
-    };
 
     const cyclePayment = useCallback(
         (step: 1 | -1) => {
@@ -1090,8 +1057,6 @@ export default function PosIndex({
                 return;
             }
             if (e.key === 'Escape' && document.activeElement === searchRef.current) {
-                lastSubmitted.current = null;
-                scanPrefix.current = null;
                 resultsQueryRef.current = null;
                 setQuery('');
                 setResults([]);
@@ -1105,22 +1070,23 @@ export default function PosIndex({
             if (e.key === 'Enter' && document.activeElement === searchRef.current) {
                 e.preventDefault();
                 const typed = searchRef.current?.value ?? query;
-                // The same text is already being looked up: a second Enter must not add it twice.
-                if (typed === lastSubmitted.current) return;
                 if (resultsQueryRef.current === query && results.length > 0) {
                     // The same text gives the same product whether or not the list had arrived: a code that matches exactly wins.
                     addToCart(exactScanMatch(results, typed) ?? results[activeIndex] ?? results[0]);
                     return;
                 }
                 // Enter often comes before the search answers (a scanner sends it right after the code, then the next code):
-                // the text goes to the queue, which finds it in its turn.
+                // the box is emptied at once and the text goes to the queue, which finds it in its turn.
                 if (typed.trim() !== '') {
-                    lastSubmitted.current = typed;
-                    scanPrefix.current = { text: typed, firstExtraAt: null };
+                    sentEnters.current.last += 1;
+                    sentEnters.current.waiting.push(sentEnters.current.last);
                     // The queue looks this text up itself: the search for the list would only repeat it.
                     if (searchTimeout.current) clearTimeout(searchTimeout.current);
                     abortRef.current?.abort();
                     setSearching(false);
+                    resultsQueryRef.current = null;
+                    setQuery('');
+                    setResults([]);
                     enqueueScan(typed.trim());
                 }
                 return;
@@ -1564,7 +1530,7 @@ export default function PosIndex({
                     >
                         <ProductSearchPanel
                             query={query}
-                            onQueryChange={handleQueryChange}
+                            onQueryChange={setQuery}
                             searching={searching}
                             searchRef={searchRef}
                             categories={categories}
@@ -1929,7 +1895,7 @@ export default function PosIndex({
                 onSearch={(name) => {
                     searchAfterSheet.current = true;
                     setDrugSheetOpen(false);
-                    handleQueryChange(name);
+                    setQuery(name);
                 }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();

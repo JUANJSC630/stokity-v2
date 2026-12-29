@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PosIndex from '../index';
 
@@ -259,6 +260,13 @@ describe('the medicine sheet from the POS search', () => {
     });
 
     it('looks up an alternative in the search box and puts the cursor there', async () => {
+        const generic = { ...base, id: 402, name: 'Ibuprofeno MK 400', code: 'MK-1', sale_price: 900 };
+        vi.mocked(fetch).mockImplementation((async (url: string) => {
+            const u = String(url);
+            if (u.includes('payment-methods')) return answer(methods);
+            if (u.includes('drug-sheet')) return answer(sheet);
+            return answer(new URL(u, 'http://localhost').searchParams.get('q') === 'Ibuprofeno MK 400' ? [generic] : [advil, plain]);
+        }) as never);
         await results();
         fireEvent.click(screen.getByRole('button', { name: 'Ver ficha de Advil 400' }));
 
@@ -267,6 +275,9 @@ describe('the medicine sheet from the POS search', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(screen.getByLabelText('Buscar producto')).toHaveValue('Ibuprofeno MK 400');
         await waitFor(() => expect(screen.getByLabelText('Buscar producto')).toHaveFocus());
+        expect(await screen.findByRole('button', { name: /^Agregar Ibuprofeno MK 400/ }, { timeout: 2000 })).toBeInTheDocument();
+        expect(screen.queryByLabelText('Cantidad de Ibuprofeno MK 400')).toBeNull();
+        expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('gives the focus back to the sheet button when the panel closes', async () => {
