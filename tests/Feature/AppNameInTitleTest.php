@@ -14,3 +14,9 @@ it('escapes the app name it puts in the page', function () {
 
     $this->get(route('login'))->assertDontSee('content="Tienda "<b>""', false);
 });
+
+it('shares the app name as an Inertia prop for the server render', function () {
+    config(['app.name' => 'Mi Tienda']);
+
+    expect($this->get(route('login'))->viewData('page')['props']['name'])->toBe('Mi Tienda');
+});

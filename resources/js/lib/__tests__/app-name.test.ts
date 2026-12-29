@@ -19,6 +19,14 @@ describe('app name', () => {
         expect(appName()).toBe('Stokity');
     });
 
+    it('prefers the shared Inertia prop, which is what the server render has in place of a document', () => {
+        document.head.innerHTML = '<meta name="application-name" content="Del meta">';
+
+        expect(pageTitle('Ventas', 'Mi Tienda')).toBe('Ventas - Mi Tienda');
+        expect(pageTitle('Ventas', '  ')).toBe('Ventas - Del meta');
+        expect(pageTitle('Ventas', 42)).toBe('Ventas - Del meta');
+    });
+
     it('uses only the name when there is no page title', () => {
         expect(pageTitle('')).toBe('Stokity');
         expect(pageTitle(undefined)).toBe('Stokity');

@@ -519,7 +519,7 @@ input:-webkit-autofill:active {
 /*
  * One shared rule for every control that shrinks on a desktop: a finger or a tablet needs 44 px (below 1024 px, or
  * with a coarse pointer at any width). The desktop with a mouse keeps its dense size. Links that sit in text use
- * `touch-link` together with `block` or `inline-block`.
+ * `touch-link` together with `block` or `inline-block`. A checkbox grows to 24 px (never an overlay that reaches its neighbours).
  */
 @utility touch-target {
     @media (pointer: coarse), (max-width: 1023.98px) {
@@ -528,15 +528,10 @@ input:-webkit-autofill:active {
     }
 }
 
-@utility touch-hit {
+@utility touch-check {
     @media (pointer: coarse), (max-width: 1023.98px) {
-        position: relative;
-
-        &::after {
-            content: '';
-            position: absolute;
-            inset: -0.75rem;
-        }
+        min-width: 1.5rem;
+        min-height: 1.5rem;
     }
 }
 

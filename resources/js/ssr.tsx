@@ -9,7 +9,7 @@ createServer((page) =>
     createInertiaApp({
         page,
         render: ReactDOMServer.renderToString,
-        title: (title) => pageTitle(title),
+        title: (title) => pageTitle(title, page.props.name),
         resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob(['./pages/**/*.tsx', '!./pages/**/__tests__/**'])),
         setup: ({ App, props }) => {
             /* eslint-disable */
