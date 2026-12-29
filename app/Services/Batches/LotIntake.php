@@ -6,12 +6,15 @@ use App\Models\Product;
 use App\Models\ProductBatch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
  * The lot number and expiry date typed when goods come in (a stock movement
  * or the opening stock of a new product), while the optional "batches"
- * module is on and the user may register lots.
+ * module is on and the user may register lots. A lot always carries its
+ * expiry date in a business that manages medicines; goods entered without a
+ * lot number are never asked for one.
  */
 class LotIntake
 {
@@ -25,7 +28,7 @@ class LotIntake
     /**
      * @return array<string, list<string>>
      */
-    public function rules(Request $request): array
+    public function rules(Request $request, bool $recordsLot): array
     {
         if (! $this->enabledFor($request)) {
             return [];
@@ -33,10 +36,50 @@ class LotIntake
 
         return [
             'batch_number' => ['nullable', 'string', 'max:64'],
-            // A lot may have no expiry date (e.g. hardware); a date without a lot number is ignored.
-            'expires_at' => ['nullable', 'date', 'after_or_equal:2000-01-01'],
+            'expires_at' => [
+                Rule::requiredIf(fn () => $recordsLot && $this->expiryRequired() && $this->hasValidLotNumber($request) && ! $this->isLegacyDatelessLot($request)),
+                'nullable', 'date', 'after_or_equal:2000-01-01',
+            ],
             'confirm_lot' => ['nullable', 'boolean'],
         ];
+    }
+
+    /**
+     * Whether a lot must carry its expiry date in this business (one rule, kept by the ledger).
+     */
+    public function expiryRequired(): bool
+    {
+        return $this->ledger->expiryRequired();
+    }
+
+    /**
+     * Whether a new product's opening stock is entered as a lot: only a
+     * product (not a service) that starts with at least one unit. The request
+     * and the controller both ask this with their own copy of the values.
+     */
+    public function recordsOpeningLot(mixed $type, mixed $stock): bool
+    {
+        return strtolower(trim((string) $type)) !== 'servicio' && is_numeric($stock) && (float) $stock >= 1;
+    }
+
+    /**
+     * Units may still be added to a lot that was created without a date before
+     * the date became mandatory; no date is invented for it.
+     */
+    private function isLegacyDatelessLot(Request $request): bool
+    {
+        return $request->filled('product_id') && ProductBatch::query()
+            ->where('product_id', $request->input('product_id'))
+            ->where('batch_number', trim((string) $request->input('batch_number')))
+            ->whereNull('expires_at')
+            ->exists();
+    }
+
+    private function hasValidLotNumber(Request $request): bool
+    {
+        $number = $request->input('batch_number');
+
+        return is_string($number) && filled($number) && mb_strlen($number) <= 64;
     }
 
     /**

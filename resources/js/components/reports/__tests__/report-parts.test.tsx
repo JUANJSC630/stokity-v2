@@ -2,12 +2,15 @@ import { downloadFile } from '@/lib/download';
 import { router } from '@inertiajs/react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ReportEmpty, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable } from '../report-parts';
+import { DateRangeErrors, ReportEmpty, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable } from '../report-parts';
 import { useReportFilters } from '../use-report-filters';
 
-const env = vi.hoisted(() => ({ wide: true, permissions: ['reports.export'] }));
+const env = vi.hoisted(() => ({ wide: true, permissions: ['reports.export'], errors: {} as Record<string, string> }));
 
-vi.mock('@inertiajs/react', () => ({ router: { get: vi.fn() }, usePage: () => ({ props: { auth: { permissions: env.permissions } } }) }));
+vi.mock('@inertiajs/react', () => ({
+    router: { get: vi.fn() },
+    usePage: () => ({ props: { auth: { permissions: env.permissions }, errors: env.errors } }),
+}));
 vi.mock('@/lib/download', () => ({ downloadFile: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/hooks/use-on-brand-color', () => ({ useOnBrandColor: () => ({ hex: '#ffffff' }) }));
@@ -194,5 +197,26 @@ describe('useReportFilters', () => {
         expect(result.current.activeCount).toBe(3);
         act(() => result.current.setFilter('category_id', '4'));
         expect(result.current.activeCount).toBe(4);
+    });
+});
+
+describe('DateRangeErrors', () => {
+    it('shows what the server said about the dates, and nothing when there is no error', () => {
+        env.errors = {};
+        const { container, rerender } = render(<DateRangeErrors />);
+        expect(container).toBeEmptyDOMElement();
+
+        env.errors = { date_to: 'La fecha final no puede ser anterior a la fecha inicial.' };
+        rerender(<DateRangeErrors />);
+        expect(screen.getByRole('alert')).toHaveTextContent('La fecha final no puede ser anterior');
+
+        env.errors = {};
+    });
+
+    it('is part of the filter panel, so it shows on every report page', () => {
+        env.errors = { date_from: 'La fecha inicial no es válida (usa el formato AAAA-MM-DD).' };
+        render(<ReportFilterPanel onApply={() => {}}>{null}</ReportFilterPanel>);
+        expect(screen.getByRole('alert')).toHaveTextContent('La fecha inicial no es válida');
+        env.errors = {};
     });
 });
