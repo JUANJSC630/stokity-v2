@@ -1853,7 +1853,7 @@ export default function PosIndex({
                 onSearch={(name) => {
                     searchAfterSheet.current = true;
                     setDrugSheetOpen(false);
-                    handleQueryChange(name);
+                    setQuery(name);
                 }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
