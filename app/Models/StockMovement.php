@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StockMovement extends Model
 {
@@ -74,6 +75,16 @@ class StockMovement extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    /**
+     * The lots this movement added to or took from (only while the batches module is on).
+     *
+     * @return HasMany<BatchMovement, $this>
+     */
+    public function batchMovements(): HasMany
+    {
+        return $this->hasMany(BatchMovement::class);
     }
 
     /**

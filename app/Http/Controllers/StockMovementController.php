@@ -248,10 +248,31 @@ class StockMovementController extends Controller
         $user = Auth::user();
         abort_if($user->isRestrictedToOwnBranch() && $stockMovement->branch_id !== $user->branch_id, 403, 'No tienes acceso a este movimiento.');
 
-        $stockMovement->load(['product', 'user', 'branch', 'supplier']);
+        $stockMovement->load([
+            'product' => fn ($query) => $query->withTrashed(),
+            'user' => fn ($query) => $query->withTrashed(),
+            'branch' => fn ($query) => $query->withTrashed(),
+            'supplier' => fn ($query) => $query->withTrashed(),
+            'batchMovements.batch',
+        ]);
 
         return Inertia::render('stock-movements/show', [
-            'movement' => $stockMovement,
+            'movement' => [
+                ...$stockMovement->only([
+                    'id', 'type', 'quantity', 'previous_stock', 'new_stock', 'unit_cost',
+                    'reference', 'notes', 'movement_date', 'created_at',
+                ]),
+                'product' => $stockMovement->product?->only(['id', 'name', 'code', 'deleted_at']),
+                'user' => $stockMovement->user?->only(['id', 'name']),
+                'branch' => $stockMovement->branch?->only(['id', 'name']),
+                'supplier' => $stockMovement->supplier?->only(['id', 'name']),
+                'lots' => $stockMovement->batchMovements->map(fn ($lotMovement) => [
+                    'id' => $lotMovement->id,
+                    'batch_number' => $lotMovement->batch?->batch_number,
+                    'expires_at' => $lotMovement->batch?->expires_at?->toDateString(),
+                    'quantity' => $lotMovement->quantity,
+                ])->values(),
+            ],
         ]);
     }
 
