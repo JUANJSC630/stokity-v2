@@ -209,10 +209,39 @@ describe('how the edited product is resolved', function () {
     });
 });
 
+describe('negative prices', function () {
+    it('rejects a negative sale price with a Spanish message and never saves it as positive', function () {
+        $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['sale_price' => -5]))
+            ->assertSessionHasErrors(['sale_price' => 'El precio de venta debe ser mayor que 0.']);
+
+        expect((float) $this->product->fresh()->sale_price)->toBe(54000.0);
+    });
+
+    it('rejects a negative purchase price with a Spanish message', function () {
+        $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['purchase_price' => -5]))
+            ->assertSessionHasErrors(['purchase_price' => 'El precio de compra no puede ser negativo.']);
+
+        expect((float) $this->product->fresh()->purchase_price)->toBe(1000.0);
+    });
+
+    it('answers 422 in Spanish to a JSON request with a negative price', function () {
+        $this->actingAs($this->admin)->putJson(route('products.update', $this->product), priceUpdatePayload(['sale_price' => -5, 'purchase_price' => -1]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['sale_price', 'purchase_price'])
+            ->assertJsonPath('errors.purchase_price.0', 'El precio de compra no puede ser negativo.');
+    });
+
+    it('rejects a negative base price on a variable-price service', function () {
+        $this->actingAs($this->admin)->post(route('products.store'), priceCreatePayload(['type' => 'servicio', 'variable_price' => true, 'sale_price' => -5]))
+            ->assertSessionHasErrors(['sale_price' => 'El precio de venta no puede ser negativo.']);
+    });
+});
+
 describe('price limit helper', function () {
     it('builds the rule and the Spanish message from one constant', function () {
         expect(PriceLimit::rule())->toBe('max:99999999.99')
-            ->and(PriceLimit::message('El precio'))->toBe('El precio no puede superar $99.999.999.');
+            ->and(PriceLimit::message('El precio'))->toBe('El precio no puede superar $99.999.999,99.')
+            ->and(PriceLimit::display())->toBe('$99.999.999,99');
     });
 });
 
@@ -234,14 +263,14 @@ describe('sales near the limit', function () {
 
     it('rejects a quantity whose total does not fit the sales total column', function () {
         $this->actingAs($this->admin)->post(route('sales.store'), posPayload($this->product, 2, 90_000_000))
-            ->assertSessionHasErrors(['products' => 'El total de la venta no puede superar $99.999.999. Divide la venta en dos.']);
+            ->assertSessionHasErrors(['products' => 'El total de la venta no puede superar $99.999.999,99. Divide la venta en dos.']);
 
         expect(Sale::count())->toBe(0);
     });
 
     it('rejects a unit price above the limit with a Spanish message', function () {
         $this->actingAs($this->admin)->post(route('sales.store'), posPayload($this->product, 1, 5_200_054_000))
-            ->assertSessionHasErrors(['products.0.price' => 'El precio no puede superar $99.999.999.']);
+            ->assertSessionHasErrors(['products.0.price' => 'El precio no puede superar $99.999.999,99.']);
     });
 
     it('does not reject a sale that fits', function () {
@@ -256,19 +285,19 @@ describe('other writers of decimal(10,2) prices', function () {
     it('rejects a stock movement unit cost above the column limit', function () {
         $this->actingAs($this->admin)->post(route('stock-movements.store'), [
             'product_id' => $this->product->id, 'type' => 'ingreso', 'quantity' => 1, 'unit_cost' => 5_200_054_000,
-        ])->assertSessionHasErrors(['unit_cost' => 'El costo unitario no puede superar $99.999.999.']);
+        ])->assertSessionHasErrors(['unit_cost' => 'El costo unitario no puede superar $99.999.999,99.']);
     });
 });
 
 describe('prices beyond decimal(10,2)', function () {
     it('rejects a sale price above the column limit with a readable message', function () {
         $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['sale_price' => 5_200_054_000]))
-            ->assertSessionHasErrors(['sale_price' => 'El precio de venta no puede superar $99.999.999.']);
+            ->assertSessionHasErrors(['sale_price' => 'El precio de venta no puede superar $99.999.999,99.']);
     });
 
     it('rejects a purchase price above the column limit', function () {
         $this->actingAs($this->admin)->put(route('products.update', $this->product), priceUpdatePayload(['purchase_price' => 5_200_054_000]))
-            ->assertSessionHasErrors(['purchase_price' => 'El precio de compra no puede superar $99.999.999.']);
+            ->assertSessionHasErrors(['purchase_price' => 'El precio de compra no puede superar $99.999.999,99.']);
     });
 
     it('accepts the largest price the column can hold', function () {

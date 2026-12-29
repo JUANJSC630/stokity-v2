@@ -234,6 +234,9 @@ class ProductRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'sale_price.min' => 'El precio de venta no puede ser negativo.',
+            'purchase_price.min' => 'El precio de compra no puede ser negativo.',
+            'suppliers.*.purchase_price.min' => 'El precio del proveedor no puede ser negativo.',
             'sale_price.gt' => 'El precio de venta debe ser mayor que 0.',
             'sale_price.max' => PriceLimit::message('El precio de venta'),
             'purchase_price.max' => PriceLimit::message('El precio de compra'),

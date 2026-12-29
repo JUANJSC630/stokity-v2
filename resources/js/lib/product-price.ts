@@ -1,7 +1,7 @@
 /** Largest price the decimal(10,2) price columns can hold; same as App\Support\PriceLimit::MAX. */
 export const MAX_PRODUCT_PRICE = 99_999_999.99;
 
-const overLimit = (subject: string) => `${subject} no puede superar $${Math.floor(MAX_PRODUCT_PRICE).toLocaleString('es-CO')}.`;
+const overLimit = (subject: string) => `${subject} no puede superar $${MAX_PRODUCT_PRICE.toLocaleString('es-CO', { minimumFractionDigits: 2 })}.`;
 
 export const SALE_PRICE_MAX_MESSAGE = overLimit('El precio de venta');
 export const PURCHASE_PRICE_MAX_MESSAGE = overLimit('El precio de compra');

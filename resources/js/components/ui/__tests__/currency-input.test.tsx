@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { CurrencyInput } from '../currency-input';
@@ -67,5 +68,77 @@ describe('CurrencyInput', () => {
         render(<CurrencyInput value={null} />);
         const input = screen.getByPlaceholderText('0');
         expect(input).toHaveValue('');
+    });
+
+    it('refuses a minus sign with a visible notice instead of turning -5 into 5', () => {
+        const onChange = vi.fn();
+
+        render(<CurrencyInput value={0} onChange={onChange} />);
+        const input = screen.getByPlaceholderText('0');
+
+        fireEvent.change(input, { target: { value: '-5' } });
+
+        expect(screen.getByRole('status')).toHaveTextContent('No se permiten valores negativos.');
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(input).toHaveValue('');
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('keeps the notice while valid digits follow the refused minus, and clears it on blur', async () => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+
+        render(<CurrencyInput value={0} onChange={onChange} />);
+        const input = screen.getByPlaceholderText('0');
+
+        await user.click(input);
+        await user.type(input, '-5');
+
+        expect(onChange).toHaveBeenLastCalledWith(5);
+        expect(screen.getByRole('status')).toHaveTextContent('No se permiten valores negativos.');
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+
+        await user.type(input, '00');
+        expect(screen.getByRole('status')).toBeInTheDocument();
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+
+        await user.tab();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('does not select the text on focus when something was already typed (the next key would overwrite it)', () => {
+        const frames: FrameRequestCallback[] = [];
+        vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+        const Harness = () => {
+            const [value, setValue] = useState(0);
+
+            return <CurrencyInput value={value} onChange={setValue} />;
+        };
+
+        render(<Harness />);
+        const input = screen.getByPlaceholderText('0') as HTMLInputElement;
+
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: '1' } });
+        frames.forEach((callback) => callback(0));
+
+        expect(input.selectionStart).toBe(input.selectionEnd);
+        vi.unstubAllGlobals();
+    });
+
+    it('still selects the whole amount on focus when nothing was typed', () => {
+        const frames: FrameRequestCallback[] = [];
+        vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+
+        render(<CurrencyInput value={5000} />);
+        const input = screen.getByDisplayValue('5.000') as HTMLInputElement;
+
+        fireEvent.focus(input);
+        frames.forEach((callback) => callback(0));
+
+        expect(input.selectionStart).toBe(0);
+        expect(input.selectionEnd).toBe(input.value.length);
+        vi.unstubAllGlobals();
     });
 });
