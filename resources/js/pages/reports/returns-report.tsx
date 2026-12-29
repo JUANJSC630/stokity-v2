@@ -276,7 +276,12 @@ export default function ReturnsReport({
                             rows={trend}
                             rowKey={(_t, index) => index}
                             columns={[
-                                { key: 'date', header: 'Fecha', cell: (t) => <Badge variant="outline">{formatDateOnly(t.date)}</Badge>, mobile: 'title' },
+                                {
+                                    key: 'date',
+                                    header: 'Fecha',
+                                    cell: (t) => <Badge variant="outline">{formatDateOnly(t.date)}</Badge>,
+                                    mobile: 'title',
+                                },
                                 {
                                     key: 'count',
                                     header: 'Devoluciones',
