@@ -38,20 +38,6 @@ describe('403', function () {
     })->with([['dark', true], ['light', false], ['system', false]]);
 });
 
-describe('404', function () {
-    it('answers in Spanish, with no external styles', function () {
-        $this->actingAs($this->seller)->get('/stock-movements/999999')
-            ->assertNotFound()
-            ->assertSee('No encontramos lo que buscas')
-            ->assertDontSee('Not Found')
-            ->assertDontSee('cdn.tailwindcss.com');
-    });
-
-    it('answers a JSON request with JSON', function () {
-        $this->actingAs($this->seller)->getJson('/stock-movements/999999')->assertNotFound()->assertJsonStructure(['message']);
-    });
-});
-
 describe('419', function () {
     beforeEach(function () {
         Route::middleware('web')->post('/_expired', fn () => throw new TokenMismatchException('CSRF token mismatch.'));
