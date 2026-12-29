@@ -105,7 +105,7 @@ class SalePricingService
      */
     public function settlePayment(string $paymentMethod, float $amountPaid, float $total): array
     {
-        if (! in_array($paymentMethod, PaymentMethodGroup::CASH_CODES, true)) {
+        if (! PaymentMethodGroup::isCash($paymentMethod)) {
             return ['amount_paid' => $total, 'change_amount' => 0.0];
         }
 

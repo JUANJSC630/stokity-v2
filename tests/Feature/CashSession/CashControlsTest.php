@@ -186,7 +186,7 @@ describe('what the drawer count says about other methods', function () {
         expect($this->session->fresh())
             ->total_sales_transfer->toEqual(1200)
             ->total_sales_other->toEqual(0)
-            ->total_sales_card->toEqual(21800)
+            ->total_sales_card->toEqual(20000)
             ->discrepancy->toEqual(0);
     });
 
@@ -219,6 +219,7 @@ describe('what the drawer count says about other methods', function () {
         $ticket = base64_decode($this->actingAs($this->admin)->get("/print/cash-session/{$this->session->id}")->json('data'));
 
         expect($ticket)->toContain('Tarjeta')->toContain('21.800')->toContain('- Dev. tarjeta:')->toContain('1.800')
+            ->toContain('OTROS METODOS (NETO)')->toContain('20.000')
             ->toContain('ABONOS')->toContain('3.000');
     });
 });

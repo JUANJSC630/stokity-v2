@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
+use App\Services\CashSessionTotals;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\Printing\PrintProfile;
 use App\Services\RemoteImageFetcher;
@@ -21,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Mike42\Escpos\EscposImage;
 use Mike42\Escpos\PrintConnectors\DummyPrintConnector;
 use Mike42\Escpos\Printer;
@@ -234,6 +236,12 @@ class PrintController extends Controller
                 $p->setEmphasis(false);
                 $p->text($closedAt->format('d/m/Y H:i')."\n");
             }
+            if ($session->closedBy) {
+                $p->setEmphasis(true);
+                $p->text('Cerro:   ');
+                $p->setEmphasis(false);
+                $p->text($this->truncate($session->closedBy->name, $charsPerLine - 9)."\n");
+            }
 
             $p->text($sep."\n");
 
@@ -266,9 +274,36 @@ class PrintController extends Controller
                 $p->setEmphasis(false);
             }
 
-            // Cash given back has its own row in the count below; these never touched the drawer
-            foreach (Arr::except(app(SaleRefunds::class)->forSessionByGroup($session->id), 'cash') as $group => $refunded) {
-                if ($refunded > 0) {
+            $netSales = app(CashSessionTotals::class)->netSales([$session])[$session->id];
+            $this->printTotalRow($p, 'Ventas netas de dev.:', $this->formatMoney($netSales), $charsPerLine);
+
+            // Cash given back has its own row in the count below; the other methods read once: collected, given back, net
+            $refundsByGroup = app(SaleRefunds::class)->forSessionByGroup($session->id);
+            $refundedGroups = array_filter(Arr::except($refundsByGroup, 'cash'), fn (float $refunded) => $refunded > 0);
+            $netByGroup = match (true) {
+                $session->status === 'open' => app(CashSessionTotals::class)->forSession($session->id),
+                $session->totals_are_net => [
+                    PaymentMethodGroup::CARD => (float) $session->total_sales_card,
+                    PaymentMethodGroup::TRANSFER => (float) $session->total_sales_transfer,
+                    PaymentMethodGroup::OTHER => (float) $session->total_sales_other,
+                ],
+                default => null,
+            };
+            if ($refundedGroups !== [] && $netByGroup !== null) {
+                $p->text($sep."\n");
+                $p->setEmphasis(true);
+                $p->text("OTROS METODOS (NETO)\n");
+                $p->setEmphasis(false);
+                foreach ($refundedGroups as $group => $refunded) {
+                    $label = ucfirst(PaymentMethodGroup::LABELS[$group]);
+                    $this->printTotalRow($p, $label.' cobrado:', $this->formatMoney($netByGroup[$group] + $refunded), $charsPerLine);
+                    $this->printTotalRow($p, '- Dev. '.PaymentMethodGroup::LABELS[$group].':', $this->formatMoney($refunded), $charsPerLine);
+                    $p->setEmphasis(true);
+                    $this->printTotalRow($p, '= '.$label.' neto:', $this->formatMoney($netByGroup[$group]), $charsPerLine);
+                    $p->setEmphasis(false);
+                }
+            } else {
+                foreach ($refundedGroups as $group => $refunded) {
                     $this->printTotalRow($p, '- Dev. '.PaymentMethodGroup::LABELS[$group].':', $this->formatMoney($refunded), $charsPerLine);
                 }
             }
@@ -326,6 +361,14 @@ class PrintController extends Controller
                 $p->setEmphasis(true);
                 $this->printTotalRow($p, $discLabel, $discStr, $charsPerLine);
                 $p->setEmphasis(false);
+
+                if (filled($session->closing_notes)) {
+                    $p->text($sep."\n");
+                    $p->setEmphasis(true);
+                    $p->text("NOTAS DE CIERRE\n");
+                    $p->setEmphasis(false);
+                    $p->text(wordwrap(Str::ascii((string) $session->closing_notes), $charsPerLine, "\n", true)."\n");
+                }
             }
 
             // ── Footer (arqueo — internal document, no customer message) ────
