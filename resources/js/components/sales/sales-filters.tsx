@@ -127,14 +127,14 @@ export function SalesFilters({
                         placeholder="Código, cliente o vendedor"
                         value={search}
                         onChange={(event) => onSearchChange(event.target.value)}
-                        className="h-11 w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                        className="h-11 touch-target w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
                     />
                     {search && (
                         <button
                             type="button"
                             aria-label="Borrar búsqueda"
                             onClick={() => onSearchChange('')}
-                            className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
+                            className="absolute top-1/2 right-1 flex size-11 touch-target -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
                         >
                             <X className="size-4" aria-hidden="true" />
                         </button>
@@ -180,7 +180,7 @@ export function SalesFilters({
                         <button
                             type="button"
                             onClick={onClear}
-                            className="ml-auto inline-flex h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground hover:text-foreground sm:h-9"
+                            className="ml-auto inline-flex h-11 touch-target shrink-0 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground hover:text-foreground sm:h-9"
                         >
                             <X className="size-4" aria-hidden="true" />
                             Limpiar
@@ -217,7 +217,7 @@ export function SalesFilters({
                         <button
                             type="button"
                             onClick={() => setPickerOpen(false)}
-                            className="h-11 rounded-lg border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9"
+                            className="h-11 touch-target rounded-lg border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9"
                         >
                             Cancelar
                         </button>
@@ -227,7 +227,7 @@ export function SalesFilters({
                                 onRangeChange({ startDate: draft.startDate, endDate: draft.endDate });
                                 setPickerOpen(false);
                             }}
-                            className="h-11 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
+                            className="h-11 touch-target rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
                             style={{ color: onBrand.hex }}
                         >
                             Aplicar

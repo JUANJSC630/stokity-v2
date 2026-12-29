@@ -22,7 +22,7 @@ export function ReportHeader({ title, subtitle, onExport }: { title: string; sub
                     <button
                         type="button"
                         onClick={() => onExport('excel')}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
                     >
                         <FileSpreadsheet className="size-4" aria-hidden="true" />
                         Exportar CSV
@@ -30,7 +30,7 @@ export function ReportHeader({ title, subtitle, onExport }: { title: string; sub
                     <button
                         type="button"
                         onClick={() => onExport('pdf')}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         <Download className="size-4" aria-hidden="true" />
@@ -99,7 +99,7 @@ export function ReportFilterPanel({
                         <button
                             type="button"
                             onClick={() => onApply()}
-                            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10 sm:w-auto"
+                            className="flex h-11 touch-target w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10 sm:w-auto"
                             style={{ color: onBrand.hex }}
                         >
                             <Search className="size-4" aria-hidden="true" />

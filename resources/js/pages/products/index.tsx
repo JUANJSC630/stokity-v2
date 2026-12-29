@@ -333,7 +333,7 @@ export default function Products({
                         {can('products.delete') && (
                             <Link
                                 href="/products/trashed"
-                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
+                                className="flex h-11 touch-target shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
                             >
                                 <Trash2 className="size-4" aria-hidden="true" />
                                 <span className="hidden sm:inline">Papelera</span>
@@ -343,7 +343,7 @@ export default function Products({
                         {hasWebStore && can('products.update') && (
                             <Link
                                 href="/product-tags"
-                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
+                                className="flex h-11 touch-target shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
                             >
                                 <Tag className="size-4" aria-hidden="true" />
                                 <span className="hidden sm:inline">Etiquetas</span>
@@ -354,7 +354,7 @@ export default function Products({
                             <button
                                 type="button"
                                 onClick={() => setDiscountOpen(true)}
-                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
+                                className="flex h-11 touch-target shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
                             >
                                 <Percent className="size-4" aria-hidden="true" />
                                 <span className="hidden sm:inline">Descuentos</span>
@@ -365,7 +365,7 @@ export default function Products({
                             <button
                                 type="button"
                                 onClick={() => setCommissionOpen(true)}
-                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
+                                className="flex h-11 touch-target shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10"
                             >
                                 <HandCoins className="size-4" aria-hidden="true" />
                                 <span className="hidden sm:inline">Comisiones</span>
@@ -375,7 +375,7 @@ export default function Products({
                         {canCreate && (
                             <Link
                                 href="/products/create"
-                                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10 sm:flex-none"
+                                className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10 sm:flex-none"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Plus className="size-4" aria-hidden="true" />
@@ -408,7 +408,7 @@ export default function Products({
                                 aria-pressed={typeFilter === tab.value}
                                 onClick={() => handleTypeChange(tab.value)}
                                 className={cn(
-                                    'inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
+                                    'inline-flex h-11 touch-target shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
                                     typeFilter === tab.value
                                         ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                                         : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',
@@ -562,7 +562,7 @@ export default function Products({
                                 onClick={() => setSelectedIds(new Set())}
                                 disabled={printingLabels}
                                 aria-label="Quitar selección"
-                                className="flex size-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted sm:size-10"
+                                className="flex size-11 touch-target items-center justify-center rounded-xl text-muted-foreground hover:bg-muted sm:size-10"
                             >
                                 <X className="size-4" aria-hidden="true" />
                             </button>
@@ -584,7 +584,7 @@ export default function Products({
                                         type="button"
                                         onClick={() => handleBulkTag('add')}
                                         disabled={!bulkTagId || taggingBusy}
-                                        className="flex h-11 items-center rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted disabled:opacity-50 sm:h-10"
+                                        className="flex h-11 touch-target items-center rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted disabled:opacity-50 sm:h-10"
                                     >
                                         Agregar
                                     </button>
@@ -592,7 +592,7 @@ export default function Products({
                                         type="button"
                                         onClick={() => handleBulkTag('remove')}
                                         disabled={!bulkTagId || taggingBusy}
-                                        className="flex h-11 items-center rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted disabled:opacity-50 sm:h-10"
+                                        className="flex h-11 touch-target items-center rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted disabled:opacity-50 sm:h-10"
                                     >
                                         Quitar
                                     </button>
@@ -602,7 +602,7 @@ export default function Products({
                                 <button
                                     type="button"
                                     onClick={() => setDiscountOpen(true)}
-                                    className="flex h-11 items-center gap-2 rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted sm:h-10"
+                                    className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted sm:h-10"
                                 >
                                     <Percent className="size-4" aria-hidden="true" />
                                     Descuento ({selectedIds.size})
@@ -612,7 +612,7 @@ export default function Products({
                                 <button
                                     type="button"
                                     onClick={() => setCommissionOpen(true)}
-                                    className="flex h-11 items-center gap-2 rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted sm:h-10"
+                                    className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 px-3 text-sm font-medium hover:bg-muted sm:h-10"
                                 >
                                     <HandCoins className="size-4" aria-hidden="true" />
                                     Comisión ({selectedIds.size})
@@ -622,7 +622,7 @@ export default function Products({
                                 type="button"
                                 onClick={handlePrintSelectedLabels}
                                 disabled={printingLabels}
-                                className="flex h-11 items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold disabled:opacity-60 sm:h-10"
+                                className="flex h-11 touch-target items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold disabled:opacity-60 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Printer className="size-4" aria-hidden="true" />

@@ -83,7 +83,7 @@ export function AbonoDialog({ open, onClose, credit, hasOpenCashSession }: Dialo
                                         key={value}
                                         type="button"
                                         onClick={() => setAmount(value)}
-                                        className="h-11 rounded-full border border-border/60 bg-card px-4 text-sm font-medium tabular-nums transition-colors hover:bg-muted sm:h-9"
+                                        className="h-11 touch-target rounded-full border border-border/60 bg-card px-4 text-sm font-medium tabular-nums transition-colors hover:bg-muted sm:h-9"
                                     >
                                         {cop(value)}
                                     </button>
@@ -91,7 +91,7 @@ export function AbonoDialog({ open, onClose, credit, hasOpenCashSession }: Dialo
                             <button
                                 type="button"
                                 onClick={() => setAmount(maxAmount)}
-                                className="h-11 rounded-full border border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] px-4 text-sm font-medium text-[var(--brand-primary)] sm:h-9"
+                                className="h-11 touch-target rounded-full border border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] px-4 text-sm font-medium text-[var(--brand-primary)] sm:h-9"
                             >
                                 Pagar todo
                             </button>
@@ -249,7 +249,7 @@ export function EditPlanDialog({ open, onClose, credit }: DialogProps) {
                     <div>
                         <label className={LABEL}>Número de cuotas</label>
                         <Select value={String(count)} onValueChange={(value) => setCount(Number(value))}>
-                            <SelectTrigger className="h-11 w-full text-base sm:h-9 sm:text-sm">
+                            <SelectTrigger className="h-11 touch-target w-full text-base sm:h-9 sm:text-sm">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

@@ -132,7 +132,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                         {tracesSales && (
                             <Link
                                 href="/batches/trace"
-                                className="flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
+                                className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
                             >
                                 <Search className="size-4" aria-hidden="true" />
                                 Rastrear lote
@@ -140,14 +140,14 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                         )}
                         <Link
                             href={`/batches/expiring/shelf${filters.supplier ? `?supplier=${filters.supplier}` : ''}`}
-                            className="flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
+                            className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
                         >
                             <Printer className="size-4" aria-hidden="true" />
                             Lista para revisar estantería
                         </Link>
                         <a
                             href={`/batches/expiring/export${exportQuery ? `?${exportQuery}` : ''}`}
-                            className="flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
+                            className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10"
                         >
                             <Download className="size-4" aria-hidden="true" />
                             Exportar CSV
@@ -225,7 +225,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                                 type="button"
                                 onClick={() => visit({ band: null })}
                                 className={cn(
-                                    'h-9 rounded-full px-3 text-sm font-medium',
+                                    'h-9 touch-target rounded-full px-3 text-sm font-medium',
                                     filters.band === null ? 'bg-foreground text-background' : 'border border-border/60',
                                 )}
                             >
@@ -237,7 +237,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                                     type="button"
                                     onClick={() => visit({ band })}
                                     className={cn(
-                                        'flex h-9 items-center gap-1.5 rounded-full px-3 text-sm',
+                                        'flex h-9 touch-target items-center gap-1.5 rounded-full px-3 text-sm',
                                         filters.band === band ? 'bg-foreground text-background' : 'border border-border/60',
                                     )}
                                 >
@@ -317,7 +317,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                                                         <div className="min-w-0">
                                                             <Link
                                                                 href={`/products/${row.product_id}`}
-                                                                className="block truncate font-semibold hover:underline"
+                                                                className="block touch-link truncate font-semibold hover:underline"
                                                             >
                                                                 {row.product}
                                                             </Link>
@@ -361,7 +361,7 @@ export default function Expiring({ rows, truncated, summary, months, thresholds,
                                                                     expired: row.band === 'expired',
                                                                 })
                                                             }
-                                                            className="mt-1.5 inline-flex h-9 items-center rounded-lg border border-red-200 px-3 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                                                            className="mt-1.5 inline-flex h-9 touch-target items-center rounded-lg border border-red-200 px-3 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
                                                         >
                                                             Dar de baja
                                                         </button>

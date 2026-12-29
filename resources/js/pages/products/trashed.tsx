@@ -157,7 +157,7 @@ export default function TrashedProducts({
     const rowActions = (product: Product) => (
         <>
             {canRestore && (
-                <Button onClick={() => handleRestore(product.id)} variant="outline" className="h-11 gap-1.5 sm:h-9">
+                <Button onClick={() => handleRestore(product.id)} variant="outline" className="h-11 touch-target gap-1.5 sm:h-9">
                     <Recycle className="size-4" aria-hidden="true" />
                     Restaurar
                 </Button>
@@ -168,7 +168,7 @@ export default function TrashedProducts({
                     title="Eliminar permanentemente"
                     onClick={() => askForceDelete(product)}
                     variant="outline"
-                    className="size-11 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:size-9 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                    className="size-11 touch-target border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:size-9 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
                 >
                     <Trash2 className="size-4" aria-hidden="true" />
                 </Button>
@@ -367,7 +367,7 @@ export default function TrashedProducts({
                                 <Button
                                     variant="outline"
                                     aria-label="Anterior"
-                                    className="size-11 sm:size-9"
+                                    className="size-11 touch-target sm:size-9"
                                     disabled={!prevUrl}
                                     onClick={() => prevUrl && handlePaginationClick(prevUrl)}
                                 >
@@ -377,7 +377,7 @@ export default function TrashedProducts({
                                     <>
                                         <Button
                                             variant={meta.current_page === 1 ? 'default' : 'outline'}
-                                            className="size-11 sm:size-9"
+                                            className="size-11 touch-target sm:size-9"
                                             onClick={() => handlePaginationClick(pageLinks[0].url!)}
                                         >
                                             1
@@ -389,7 +389,7 @@ export default function TrashedProducts({
                                     <Button
                                         key={i}
                                         variant={link.active ? 'default' : 'outline'}
-                                        className="size-11 sm:size-9"
+                                        className="size-11 touch-target sm:size-9"
                                         disabled={!link.url}
                                         onClick={() => link.url && handlePaginationClick(link.url)}
                                     >
@@ -401,7 +401,7 @@ export default function TrashedProducts({
                                         {start + 5 < pageLinks.length - 1 && <span className="px-0.5 text-xs text-muted-foreground">…</span>}
                                         <Button
                                             variant={meta.current_page === meta.last_page ? 'default' : 'outline'}
-                                            className="size-11 sm:size-9"
+                                            className="size-11 touch-target sm:size-9"
                                             onClick={() => handlePaginationClick(pageLinks[pageLinks.length - 1].url!)}
                                         >
                                             {meta.last_page}
@@ -411,7 +411,7 @@ export default function TrashedProducts({
                                 <Button
                                     variant="outline"
                                     aria-label="Siguiente"
-                                    className="size-11 sm:size-9"
+                                    className="size-11 touch-target sm:size-9"
                                     disabled={!nextUrl}
                                     onClick={() => nextUrl && handlePaginationClick(nextUrl)}
                                 >

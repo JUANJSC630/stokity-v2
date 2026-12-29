@@ -92,7 +92,7 @@ export function DocumentActions({
                                 id={`email-${documentId}`}
                                 type="email"
                                 autoComplete="off"
-                                className="h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-base sm:h-9 sm:text-sm"
+                                className="h-11 touch-target w-full rounded-lg border border-border/60 bg-background px-3 text-base sm:h-9 sm:text-sm"
                                 value={email}
                                 onChange={(e) => {
                                     setEmail(e.target.value);
@@ -108,10 +108,10 @@ export function DocumentActions({
                             )}
                         </div>
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-11 sm:h-9">
+                            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-11 touch-target sm:h-9">
                                 Cancelar
                             </Button>
-                            <Button type="submit" disabled={sending} className="h-11 sm:h-9">
+                            <Button type="submit" disabled={sending} className="h-11 touch-target sm:h-9">
                                 {sending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                                 Enviar
                             </Button>

@@ -283,7 +283,7 @@ export default function Show({
                     <Link
                         href={deleted ? route('sales.deleted.index') : route('sales.index')}
                         aria-label="Volver a ventas"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
+                        className="flex h-11 touch-target w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
                     >
                         <ChevronLeft className="h-4 w-4" />
                     </Link>
@@ -406,7 +406,7 @@ export default function Show({
                             />
                         </div>
                         <DialogClose asChild>
-                            <Button variant="outline" className="mt-4 h-11 w-full sm:h-9">
+                            <Button variant="outline" className="mt-4 h-11 touch-target w-full sm:h-9">
                                 Cerrar
                             </Button>
                         </DialogClose>

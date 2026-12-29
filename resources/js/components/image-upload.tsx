@@ -232,7 +232,7 @@ export function ImageUpload({
             disabled={disabled || busy}
             aria-describedby={describedBy}
             className={cn(
-                'inline-flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-10',
+                'inline-flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-10',
                 FOCUS_RING,
             )}
         >
@@ -246,7 +246,7 @@ export function ImageUpload({
             type="button"
             onClick={undo}
             className={cn(
-                'inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10',
+                'inline-flex h-11 touch-target items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-10',
                 FOCUS_RING,
             )}
         >

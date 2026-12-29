@@ -393,7 +393,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                     <Link
                         href={route('sales.index')}
                         aria-label="Volver a ventas"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
+                        className="flex h-11 touch-target w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
                     >
                         <ChevronLeft className="h-4 w-4" />
                     </Link>
@@ -428,7 +428,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                             onChange={(e) => setProductSearch(e.target.value)}
                                             onKeyDown={handleProductSearchKeyDown}
                                             ref={productSearchRef}
-                                            className="h-11 w-full rounded-xl border border-border/60 bg-background pr-11 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                                            className="h-11 touch-target w-full rounded-xl border border-border/60 bg-background pr-11 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
                                         />
                                         {searching && (
                                             <Loader2
@@ -543,7 +543,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                         aria-label="Crear cliente"
                                         title="Crear cliente"
                                         onClick={() => setShowCreateClient(true)}
-                                        className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
+                                        className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
                                     >
                                         <Plus className="size-4" aria-hidden="true" />
                                     </button>
@@ -699,7 +699,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                                         aria-pressed={form.data.discount_type === value}
                                                         onClick={() => form.setData('discount_type', value)}
                                                         className={cn(
-                                                            'flex h-11 items-center justify-center rounded-lg border px-2 text-center text-sm leading-tight font-medium transition-colors sm:h-9',
+                                                            'flex h-11 touch-target items-center justify-center rounded-lg border px-2 text-center text-sm leading-tight font-medium transition-colors sm:h-9',
                                                             form.data.discount_type === value
                                                                 ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                                                                 : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',
@@ -798,7 +798,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                                 type="button"
                                                 title={title}
                                                 onClick={() => payWith(amount)}
-                                                className="h-11 min-w-16 rounded-full border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted sm:h-9"
+                                                className="h-11 touch-target min-w-16 rounded-full border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted sm:h-9"
                                             >
                                                 {label}
                                             </button>
@@ -812,7 +812,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                                                 setAmountPaidDisplay('');
                                                 form.setData('change_amount', '0.00');
                                             }}
-                                            className="flex size-11 items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
+                                            className="flex size-11 touch-target items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
                                         >
                                             <X className="size-4" aria-hidden="true" />
                                         </button>
@@ -900,7 +900,7 @@ export default function Create({ branches, clients, discountCap }: Props) {
                     <button
                         type="submit"
                         title={saleProducts.length === 0 ? 'Agrega al menos un producto para registrar la venta' : undefined}
-                        className="flex h-11 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-primary)] px-6 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 md:h-9"
+                        className="flex h-11 touch-target shrink-0 items-center justify-center rounded-lg bg-[var(--brand-primary)] px-6 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 md:h-9"
                         style={{ color: onBrand.hex }}
                     >
                         Registrar venta
@@ -931,14 +931,14 @@ function QuantityStepper({ quantity, max, name, onChange }: { quantity: number; 
                 value={quantity}
                 aria-label={`Cantidad de ${name}`}
                 onChange={(e) => onChange(Math.min(Number(e.target.value), max))}
-                className="h-11 w-14 rounded-lg border border-border/60 bg-background text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-9 sm:text-sm [&::-webkit-inner-spin-button]:appearance-none"
+                className="h-11 touch-target w-14 rounded-lg border border-border/60 bg-background text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-9 sm:text-sm [&::-webkit-inner-spin-button]:appearance-none"
             />
             <button
                 type="button"
                 aria-label={`Más ${name}`}
                 disabled={quantity >= max}
                 onClick={() => onChange(Math.min(max, quantity + 1))}
-                className="flex size-11 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted disabled:opacity-40 sm:size-9"
+                className="flex size-11 touch-target items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted disabled:opacity-40 sm:size-9"
             >
                 <Plus className="size-4" aria-hidden="true" />
             </button>

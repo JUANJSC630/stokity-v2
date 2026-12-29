@@ -100,7 +100,7 @@ export default function Commissions({ period, presets, report, canViewAll, earne
                     <button
                         type="button"
                         onClick={() => window.print()}
-                        className="flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10 print:hidden"
+                        className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10 print:hidden"
                     >
                         <Printer className="size-4" aria-hidden="true" />
                         Imprimir
@@ -120,7 +120,7 @@ export default function Commissions({ period, presets, report, canViewAll, earne
                                     go({ from: preset.from, to: preset.to });
                                 }}
                                 className={cn(
-                                    'h-11 rounded-xl border px-4 text-sm font-medium transition-colors sm:h-9',
+                                    'h-11 touch-target rounded-xl border px-4 text-sm font-medium transition-colors sm:h-9',
                                     activePreset === preset.key
                                         ? 'border-[var(--brand-primary)]/50 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                                         : 'border-border/60 text-muted-foreground hover:bg-muted',
@@ -165,7 +165,7 @@ export default function Commissions({ period, presets, report, canViewAll, earne
                         <button
                             type="submit"
                             disabled={invalidRange}
-                            className="h-11 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white disabled:opacity-50 sm:h-10"
+                            className="h-11 touch-target rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white disabled:opacity-50 sm:h-10"
                         >
                             Ver
                         </button>

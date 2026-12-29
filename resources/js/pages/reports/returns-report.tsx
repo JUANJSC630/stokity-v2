@@ -62,12 +62,15 @@ function SaleLinkCell({ ret }: { ret: ReturnDetail }) {
             {ret.sale_deleted ? (
                 <Link
                     href={route('sales.deleted.show', ret.sale_id)}
-                    className="font-medium text-muted-foreground [text-decoration-line:underline_line-through] underline-offset-2 hover:opacity-80"
+                    className="inline-flex touch-target items-center font-medium text-muted-foreground [text-decoration-line:underline_line-through] underline-offset-2 hover:opacity-80"
                 >
                     #{ret.sale_code}
                 </Link>
             ) : (
-                <Link href={route('sales.show', ret.sale_id)} className="font-medium text-primary underline underline-offset-2 hover:opacity-80">
+                <Link
+                    href={route('sales.show', ret.sale_id)}
+                    className="inline-flex touch-target items-center font-medium text-primary underline underline-offset-2 hover:opacity-80"
+                >
                     #{ret.sale_code}
                 </Link>
             )}

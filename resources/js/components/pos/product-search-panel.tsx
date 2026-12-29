@@ -178,7 +178,7 @@ export function ProductSearchPanel({
                         onClick={() => onShowShortcuts(true)}
                         aria-label="Mostrar atajos de teclado"
                         aria-expanded={showShortcuts}
-                        className="ml-auto flex size-11 items-center justify-center rounded border border-border text-[10px] font-bold text-muted-foreground hover:bg-muted lg:size-8"
+                        className="ml-auto flex size-11 touch-target items-center justify-center rounded border border-border text-[10px] font-bold text-muted-foreground hover:bg-muted lg:size-8"
                         title="Ver todos los atajos (?)"
                     >
                         <span aria-hidden="true">?</span>

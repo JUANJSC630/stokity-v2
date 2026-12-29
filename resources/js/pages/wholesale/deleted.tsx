@@ -44,7 +44,7 @@ export default function WholesaleDeleted({ wholesaleSales, filters }: Props) {
                     <Link
                         href={route('wholesale.index')}
                         aria-label="Volver a mayorista"
-                        className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
+                        className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
                     >
                         <ChevronLeft className="size-4" />
                     </Link>

@@ -177,7 +177,7 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                     <button
                         type="button"
                         onClick={() => setShowCreate(true)}
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                         style={{ color: onBrand.hex }}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -205,7 +205,7 @@ export default function ExpenseTemplates({ templates, categories, branches, user
                             <button
                                 type="button"
                                 onClick={() => setShowCreate(true)}
-                                className="flex h-11 items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold sm:h-9"
+                                className="flex h-11 touch-target items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold sm:h-9"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Plus className="size-4" aria-hidden="true" />

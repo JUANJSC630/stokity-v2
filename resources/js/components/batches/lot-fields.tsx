@@ -69,10 +69,10 @@ export function LotWarningDialog({ warning, onCancel, onConfirm }: LotWarningDia
                     <DialogDescription>{warning} ¿Quieres ingresarlo de todas formas?</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
-                    <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={onCancel}>
+                    <Button type="button" variant="outline" className="h-11 touch-target sm:h-10" onClick={onCancel}>
                         Corregir
                     </Button>
-                    <Button type="button" className="h-11 sm:h-10" onClick={onConfirm}>
+                    <Button type="button" className="h-11 touch-target sm:h-10" onClick={onConfirm}>
                         Ingresar de todas formas
                     </Button>
                 </DialogFooter>

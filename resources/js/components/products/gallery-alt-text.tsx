@@ -56,7 +56,7 @@ export function GalleryAltText({ productId, images }: GalleryAltTextProps) {
                     ))}
                 </ul>
                 <div className="flex justify-end">
-                    <Button type="submit" className="h-11 gap-2 sm:h-10" disabled={saving}>
+                    <Button type="submit" className="h-11 touch-target gap-2 sm:h-10" disabled={saving}>
                         <Save className="size-4" aria-hidden="true" />
                         {saving ? 'Guardando...' : 'Guardar textos'}
                     </Button>

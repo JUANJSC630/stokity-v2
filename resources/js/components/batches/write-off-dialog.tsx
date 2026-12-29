@@ -53,7 +53,7 @@ function Choice({
                         name={name}
                         onClick={() => onChange(option.value)}
                         className={cn(
-                            'h-11 rounded-lg border px-3 text-sm font-medium transition-colors sm:h-9',
+                            'h-11 touch-target rounded-lg border px-3 text-sm font-medium transition-colors sm:h-9',
                             value === option.value ? 'border-foreground bg-foreground text-background' : 'border-border/60 bg-card hover:bg-muted',
                         )}
                     >
@@ -163,10 +163,10 @@ export function WriteOffDialog({ lot, onClose }: { lot: WriteOffLot | null; onCl
                     </label>
 
                     <DialogFooter className="gap-2 sm:gap-2">
-                        <Button type="button" variant="outline" onClick={close} disabled={form.processing} className="h-11 sm:h-10">
+                        <Button type="button" variant="outline" onClick={close} disabled={form.processing} className="h-11 touch-target sm:h-10">
                             Cancelar
                         </Button>
-                        <Button type="submit" variant="destructive" disabled={form.processing} className="h-11 sm:h-10">
+                        <Button type="submit" variant="destructive" disabled={form.processing} className="h-11 touch-target sm:h-10">
                             {form.processing ? 'Guardando…' : 'Dar de baja'}
                         </Button>
                     </DialogFooter>

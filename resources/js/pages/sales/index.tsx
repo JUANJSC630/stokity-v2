@@ -137,14 +137,14 @@ export default function Index({ sales, filters }: PageProps) {
                 <button
                     type="button"
                     onClick={clearFilters}
-                    className="h-11 rounded-lg border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
+                    className="h-11 touch-target rounded-lg border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
                 >
                     Limpiar filtros
                 </button>
             ) : can('sales.create') ? (
                 <Link
                     href={route('sales.create')}
-                    className="flex h-11 items-center rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
+                    className="flex h-11 touch-target items-center rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
                     style={{ color: onBrand.hex }}
                 >
                     Nueva venta
@@ -186,7 +186,7 @@ export default function Index({ sales, filters }: PageProps) {
                             <Link
                                 href={route('sales.deleted.index')}
                                 aria-label="Ver ventas eliminadas"
-                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9"
+                                className="flex h-11 touch-target shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9"
                             >
                                 <Trash2 className="size-4" aria-hidden="true" />
                                 <span className="hidden sm:inline">Eliminadas</span>
@@ -195,7 +195,7 @@ export default function Index({ sales, filters }: PageProps) {
                         {can('sales.create') && (
                             <Link
                                 href={route('sales.create')}
-                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium transition-opacity hover:opacity-90 sm:h-9 sm:flex-none"
+                                className="flex h-11 touch-target flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium transition-opacity hover:opacity-90 sm:h-9 sm:flex-none"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Plus className="size-4" aria-hidden="true" />

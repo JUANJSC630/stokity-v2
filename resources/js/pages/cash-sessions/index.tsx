@@ -147,7 +147,7 @@ export default function CashSessionIndex({ sessions, filters, availableBranches 
                             <button
                                 type="button"
                                 onClick={applyFilters}
-                                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold sm:h-9 sm:flex-none"
+                                className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold sm:h-9 sm:flex-none"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Search className="size-4" aria-hidden="true" />
@@ -156,7 +156,7 @@ export default function CashSessionIndex({ sessions, filters, availableBranches 
                             <button
                                 type="button"
                                 onClick={clearFilters}
-                                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9 sm:flex-none"
+                                className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl border border-border/60 px-4 text-sm font-medium text-muted-foreground hover:bg-muted sm:h-9 sm:flex-none"
                             >
                                 <X className="size-4" aria-hidden="true" />
                                 Limpiar

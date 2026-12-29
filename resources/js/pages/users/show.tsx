@@ -188,7 +188,7 @@ export default function ShowUser({ user }: Props) {
                                 type="button"
                                 onClick={() => setIsDeleteDialogOpen(false)}
                                 disabled={form.processing}
-                                className="h-11 rounded-xl border border-border/60 px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50 sm:h-10"
+                                className="h-11 touch-target rounded-xl border border-border/60 px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50 sm:h-10"
                             >
                                 Cancelar
                             </button>
@@ -196,7 +196,7 @@ export default function ShowUser({ user }: Props) {
                                 type="button"
                                 onClick={handleDelete}
                                 disabled={form.processing}
-                                className="h-11 rounded-xl bg-red-600 px-4 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50 sm:h-10"
+                                className="h-11 touch-target rounded-xl bg-red-600 px-4 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50 sm:h-10"
                             >
                                 {form.processing ? 'Eliminando...' : 'Eliminar usuario'}
                             </button>

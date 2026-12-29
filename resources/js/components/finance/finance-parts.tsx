@@ -34,7 +34,7 @@ export function PeriodChips({ value, onChange }: { value: PeriodOption; onChange
                     aria-pressed={value === period}
                     onClick={() => onChange(period)}
                     className={cn(
-                        'inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
+                        'inline-flex h-11 touch-target shrink-0 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors sm:h-9',
                         value === period
                             ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]'
                             : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',

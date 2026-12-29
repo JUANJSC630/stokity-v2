@@ -149,7 +149,7 @@ export default function CreditsIndex({ credits, filters, overdueCount }: Props) 
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && navigate({ search: search || undefined })}
-                            className="h-11 w-full rounded-xl border border-border/60 bg-card pr-3 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none lg:h-10 lg:text-sm"
+                            className="h-11 touch-target w-full rounded-xl border border-border/60 bg-card pr-3 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none lg:h-10 lg:text-sm"
                         />
                     </div>
                     <ScanButton
@@ -165,7 +165,7 @@ export default function CreditsIndex({ credits, filters, overdueCount }: Props) 
                     />
                 </div>
                 <Select value={filters.type ?? 'all'} onValueChange={(v) => navigate({ type: v === 'all' ? undefined : v })}>
-                    <SelectTrigger className="h-11 w-full bg-card text-base sm:w-48 lg:h-10 lg:w-full lg:text-sm">
+                    <SelectTrigger className="h-11 touch-target w-full bg-card text-base sm:w-48 lg:h-10 lg:w-full lg:text-sm">
                         <SelectValue placeholder="Modalidad" />
                     </SelectTrigger>
                     <SelectContent>
@@ -231,7 +231,7 @@ export default function CreditsIndex({ credits, filters, overdueCount }: Props) 
                         {can('credits.create') && (
                             <Link
                                 href="/credits/create"
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 lg:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 lg:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Plus className="size-4" aria-hidden="true" />

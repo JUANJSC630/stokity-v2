@@ -59,10 +59,10 @@ export function DeleteWithReasonDialog({
                 </div>
 
                 <DialogFooter className="gap-2 sm:gap-2">
-                    <Button variant="outline" onClick={handleClose} disabled={processing} className="h-11 sm:h-10">
+                    <Button variant="outline" onClick={handleClose} disabled={processing} className="h-11 touch-target sm:h-10">
                         Cancelar
                     </Button>
-                    <Button variant="destructive" onClick={handleConfirm} disabled={processing} className="h-11 sm:h-10">
+                    <Button variant="destructive" onClick={handleConfirm} disabled={processing} className="h-11 touch-target sm:h-10">
                         {processing ? 'Eliminando...' : confirmLabel}
                     </Button>
                 </DialogFooter>

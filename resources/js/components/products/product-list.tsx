@@ -172,7 +172,7 @@ export function ProductTable({ products, selectable, selectedIds, onToggle, busy
                                     <Link
                                         href={`/products/${product.id}`}
                                         onClick={(event) => event.stopPropagation()}
-                                        className="block truncate font-medium hover:underline"
+                                        className="block touch-link truncate font-medium hover:underline"
                                     >
                                         {product.name}
                                     </Link>

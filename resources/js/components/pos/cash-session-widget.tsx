@@ -41,7 +41,7 @@ export function CashSessionWidget({ session, requireCashSession, onOpen, onMovem
                 <button
                     type="button"
                     onClick={onOpen}
-                    className="flex h-11 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted lg:h-8 lg:px-2.5 lg:text-[11px]"
+                    className="flex h-11 touch-target items-center gap-2 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted lg:h-8 lg:px-2.5 lg:text-[11px]"
                 >
                     <span className="size-2 rounded-full bg-muted-foreground/60" aria-hidden="true" />
                     {requireCashSession ? 'Abrir caja' : 'Caja cerrada'}
@@ -59,7 +59,7 @@ export function CashSessionWidget({ session, requireCashSession, onOpen, onMovem
                 aria-expanded={open}
                 aria-haspopup="true"
                 onClick={() => setOpen((value) => !value)}
-                className="flex h-11 items-center gap-2 rounded-full bg-emerald-100 px-3.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-200 lg:h-8 lg:px-2.5 lg:text-[11px] dark:bg-emerald-900/30 dark:text-emerald-300"
+                className="flex h-11 touch-target items-center gap-2 rounded-full bg-emerald-100 px-3.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-200 lg:h-8 lg:px-2.5 lg:text-[11px] dark:bg-emerald-900/30 dark:text-emerald-300"
             >
                 <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
                 Caja · {openTime}

@@ -58,13 +58,13 @@ export function CategoryNameDialog({
                         />
                     </LabeledField>
                     <DialogFooter className="gap-2 sm:gap-2">
-                        <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={() => onOpenChange(false)}>
+                        <Button type="button" variant="outline" className="h-11 touch-target sm:h-10" onClick={() => onOpenChange(false)}>
                             Cancelar
                         </Button>
                         <button
                             type="submit"
                             disabled={processing}
-                            className="flex h-11 items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             {submitLabel}
@@ -108,11 +108,16 @@ export function CategoryConfirmDialog({ open, onOpenChange, title, tone, childre
                     <div className="text-sm text-muted-foreground">{children}</div>
                 </DialogDescription>
                 <DialogFooter className="gap-2 sm:gap-2">
-                    <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={() => onOpenChange(false)}>
+                    <Button type="button" variant="outline" className="h-11 touch-target sm:h-10" onClick={() => onOpenChange(false)}>
                         {cancelLabel}
                     </Button>
                     {confirmLabel && onConfirm && (
-                        <Button type="button" variant={tone === 'danger' ? 'destructive' : 'default'} className="h-11 sm:h-10" onClick={onConfirm}>
+                        <Button
+                            type="button"
+                            variant={tone === 'danger' ? 'destructive' : 'default'}
+                            className="h-11 touch-target sm:h-10"
+                            onClick={onConfirm}
+                        >
                             {confirmLabel}
                         </Button>
                     )}

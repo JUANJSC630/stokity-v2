@@ -198,7 +198,7 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                                 Período
                             </label>
                             <Select value={reportMonth} onValueChange={(value) => choosePeriod(value as ReportPeriod)}>
-                                <SelectTrigger id="report-month" className="h-11 w-full rounded-xl text-left sm:h-10">
+                                <SelectTrigger id="report-month" className="h-11 touch-target w-full rounded-xl text-left sm:h-10">
                                     <SelectValue placeholder="Selecciona un período" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -221,14 +221,14 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                                     type="month"
                                     value={customMonth}
                                     onChange={(e) => setCustomMonth(e.target.value)}
-                                    className="flex h-11 w-full rounded-xl border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:h-10"
+                                    className="flex h-11 touch-target w-full rounded-xl border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:h-10"
                                 />
                             </div>
                         )}
                         <button
                             type="button"
                             onClick={() => applyPeriod(reportMonth)}
-                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:col-start-3 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 sm:col-start-3 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             <CalendarCheck className="size-4" aria-hidden="true" />

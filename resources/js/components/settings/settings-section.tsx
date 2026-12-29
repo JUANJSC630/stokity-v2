@@ -44,7 +44,7 @@ export function BrandSubmit({ children, disabled, fullWidth }: { children: React
             type="submit"
             disabled={disabled}
             className={cn(
-                'flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10',
+                'flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10',
                 fullWidth ? 'w-full' : 'w-full sm:w-auto',
             )}
             style={{ color: onBrand.hex }}

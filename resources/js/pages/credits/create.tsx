@@ -291,7 +291,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                             type="button"
                             onClick={() => router.visit('/credits')}
                             aria-label="Volver a créditos"
-                            className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
+                            className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
                         >
                             <ChevronLeft className="size-4" aria-hidden="true" />
                         </button>
@@ -352,7 +352,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                 type="button"
                                                 onClick={() => setClientId('')}
                                                 aria-label="Cambiar cliente"
-                                                className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-background/60 hover:text-foreground sm:size-9"
+                                                className="flex size-11 touch-target items-center justify-center rounded-lg text-muted-foreground hover:bg-background/60 hover:text-foreground sm:size-9"
                                             >
                                                 <X className="size-4" aria-hidden="true" />
                                             </button>
@@ -592,7 +592,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                         setDueDate(format(d, 'yyyy-MM-dd'));
                                                     }}
                                                 >
-                                                    <SelectTrigger className="h-11 w-full text-base sm:h-10 sm:text-sm">
+                                                    <SelectTrigger className="h-11 touch-target w-full text-base sm:h-10 sm:text-sm">
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                     <SelectContent>
@@ -758,7 +758,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                 type="button"
                                 onClick={() => (step === 0 ? router.visit('/credits') : setStep(step - 1))}
                                 disabled={submitting}
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:h-10"
                             >
                                 <ArrowLeft className="size-4" aria-hidden="true" />
                                 {step === 0 ? 'Cancelar' : 'Atrás'}
@@ -769,7 +769,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                     type="button"
                                     onClick={() => setStep(step + 1)}
                                     disabled={!canNext()}
-                                    className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-40 sm:h-10"
+                                    className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-40 sm:h-10"
                                     style={{ color: onBrand.hex }}
                                 >
                                     Siguiente
@@ -780,7 +780,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                     type="button"
                                     onClick={handleSubmit}
                                     disabled={submitting || !canNext()}
-                                    className="flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40 sm:h-10"
+                                    className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40 sm:h-10"
                                 >
                                     {submitting ? 'Registrando...' : 'Confirmar crédito'}
                                     <Check className="size-4" aria-hidden="true" />

@@ -26,7 +26,7 @@ interface CartLineProps {
 }
 
 const STEP =
-    'flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted active:bg-muted disabled:opacity-40 lg:size-9';
+    'flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted active:bg-muted disabled:opacity-40 lg:size-9 touch-target';
 
 const MAX_DIGITS = 6;
 
@@ -122,7 +122,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                     type="button"
                     onClick={onRemove}
                     aria-label={`Eliminar ${product.name} del carrito`}
-                    className="-mt-1 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 lg:size-9 dark:hover:bg-red-950/30"
+                    className="-mt-1 -mr-1 flex size-11 touch-target shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 lg:size-9 dark:hover:bg-red-950/30"
                 >
                     <Trash2 className="size-4" aria-hidden="true" />
                 </button>
@@ -194,7 +194,7 @@ export function CartLine({ item, onDecrease, onIncrease, onTypeQuantity, onRemov
                             disabled={item.quantity === presentation.units || presentation.units > sellableStock(product)}
                             aria-describedby={presentation.units > sellableStock(product) ? `cart-box-hint-${product.id}` : undefined}
                             aria-label={`Vender ${presentation.name} (${presentation.units} unidades) de ${product.name} por ${formatCurrency(presentation.units * product.sale_price)}`}
-                            className="flex h-11 items-center gap-1 rounded-lg border border-border/60 bg-card px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40 md:h-8"
+                            className="flex h-11 touch-target items-center gap-1 rounded-lg border border-border/60 bg-card px-3 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40 md:h-8"
                         >
                             <Package className="size-3.5" aria-hidden="true" />
                             {presentation.name}

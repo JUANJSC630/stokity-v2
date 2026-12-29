@@ -332,7 +332,12 @@ export default function Create({
                                             return { kind: 'ok', text: code };
                                         }}
                                     />
-                                    <Button type="button" variant="outline" onClick={handleGenerateCode} className="h-11 shrink-0 gap-1.5 sm:h-9">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={handleGenerateCode}
+                                        className="h-11 touch-target shrink-0 gap-1.5 sm:h-9"
+                                    >
                                         <Sparkles className="size-4" aria-hidden="true" />
                                         Generar código
                                     </Button>
@@ -593,7 +598,7 @@ export default function Create({
                     <div className="order-[10000] lg:col-span-2">
                         <StickyActions>
                             <Link href="/products">
-                                <Button type="button" variant="outline" disabled={form.processing} className="h-11 sm:h-10">
+                                <Button type="button" variant="outline" disabled={form.processing} className="h-11 touch-target sm:h-10">
                                     Cancelar
                                 </Button>
                             </Link>
@@ -601,7 +606,7 @@ export default function Create({
                                 type="submit"
                                 disabled={form.processing}
                                 className={cn(
-                                    'flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10',
+                                    'flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10',
                                 )}
                                 style={{ color: onBrand.hex }}
                             >

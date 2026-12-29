@@ -216,7 +216,7 @@ export default function WholesaleOrderForm({ clients, branches, initialValues, s
                                         type="button"
                                         onClick={() => setShowCreateClient(true)}
                                         title="Crear cliente"
-                                        className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
+                                        className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
                                     >
                                         <Plus className="size-4" aria-hidden="true" />
                                     </button>
@@ -302,7 +302,7 @@ export default function WholesaleOrderForm({ clients, branches, initialValues, s
                                                 disabled={values.items.length === 1}
                                                 onClick={() => removeItem(index)}
                                                 title="Quitar este artículo"
-                                                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg text-sm text-red-600 transition-colors hover:bg-red-50 disabled:pointer-events-none disabled:opacity-30 sm:size-9 sm:w-9 dark:hover:bg-red-950/30"
+                                                className="flex h-11 touch-target w-full items-center justify-center gap-2 rounded-lg text-sm text-red-600 transition-colors hover:bg-red-50 disabled:pointer-events-none disabled:opacity-30 sm:size-9 sm:w-9 dark:hover:bg-red-950/30"
                                             >
                                                 <X className="size-4" aria-hidden="true" />
                                                 <span className="sm:hidden">Quitar</span>

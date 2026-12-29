@@ -62,14 +62,14 @@ export default function CreateCategory() {
 
                     <StickyActions>
                         <Link href="/categories">
-                            <Button type="button" variant="outline" className="h-11 sm:h-10">
+                            <Button type="button" variant="outline" className="h-11 touch-target sm:h-10">
                                 Cancelar
                             </Button>
                         </Link>
                         <button
                             type="submit"
                             disabled={form.processing}
-                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             {form.processing && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}

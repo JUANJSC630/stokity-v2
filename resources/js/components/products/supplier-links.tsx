@@ -56,7 +56,7 @@ export function SupplierLinks({ suppliers, links, onChange, names = {}, error }:
                                     aria-label={`Quitar proveedor ${nameOf(link.supplier_id)}`}
                                     type="button"
                                     variant="ghost"
-                                    className="size-11 shrink-0 text-destructive hover:text-destructive sm:size-9"
+                                    className="size-11 touch-target shrink-0 text-destructive hover:text-destructive sm:size-9"
                                     onClick={() => onChange(links.filter((other) => other.supplier_id !== link.supplier_id))}
                                 >
                                     <Trash2 className="size-4" aria-hidden="true" />
@@ -117,7 +117,7 @@ export function SupplierLinks({ suppliers, links, onChange, names = {}, error }:
                         </SelectContent>
                     </Select>
                 </div>
-                <Button type="button" variant="outline" className="h-11 shrink-0 gap-1.5 sm:h-9" onClick={add} disabled={!toAdd}>
+                <Button type="button" variant="outline" className="h-11 touch-target shrink-0 gap-1.5 sm:h-9" onClick={add} disabled={!toAdd}>
                     <Plus className="size-4" aria-hidden="true" />
                     Agregar
                 </Button>

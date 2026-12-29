@@ -76,7 +76,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, ha
                         <button
                             type="button"
                             onClick={() => setPaymentOpen(true)}
-                            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             <DollarSign className="size-4" aria-hidden="true" />
@@ -87,7 +87,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, ha
                         <button
                             type="button"
                             onClick={() => setCancelOpen(true)}
-                            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+                            className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
                         >
                             <Ban className="size-4" aria-hidden="true" />
                             Cancelar

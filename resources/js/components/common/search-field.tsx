@@ -36,14 +36,14 @@ export function SearchField({ id, label, placeholder, value, onChange, onSubmit,
                 placeholder={placeholder}
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
-                className="h-11 w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                className="h-11 touch-target w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
             />
             {value && (
                 <button
                     type="button"
                     aria-label="Borrar búsqueda"
                     onClick={() => onChange('')}
-                    className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
+                    className="absolute top-1/2 right-1 flex size-11 touch-target -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
                 >
                     <X className="size-4" aria-hidden="true" />
                 </button>

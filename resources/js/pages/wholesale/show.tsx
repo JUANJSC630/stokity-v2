@@ -179,7 +179,7 @@ export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, del
                     <Link
                         href={deleted ? '/wholesale/deleted' : '/wholesale'}
                         aria-label="Volver a mayorista"
-                        className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
+                        className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:size-9"
                     >
                         <ChevronLeft className="size-4" aria-hidden="true" />
                     </Link>
@@ -285,7 +285,7 @@ export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, del
                                         <button
                                             type="button"
                                             onClick={() => setCancelOpen(true)}
-                                            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+                                            className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
                                         >
                                             <XCircle className="size-4" aria-hidden="true" />
                                             Cancelar pedido
@@ -295,7 +295,7 @@ export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, del
                                         <button
                                             type="button"
                                             onClick={() => setDeleteOpen(true)}
-                                            className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+                                            className="col-span-2 flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 sm:h-10 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
                                         >
                                             <Archive className="size-4" aria-hidden="true" />
                                             Eliminar

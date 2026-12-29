@@ -708,7 +708,7 @@ export default function TicketSettings({ config, business }: Props) {
                             <button
                                 type="submit"
                                 disabled={processing}
-                                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                                className="flex h-11 touch-target flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 <Save className="size-4" aria-hidden="true" />
@@ -718,7 +718,7 @@ export default function TicketSettings({ config, business }: Props) {
                                 type="button"
                                 disabled={printing || printer.status !== 'connected'}
                                 onClick={handleTestPrint}
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50 sm:h-10"
                                 title={printer.status !== 'connected' ? 'QZ Tray no conectado' : undefined}
                             >
                                 <Printer className="size-4" aria-hidden="true" />

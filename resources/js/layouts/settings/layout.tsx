@@ -89,7 +89,7 @@ export default function SettingsLayout({ children, wide = false }: PropsWithChil
                                         prefetch
                                         aria-current={active ? 'page' : undefined}
                                         className={cn(
-                                            'flex h-11 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors lg:h-9 lg:rounded-lg lg:border-transparent',
+                                            'flex h-11 touch-target items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors lg:h-9 lg:rounded-lg lg:border-transparent',
                                             active
                                                 ? 'border-[var(--brand-primary)]/40 bg-muted text-[var(--brand-primary)]'
                                                 : 'border-border/60 bg-card text-muted-foreground hover:text-foreground lg:bg-transparent lg:hover:bg-accent',

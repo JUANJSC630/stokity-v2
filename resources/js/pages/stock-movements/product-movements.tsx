@@ -92,7 +92,7 @@ export default function ProductMovements({ product, movements }: Props) {
                     <Can permission="stock_movements.create">
                         <Link
                             href={`/stock-movements/create?product_id=${product.id}`}
-                            className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
+                            className="flex h-11 touch-target shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             <Plus className="size-4" aria-hidden="true" />

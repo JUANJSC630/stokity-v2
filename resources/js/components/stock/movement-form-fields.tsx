@@ -98,7 +98,7 @@ export function QuantityField({ id, label, value, onChange, min, hint, error }: 
                     type="button"
                     aria-label="Más cantidad"
                     onClick={() => step(1)}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 hover:bg-muted sm:size-9"
+                    className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg border border-border/60 hover:bg-muted sm:size-9"
                 >
                     <Plus className="size-4" aria-hidden="true" />
                 </button>
@@ -209,7 +209,7 @@ export function ProductPicker({ selected, onSelect, onClear, error }: ProductPic
                             type="button"
                             onClick={clear}
                             title="Cambiar producto"
-                            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:size-9"
+                            className="flex size-11 touch-target shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:size-9"
                         >
                             <X className="size-4" aria-hidden="true" />
                         </button>

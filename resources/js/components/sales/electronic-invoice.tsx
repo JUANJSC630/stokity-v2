@@ -154,10 +154,10 @@ function CustomerDialog({
                     {field('name', 'Nombre o razón social')}
                     {field('email', 'Correo', { type: 'email' })}
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="h-11 sm:h-9">
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="h-11 touch-target sm:h-9">
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={sending} className="h-11 sm:h-9">
+                        <Button type="submit" disabled={sending} className="h-11 touch-target sm:h-9">
                             {sending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                             Emitir factura
                         </Button>

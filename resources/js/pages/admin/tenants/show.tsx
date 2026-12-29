@@ -308,7 +308,7 @@ export default function TenantShow({
                     <Link
                         href="/admin/tenants"
                         aria-label="Volver a negocios"
-                        className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
+                        className="flex h-11 touch-target w-11 flex-shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
                     >
                         <ChevronLeft className="h-4 w-4" />
                     </Link>
@@ -483,7 +483,7 @@ export default function TenantShow({
                                 apiKeyForm.clearErrors();
                                 setCreatingKey(true);
                             }}
-                            className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border/60 bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9 sm:text-xs"
+                            className="flex h-11 touch-target shrink-0 items-center gap-1.5 rounded-lg border border-border/60 bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9 sm:text-xs"
                         >
                             <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             Generar key

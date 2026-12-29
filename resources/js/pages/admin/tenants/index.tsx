@@ -120,14 +120,14 @@ export default function TenantsIndex({
                     <div className="flex gap-2">
                         <Link
                             href="/admin/tenants/archived"
-                            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-card px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9 sm:flex-none sm:px-3 sm:text-xs"
+                            className="flex h-11 touch-target flex-1 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-card px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-9 sm:flex-none sm:px-3 sm:text-xs"
                         >
                             <Archive className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             Archivados
                         </Link>
                         <Link
                             href="/admin/tenants/create"
-                            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 sm:h-9 sm:flex-none sm:px-3 sm:text-xs"
+                            className="flex h-11 touch-target flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 sm:h-9 sm:flex-none sm:px-3 sm:text-xs"
                         >
                             <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             Nuevo negocio
@@ -350,7 +350,7 @@ export default function TenantsIndex({
                     <DialogFooter className="gap-2">
                         <button
                             onClick={() => setDeleteTarget(null)}
-                            className="h-11 rounded-lg border border-border/60 px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted sm:h-9 sm:px-3 sm:text-xs"
+                            className="h-11 touch-target rounded-lg border border-border/60 px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted sm:h-9 sm:px-3 sm:text-xs"
                         >
                             Cancelar
                         </button>

@@ -100,7 +100,7 @@ export default function Index({ clients, filters }: PageProps) {
                         setSearch('');
                         applyFilters('');
                     }}
-                    className="h-11 rounded-lg border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
+                    className="h-11 touch-target rounded-lg border border-border/60 px-4 text-sm font-medium hover:bg-muted sm:h-9"
                 >
                     Limpiar búsqueda
                 </button>
@@ -108,7 +108,7 @@ export default function Index({ clients, filters }: PageProps) {
                 <Can permission="clients.create">
                     <Link
                         href={route('clients.create')}
-                        className="flex h-11 items-center rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
+                        className="flex h-11 touch-target items-center rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium hover:opacity-90 sm:h-9"
                         style={{ color: onBrand.hex }}
                     >
                         Nuevo cliente
@@ -134,7 +134,7 @@ export default function Index({ clients, filters }: PageProps) {
                     <Can permission="clients.create">
                         <Link
                             href={route('clients.create')}
-                            className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium transition-opacity hover:opacity-90 sm:h-9"
+                            className="flex h-11 touch-target items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-4 text-sm font-medium transition-opacity hover:opacity-90 sm:h-9"
                             style={{ color: onBrand.hex }}
                         >
                             <Plus className="size-4" aria-hidden="true" />

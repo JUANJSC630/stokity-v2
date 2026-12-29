@@ -77,7 +77,7 @@ export function ExpenseCategoryDialog({ open, onClose, category }: { open: boole
                                     aria-pressed={data.color === c.value}
                                     onClick={() => setData('color', c.value)}
                                     className={cn(
-                                        'flex size-11 items-center justify-center rounded-full border-2 transition-transform sm:size-9',
+                                        'flex size-11 touch-target items-center justify-center rounded-full border-2 transition-transform sm:size-9',
                                         data.color === c.value ? 'scale-110 border-foreground' : 'border-transparent',
                                     )}
                                     style={{ backgroundColor: c.hex }}
@@ -92,13 +92,13 @@ export function ExpenseCategoryDialog({ open, onClose, category }: { open: boole
                     </div>
 
                     <DialogFooter className="gap-2 sm:gap-2">
-                        <Button type="button" variant="outline" onClick={handleClose} disabled={processing} className="h-11 sm:h-10">
+                        <Button type="button" variant="outline" onClick={handleClose} disabled={processing} className="h-11 touch-target sm:h-10">
                             Cancelar
                         </Button>
                         <button
                             type="submit"
                             disabled={processing}
-                            className="flex h-11 items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                            className="flex h-11 touch-target items-center justify-center rounded-md bg-[var(--brand-primary)] px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                             style={{ color: onBrand.hex }}
                         >
                             {processing ? 'Guardando...' : isEdit ? 'Guardar cambios' : 'Crear'}

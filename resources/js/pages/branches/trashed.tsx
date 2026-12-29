@@ -157,7 +157,7 @@ export default function TrashedBranches({ branches, filters = { search: '' } }: 
                     </div>
                     <Link
                         href="/branches"
-                        className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted sm:h-10"
+                        className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium transition-colors hover:bg-muted sm:h-10"
                     >
                         <ChevronLeft className="size-4" aria-hidden="true" />
                         <span>Volver a Sucursales</span>

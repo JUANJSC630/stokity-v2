@@ -26,7 +26,7 @@ export default function CreditShow({ credit, canCancel, canUpdateInstallments, h
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
                 <Link
                     href="/credits"
-                    className="flex h-11 w-fit items-center gap-1.5 rounded-lg pr-3 text-sm text-muted-foreground transition-colors hover:text-foreground sm:h-9"
+                    className="flex h-11 touch-target w-fit items-center gap-1.5 rounded-lg pr-3 text-sm text-muted-foreground transition-colors hover:text-foreground sm:h-9"
                 >
                     <ChevronLeft className="size-4" aria-hidden="true" />
                     Volver a créditos

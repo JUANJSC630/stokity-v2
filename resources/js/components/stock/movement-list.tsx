@@ -55,7 +55,7 @@ function ProductName({ movement, className }: { movement: MovementRow; className
         );
     }
     return (
-        <Link href={`/products/${product.id}`} className={cn('hover:underline', className)}>
+        <Link href={`/products/${product.id}`} className={cn('inline-flex touch-target items-center hover:underline', className)}>
             {product.code} - {product.name}
         </Link>
     );

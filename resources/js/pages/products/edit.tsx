@@ -294,7 +294,7 @@ export default function EditProduct({
                                         variant="outline"
                                         title="Generar código"
                                         onClick={handleGenerateCode}
-                                        className="size-11 shrink-0 sm:size-9"
+                                        className="size-11 touch-target shrink-0 sm:size-9"
                                     >
                                         <Sparkles className="size-4" aria-hidden="true" />
                                     </Button>
@@ -526,14 +526,14 @@ export default function EditProduct({
                     <div className="order-[10000] lg:col-span-2">
                         <StickyActions>
                             <Link href="/products">
-                                <Button type="button" variant="outline" className="h-11 sm:h-10">
+                                <Button type="button" variant="outline" className="h-11 touch-target sm:h-10">
                                     Cancelar
                                 </Button>
                             </Link>
                             <button
                                 type="submit"
                                 disabled={form.processing}
-                                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
+                                className="flex h-11 touch-target items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:h-10"
                                 style={{ color: onBrand.hex }}
                             >
                                 {form.processing ? (
@@ -555,7 +555,7 @@ export default function EditProduct({
                             type="button"
                             variant="outline"
                             onClick={() => setShowDeleteModal(true)}
-                            className="h-11 w-full gap-2 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:h-10 sm:w-auto dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                            className="h-11 touch-target w-full gap-2 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:h-10 sm:w-auto dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
                         >
                             <Trash2 className="size-4" aria-hidden="true" />
                             Eliminar

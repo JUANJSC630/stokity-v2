@@ -214,7 +214,7 @@ export default function Trace({ search, truncated, lots }: Props) {
                         <button
                             type="button"
                             onClick={() => window.print()}
-                            className="flex h-11 items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10 print:hidden"
+                            className="flex h-11 touch-target items-center gap-2 rounded-xl border border-border/60 bg-card px-4 text-sm font-medium hover:bg-muted sm:h-10 print:hidden"
                         >
                             <Printer className="size-4" aria-hidden="true" />
                             Imprimir

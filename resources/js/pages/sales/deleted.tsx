@@ -61,7 +61,7 @@ export default function Deleted({ sales, filters }: PageProps) {
                     <Link
                         href={route('sales.index')}
                         aria-label="Volver a ventas"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
+                        className="flex h-11 touch-target w-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-muted sm:h-8 sm:w-8"
                     >
                         <ChevronLeft className="h-4 w-4" />
                     </Link>
@@ -99,14 +99,14 @@ export default function Deleted({ sales, filters }: PageProps) {
                             placeholder="Código, cliente o vendedor"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            className="h-11 w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                            className="h-11 touch-target w-full rounded-xl border border-border/60 bg-card pr-12 pl-10 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none sm:h-10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
                         />
                         {search && (
                             <button
                                 type="button"
                                 aria-label="Borrar búsqueda"
                                 onClick={clearSearch}
-                                className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
+                                className="absolute top-1/2 right-1 flex size-11 touch-target -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground sm:size-9"
                             >
                                 <X className="size-4" aria-hidden="true" />
                             </button>

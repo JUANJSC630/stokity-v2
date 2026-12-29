@@ -139,7 +139,7 @@ function DocumentCard({ doc, canIssue }: { doc: Doc; canIssue: boolean }) {
                         type="button"
                         onClick={retry}
                         disabled={sending}
-                        className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-60 sm:h-9"
+                        className="flex h-11 touch-target items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-60 sm:h-9"
                     >
                         {sending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                         Reintentar
@@ -187,7 +187,7 @@ export default function Index({ documents, filters, counts, can_issue }: Props) 
                                 aria-pressed={active}
                                 onClick={() => go({ status: group.key })}
                                 className={cn(
-                                    'flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors sm:h-9',
+                                    'flex h-11 touch-target items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors sm:h-9',
                                     active
                                         ? 'border-foreground bg-foreground text-background'
                                         : 'border-border/60 bg-card text-muted-foreground hover:bg-muted',
@@ -202,7 +202,7 @@ export default function Index({ documents, filters, counts, can_issue }: Props) 
                         aria-label="Tipo de documento"
                         value={filters.kind}
                         onChange={(e) => go({ kind: e.target.value as Props['filters']['kind'] })}
-                        className="h-11 rounded-xl border border-border/60 bg-card px-3 text-base sm:h-9 sm:text-sm"
+                        className="h-11 touch-target rounded-xl border border-border/60 bg-card px-3 text-base sm:h-9 sm:text-sm"
                     >
                         <option value="">Facturas y notas</option>
                         <option value="bill">Solo facturas</option>
