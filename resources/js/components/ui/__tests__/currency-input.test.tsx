@@ -78,27 +78,33 @@ describe('CurrencyInput', () => {
 
         fireEvent.change(input, { target: { value: '-5' } });
 
-        expect(screen.getByRole('alert')).toHaveTextContent('No se permiten valores negativos.');
+        expect(screen.getByRole('status')).toHaveTextContent('No se permiten valores negativos.');
         expect(input).toHaveAttribute('aria-invalid', 'true');
         expect(input).toHaveValue('');
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('clears the negative notice with the next valid keystroke and on blur', async () => {
+    it('keeps the notice while valid digits follow the refused minus, and clears it on blur', async () => {
         const user = userEvent.setup();
+        const onChange = vi.fn();
 
-        render(<CurrencyInput value={0} onChange={vi.fn()} />);
+        render(<CurrencyInput value={0} onChange={onChange} />);
         const input = screen.getByPlaceholderText('0');
 
         await user.click(input);
-        await user.type(input, '-');
-        expect(screen.getByRole('alert')).toBeInTheDocument();
-        await user.type(input, '7');
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        await user.type(input, '-5');
 
-        await user.type(input, '-');
+        expect(onChange).toHaveBeenLastCalledWith(5);
+        expect(screen.getByRole('status')).toHaveTextContent('No se permiten valores negativos.');
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+
+        await user.type(input, '00');
+        expect(screen.getByRole('status')).toBeInTheDocument();
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+
         await user.tab();
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(input).not.toHaveAttribute('aria-invalid', 'true');
     });
 
     it('does not select the text on focus when something was already typed (the next key would overwrite it)', () => {

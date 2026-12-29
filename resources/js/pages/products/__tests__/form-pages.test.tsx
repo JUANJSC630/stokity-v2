@@ -2,6 +2,7 @@
 import { router } from '@inertiajs/react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -500,6 +501,18 @@ describe('Edit product: sale price', () => {
         submitForm('Guardar Cambios');
 
         expect(env.post).toHaveBeenCalled();
+    });
+
+    it('keeps the negative notice while "-5" is typed key by key in the sale price, and the field stays marked invalid', async () => {
+        const user = userEvent.setup();
+        renderEdit();
+        const price = field('sale_price');
+
+        await user.clear(price);
+        await user.type(price, '-5');
+
+        expect(screen.getByText('No se permiten valores negativos.')).toHaveAttribute('role', 'status');
+        expect(price).toHaveAttribute('aria-invalid', 'true');
     });
 
     it('refuses a price above 99.999.999 on edit', () => {

@@ -60,12 +60,12 @@ export const CurrencyInput = forwardRef<HTMLInputElement, CurrencyInputProps>(
 
         const handleChange = useCallback(
             (e: React.ChangeEvent<HTMLInputElement>) => {
-                // A minus sign is refused, never dropped: "-5" must not turn into 5.
+                // A minus sign is refused, never dropped: "-5" must not turn into 5. The notice stays
+                // (even while valid digits follow) until the field loses focus, so the user sees why.
                 if (e.target.value.includes('-')) {
                     setNegativeTyped(true);
                     return;
                 }
-                setNegativeTyped(false);
                 const num = parse(e.target.value);
                 setDisplay(format(num));
                 onChange?.(num);
@@ -128,7 +128,7 @@ export const CurrencyInput = forwardRef<HTMLInputElement, CurrencyInputProps>(
         return (
             <>
                 {input}
-                <span role="alert" className="text-destructive mt-1 block text-xs">
+                <span role="status" aria-live="polite" className="text-destructive mt-1 block text-xs">
                     No se permiten valores negativos.
                 </span>
             </>
