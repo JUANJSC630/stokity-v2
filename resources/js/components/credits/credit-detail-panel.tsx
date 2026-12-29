@@ -2,11 +2,10 @@ import { RollingNumber } from '@/components/ui/bencho/rolling-number';
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import { usePermissions } from '@/hooks/use-permissions';
-import { formatCurrency, formatDateTime } from '@/lib/format';
+import { formatCurrency, formatDateOnly, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type CreditSale } from '@/types';
 import { Link } from '@inertiajs/react';
-import { format } from 'date-fns';
 import { Ban, DollarSign, Package, Pencil, ReceiptText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { AbonoDialog, CancelCreditDialog, EditPlanDialog } from './credit-dialogs';
@@ -135,7 +134,7 @@ export function CreditDetailPanel({ credit, canCancel, canUpdateInstallments, ha
                                 </span>
                             </Fact>
                         )}
-                        {credit.due_date && <Fact label="Fecha límite">{format(new Date(credit.due_date), 'dd/MM/yyyy')}</Fact>}
+                        {credit.due_date && <Fact label="Fecha límite">{formatDateOnly(credit.due_date)}</Fact>}
                         {credit.sale && (
                             <Fact label="Venta asociada">
                                 <Link href={`/sales/${credit.sale.id}`} className="text-[var(--brand-primary)] hover:underline">

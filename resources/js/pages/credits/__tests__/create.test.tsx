@@ -345,7 +345,7 @@ describe('New credit: step 3 (confirmation)', () => {
         fireEvent.click(next());
 
         expect(screen.getByText('Los productos se entregarán de inmediato')).toBeInTheDocument();
-        expect(text(screen.getByText('Fecha límite').parentElement as HTMLElement)).toContain('15/01/2027');
+        expect(text(screen.getByText('Fecha límite').parentElement as HTMLElement)).toContain('15 de ene de 2027');
     });
 
     it('goes back one step with "Atrás"', () => {

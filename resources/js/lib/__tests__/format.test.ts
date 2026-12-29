@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { formatCurrency, formatDate, formatDateOnly, formatDateTime, formatRelativeTime, formatTime, toDateInput, toDateTimeInput } from '../format';
+import {
+    formatCurrency,
+    formatDate,
+    formatDateOnly,
+    formatDateTime,
+    formatPeriod,
+    formatRelativeTime,
+    formatTime,
+    toDateInput,
+    toDateTimeInput,
+} from '../format';
 
 describe('formatDate', () => {
     it('formats an ISO string', () => {
@@ -156,5 +166,21 @@ describe('values of date fields', () => {
         expect(toDateInput()).toBe('2026-12-24');
 
         vi.useRealTimers();
+    });
+});
+
+describe('formatPeriod', () => {
+    it('writes a day, a month and a week the way the rest of the app writes dates', () => {
+        expect(formatPeriod('2026-12-01', 'day')).toBe('1 de dic de 2026');
+        expect(formatPeriod('2026-12', 'month')).toBe('dic de 2026');
+        expect(formatPeriod('2026-12', 'week')).toBe('Semana 12 de 2026');
+        expect(formatPeriod('2026', 'year')).toBe('2026');
+    });
+
+    it('does not break on empty values or ones it does not know', () => {
+        expect(formatPeriod(null)).toBe('—');
+        expect(formatPeriod('')).toBe('—');
+        expect(formatPeriod('mañana', 'day')).toBe('mañana');
+        expect(formatPeriod('2026-13', 'month')).toBe('2026-13');
     });
 });

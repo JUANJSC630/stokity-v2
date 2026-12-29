@@ -4,11 +4,9 @@ import { TableScroll } from '@/components/ui/table-scroll';
 import { OrderMarker, OrderStatusPill } from '@/components/wholesale/wholesale-meta';
 import { usePaymentMethodLabel } from '@/hooks/use-payment-method-label';
 import AppLayout from '@/layouts/app-layout';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { type BreadcrumbItem, type WholesaleSale } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { AlertCircle, Archive, ChevronLeft, Pencil, XCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
@@ -172,8 +170,7 @@ export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, del
                         <Archive className="size-4 shrink-0" aria-hidden="true" />
                         <span>
                             Este pedido fue eliminado
-                            {wholesaleSale.deleted_at ? ` el ${format(new Date(wholesaleSale.deleted_at), 'd MMM yyyy', { locale: es })}` : ''}. Es de
-                            solo lectura.
+                            {wholesaleSale.deleted_at ? ` el ${formatDate(wholesaleSale.deleted_at)}` : ''}. Es de solo lectura.
                         </span>
                     </div>
                 )}
@@ -313,7 +310,7 @@ export default function WholesaleShow({ wholesaleSale, canUpdate, canDelete, del
                             <dl className="divide-y divide-border/40 px-5 pb-2">
                                 <Fact label="Vendedor">{wholesaleSale.seller?.name ?? '—'}</Fact>
                                 <Fact label="Sucursal">{wholesaleSale.branch?.name ?? '—'}</Fact>
-                                <Fact label="Fecha">{format(new Date(wholesaleSale.date), 'd MMM yyyy', { locale: es })}</Fact>
+                                <Fact label="Fecha">{formatDate(wholesaleSale.date)}</Fact>
                                 <Fact label="Método de pago">
                                     <span>{paymentMethodLabel(wholesaleSale.payment_method)}</span>
                                 </Fact>

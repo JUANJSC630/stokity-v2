@@ -1,6 +1,5 @@
+import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { ArrowDownCircle, ArrowUpCircle, Equal, RotateCcw, Trash2, type LucideIcon } from 'lucide-react';
 
 export type MovementType = 'ingreso' | 'out' | 'adjustment' | 'write_off' | 'supplier_return';
@@ -109,7 +108,7 @@ export const stockAfter = (type: string, current: number, quantity: number): num
     return quantity;
 };
 
-export const formatMovementDate = (date: string): string => format(new Date(date), 'dd/MM/yyyy HH:mm', { locale: es });
+export const formatMovementDate = (date: string): string => formatDateTime(date);
 
 export function MovementTypePill({ type, className }: { type: string; className?: string }) {
     const style = typeStyle(type);

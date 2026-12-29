@@ -264,3 +264,17 @@ it('says which period each PDF covers', function (string $report, array $rows) {
     'branches' => ['Branches', [[], [], []]],
     'returns' => ['Returns', [(object) ['total_returns' => 0, 'unique_sales_returned' => 0, 'total_amount' => 0, 'average_return' => 0], [], [], []]],
 ]);
+
+it('sends the time of each return as an ISO date so the screen writes it like the rest', function () {
+    Carbon::setTestNow(Carbon::parse('2026-12-24 16:20:00', 'America/Bogota'));
+    figuresReturn(figuresSale(5000), 500);
+
+    $detail = test()->actingAs($this->admin)
+        ->get(route('reports.returns', ['date_from' => '2026-12-01', 'date_to' => '2026-12-24']))
+        ->assertOk()
+        ->viewData('page')['props']['returnsData']['returns_detail'];
+
+    expect($detail)->toHaveCount(1)
+        ->and(Carbon::parse($detail[0]['created_at'])->setTimezone('America/Bogota')->format('Y-m-d H:i'))->toBe('2026-12-24 16:20')
+        ->and($detail[0]['created_at'])->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/');
+});

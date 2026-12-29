@@ -559,7 +559,7 @@ describe('Sales detail report', () => {
         renderDetail();
 
         const rows = within(screen.getByRole('table')).getAllByRole('row');
-        expect(text(rows[2])).toContain('2026-10-01');
+        expect(text(rows[2])).toContain('1 de oct de 2026');
         expect(text(rows[2])).toContain('$ 4.000.000');
         expect(screen.queryByText('2 cancel.')).toBeNull();
     });

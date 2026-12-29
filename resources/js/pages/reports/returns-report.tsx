@@ -3,7 +3,7 @@ import { type ReportFilters, type ReportUser, useReportFilters } from '@/compone
 import { Section } from '@/components/sales/form-fields';
 import { Badge } from '@/components/ui/badge';
 import AppLayout from '@/layouts/app-layout';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDateTime } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 import { AlertTriangle, RotateCcw, TrendingUp } from 'lucide-react';
@@ -255,7 +255,7 @@ export default function ReturnsReport({
                             rows={detail}
                             rowKey={(ret) => ret.id}
                             columns={[
-                                { key: 'date', header: 'Fecha', cell: (r) => r.created_at, mobile: 'subtitle' },
+                                { key: 'date', header: 'Fecha', cell: (r) => formatDateTime(r.created_at), mobile: 'subtitle' },
                                 { key: 'sale', header: 'Venta origen', cell: (r) => <SaleLinkCell ret={r} />, mobile: 'title' },
                                 { key: 'products', header: 'Productos devueltos', cell: productsLabel, mobile: 'detail' },
                                 { key: 'reason', header: 'Razón', cell: (r) => r.reason || '—', mobile: 'detail' },

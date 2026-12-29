@@ -851,7 +851,7 @@ class ReportQueryService
                     'sale_code' => $ret->sale === null ? null : $ret->sale->code,
                     'sale_deleted' => $ret->sale !== null && $ret->sale->deleted_at !== null,
                     'reason' => $ret->reason,
-                    'created_at' => $ret->created_at->format('d/m/Y H:i'),
+                    'created_at' => $ret->created_at->toIso8601String(),
                     'user' => $ret->user === null ? null : $ret->user->name,
                     'total' => $ret->products->sum(fn ($p) => (float) $p->pivot->refund_amount),
                     'products' => $ret->products->map(fn ($p) => [

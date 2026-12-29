@@ -162,7 +162,7 @@ describe('Expenses list', () => {
         renderIndex([expense(1), expense(2, { description: null, category: null, template: template(1) })]);
 
         const rows = within(screen.getByRole('table')).getAllByRole('row');
-        expect(text(rows[1])).toContain('05/10/2026');
+        expect(text(rows[1])).toContain('5 de oct de 2026');
         expect(text(rows[1])).toContain('Arriendo');
         expect(text(rows[1])).toContain('Arriendo local');
         expect(text(rows[1])).toContain('$ 800.000');
@@ -209,7 +209,7 @@ describe('Expenses list', () => {
 
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
         const list = screen.getByRole('list', { name: '2 gasto(s)' });
-        expect(text(list)).toContain('05/10/2026 · Arriendo');
+        expect(text(list)).toContain('5 de oct de 2026 · Arriendo');
         expect(text(list)).toContain('Puntual');
         expect(text(list)).toContain('Recurrente');
         expect(text(list)).toContain('$ 800.000');

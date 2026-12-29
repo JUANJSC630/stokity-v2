@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import AppLayout from '@/layouts/app-layout';
 import { candidateCodes } from '@/lib/barcode-scanner';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDateOnly, toDateInput } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Client } from '@/types';
 import { Head, router } from '@inertiajs/react';
@@ -616,7 +616,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                                     id="credit-due-date"
                                                     type="date"
                                                     value={dueDate}
-                                                    min={format(new Date(), 'yyyy-MM-dd')}
+                                                    min={toDateInput()}
                                                     onChange={(e) => setDueDate(e.target.value)}
                                                     className={INPUT_CLASS}
                                                 />
@@ -704,7 +704,7 @@ export default function CreditCreate({ clients, products, branchId }: Props) {
                                         {dueDate && (
                                             <div>
                                                 <p className="text-sm text-muted-foreground">Fecha límite</p>
-                                                <p className="font-medium">{format(new Date(dueDate + 'T12:00:00'), 'dd/MM/yyyy')}</p>
+                                                <p className="font-medium">{formatDateOnly(dueDate)}</p>
                                             </div>
                                         )}
                                     </div>

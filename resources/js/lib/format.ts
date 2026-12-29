@@ -89,3 +89,19 @@ export function toDateInput(date: string | Date = new Date()): string {
 export function toDateTimeInput(date: string | Date = new Date()): string {
     return new Date(date).toLocaleString('sv-SE', { timeZone: TZ }).replace(' ', 'T').slice(0, 16);
 }
+
+/** The label of a report period as the server groups it: "2026-12-01" (day), "2026-48" (week), "2026-12" (month) or "2026" (year). */
+export function formatPeriod(period: string | null | undefined, groupBy: string = 'day'): string {
+    const value = period ?? '';
+    if (value === '') return '—';
+
+    if (groupBy === 'day') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDateOnly(value) : value;
+
+    const parts = /^(\d{4})-(\d{2})$/.exec(value);
+    if (parts && groupBy === 'month' && Number(parts[2]) >= 1 && Number(parts[2]) <= 12) {
+        return new Date(Number(parts[1]), Number(parts[2]) - 1, 1).toLocaleDateString(LOCALE, { month: 'short', year: 'numeric' });
+    }
+    if (parts && groupBy === 'week') return `Semana ${Number(parts[2])} de ${parts[1]}`;
+
+    return value;
+}

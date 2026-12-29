@@ -100,7 +100,7 @@ describe('detailed expense rows', () => {
 
         const rows = within(screen.getByRole('table')).getAllByRole('row');
         expect(text(rows[0])).toContain('Origen');
-        expect(text(rows[1])).toContain('05/10/2026');
+        expect(text(rows[1])).toContain('5 de oct de 2026');
         expect(text(rows[1])).toContain('Puntual');
         expect(text(rows[2])).toContain('Recurrente');
     });
@@ -108,7 +108,7 @@ describe('detailed expense rows', () => {
     it('does the same on phone cards', () => {
         render(<ExpenseCards expenses={[expense(1, { template: { id: 3 } })]} onEdit={vi.fn()} onDelete={vi.fn()} detailed />);
 
-        expect(text(screen.getByRole('list'))).toContain('05/10/2026 · Arriendo');
+        expect(text(screen.getByRole('list'))).toContain('5 de oct de 2026 · Arriendo');
         expect(screen.getByText('Recurrente')).toBeInTheDocument();
     });
 

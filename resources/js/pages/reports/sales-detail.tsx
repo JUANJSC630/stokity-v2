@@ -4,7 +4,7 @@ import { Section } from '@/components/sales/form-fields';
 import { Badge } from '@/components/ui/badge';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import AppLayout from '@/layouts/app-layout';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatPeriod } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
@@ -164,7 +164,7 @@ export default function SalesDetail({ salesData = [], filters, branches = [], ca
                                     {salesData.map((item, index) => (
                                         <tr key={index} className="border-b border-border/40 last:border-0 hover:bg-muted/40">
                                             <td className="px-3 py-2">
-                                                <Badge variant="outline">{item.period}</Badge>
+                                                <Badge variant="outline">{formatPeriod(item.period, groupBy)}</Badge>
                                             </td>
                                             {STATUSES.map(({ key }) => (
                                                 <StatusCells key={key} block={item[key]} />
@@ -179,7 +179,7 @@ export default function SalesDetail({ salesData = [], filters, branches = [], ca
                             {salesData.map((item, index) => (
                                 <li key={index} className="py-3">
                                     <div className="flex items-center justify-between gap-2">
-                                        <Badge variant="outline">{item.period}</Badge>
+                                        <Badge variant="outline">{formatPeriod(item.period, groupBy)}</Badge>
                                         <span className="font-semibold tabular-nums">{formatCurrency(num(item.completed?.total_amount))}</span>
                                     </div>
                                     <div className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
