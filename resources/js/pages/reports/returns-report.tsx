@@ -3,7 +3,7 @@ import { type ReportFilters, type ReportUser, useReportFilters } from '@/compone
 import { Section } from '@/components/sales/form-fields';
 import { Badge } from '@/components/ui/badge';
 import AppLayout from '@/layouts/app-layout';
-import { formatCurrency, formatDateTime } from '@/lib/format';
+import { formatCurrency, formatDateOnly, formatDateTime } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 import { AlertTriangle, RotateCcw, TrendingUp } from 'lucide-react';
@@ -276,7 +276,7 @@ export default function ReturnsReport({
                             rows={trend}
                             rowKey={(_t, index) => index}
                             columns={[
-                                { key: 'date', header: 'Fecha', cell: (t) => <Badge variant="outline">{t.date}</Badge>, mobile: 'title' },
+                                { key: 'date', header: 'Fecha', cell: (t) => <Badge variant="outline">{formatDateOnly(t.date)}</Badge>, mobile: 'title' },
                                 {
                                     key: 'count',
                                     header: 'Devoluciones',
