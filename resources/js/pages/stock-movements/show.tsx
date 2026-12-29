@@ -21,7 +21,6 @@ interface MovementDetail {
     quantity: number;
     previous_stock: number;
     new_stock: number;
-    unit_cost: number | string | null;
     reference: string | null;
     notes: string | null;
     movement_date: string;
@@ -30,7 +29,10 @@ interface MovementDetail {
     user: Named | null;
     branch: Named | null;
     supplier: Named | null;
-    lots: { id: number; batch_number: string | null; expires_at: string | null; quantity: number }[];
+    /** Null for a user who may not see purchase prices. */
+    cost: { unit_cost: string | null; total: string | null } | null;
+    /** Null while the business does not use lots. */
+    lots: { id: number; batch_number: string | null; expires_at: string | null; quantity: number }[] | null;
 }
 
 interface PageProps {
@@ -67,8 +69,6 @@ export default function ShowStockMovement({ movement }: PageProps) {
         { title: 'Movimientos de Stock', href: '/stock-movements' },
         { title: `Movimiento #${movement.id}`, href: `/stock-movements/${movement.id}` },
     ];
-
-    const unitCost = movement.unit_cost !== null && Number(movement.unit_cost) > 0 ? Number(movement.unit_cost) : null;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -141,16 +141,23 @@ export default function ShowStockMovement({ movement }: PageProps) {
                             )}
                         </Fact>
                         <Fact label="Referencia">{movement.reference || EMPTY}</Fact>
-                        <Fact label="Costo unitario">
-                            {unitCost === null ? (
-                                EMPTY
-                            ) : (
-                                <>
-                                    {formatCurrency(unitCost)}
-                                    <span className="font-normal text-muted-foreground"> · total {formatCurrency(unitCost * movement.quantity)}</span>
-                                </>
-                            )}
-                        </Fact>
+                        {movement.cost && (
+                            <Fact label="Costo unitario">
+                                {movement.cost.unit_cost === null ? (
+                                    EMPTY
+                                ) : (
+                                    <>
+                                        {formatCurrency(Number(movement.cost.unit_cost))}
+                                        {movement.cost.total !== null && (
+                                            <span className="font-normal text-muted-foreground">
+                                                {' '}
+                                                · total {formatCurrency(Number(movement.cost.total))}
+                                            </span>
+                                        )}
+                                    </>
+                                )}
+                            </Fact>
+                        )}
                     </dl>
                 </Section>
 
@@ -160,7 +167,7 @@ export default function ShowStockMovement({ movement }: PageProps) {
                     </p>
                 </Section>
 
-                {movement.lots.length > 0 && (
+                {movement.lots && movement.lots.length > 0 && (
                     <Section title="Lotes" description="Lotes que este movimiento sumó o descontó.">
                         <TableScroll>
                             <table className="w-full text-sm" aria-label="Lotes del movimiento">

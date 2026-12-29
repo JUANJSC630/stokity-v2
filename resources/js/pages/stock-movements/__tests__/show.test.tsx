@@ -26,7 +26,7 @@ const movement = (overrides: Record<string, unknown> = {}) => ({
     quantity: 12,
     previous_stock: 3,
     new_stock: 15,
-    unit_cost: '8000.00',
+    cost: { unit_cost: '8000.00', total: '96000.00' },
     reference: 'Factura #001',
     notes: 'Llegó el pedido\ncompleto',
     movement_date: '2026-12-24T20:30:00Z',
@@ -35,7 +35,7 @@ const movement = (overrides: Record<string, unknown> = {}) => ({
     user: { id: 1, name: 'Carlos' },
     branch: { id: 1, name: 'Centro' },
     supplier: { id: 9, name: 'Joyas SAS' },
-    lots: [],
+    lots: null,
     ...overrides,
 });
 
@@ -127,8 +127,28 @@ describe('Stock movement detail', () => {
         expect(screen.getByText('Joyas SAS')).toBeInTheDocument();
     });
 
+    it('shows no cost row at all to someone without the purchase price permission', () => {
+        renderShow({ cost: null });
+
+        const info = text(screen.getByRole('heading', { name: 'Información' }).closest('section')!);
+        expect(info).not.toContain('Costo unitario');
+        expect(info).not.toContain('$');
+    });
+
+    it('shows a zero cost as zero and no total for an adjustment', () => {
+        renderShow({ cost: { unit_cost: '0.00', total: '0.00' } });
+        expect(text(screen.getByRole('heading', { name: 'Información' }).closest('section')!)).toContain('$ 0 · total $ 0');
+    });
+
+    it('shows the cost without a total when the server sent none', () => {
+        renderShow({ type: 'adjustment', cost: { unit_cost: '8000.00', total: null } });
+        const info = text(screen.getByRole('heading', { name: 'Información' }).closest('section')!);
+        expect(info).toContain('$ 8.000');
+        expect(info).not.toContain('total');
+    });
+
     it('shows a dash for what the movement does not have', () => {
-        renderShow({ reference: null, supplier: null, unit_cost: null, notes: null, branch: null, user: null });
+        renderShow({ reference: null, supplier: null, cost: { unit_cost: null, total: null }, notes: null, branch: null, user: null });
 
         const info = screen.getByRole('heading', { name: 'Información' }).closest('section')!;
         expect(within(info).getAllByText('—').length).toBeGreaterThanOrEqual(5);
@@ -168,6 +188,20 @@ describe('Stock movement detail', () => {
 });
 
 describe('Links from the history of a product', () => {
+    it('gives each phone card a 44 px "Ver detalle" link', () => {
+        env.wide = false;
+        render(
+            <ProductMovements
+                product={{ id: 4, name: 'Collar Luna', code: 'COL-001', stock: 15, category: null, branch: { id: 1, name: 'Centro' } }}
+                movements={{ data: [movement()], links: [], current_page: 1, from: 1, to: 1, total: 1, last_page: 1 } as never}
+            />,
+        );
+
+        const link = screen.getByRole('link', { name: 'Ver detalle' });
+        expect(link).toHaveAttribute('href', '/stock-movements/31');
+        expect(link).toHaveClass('h-11');
+    });
+
     it('makes the date of every movement a link to its detail', () => {
         render(
             <ProductMovements

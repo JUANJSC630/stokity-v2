@@ -126,10 +126,7 @@ export function MovementCards({ movements, showProduct }: MovementListProps) {
                                 </span>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                <Link href={`/stock-movements/${movement.id}`} className="underline-offset-2 hover:underline">
-                                    {formatMovementDate(movement.movement_date)}
-                                </Link>{' '}
-                                · {movement.user.name}
+                                {formatMovementDate(movement.movement_date)} · {movement.user.name}
                                 {movement.branch?.name ? ` · ${movement.branch.name}` : ''}
                             </p>
                         </div>
@@ -151,6 +148,12 @@ export function MovementCards({ movements, showProduct }: MovementListProps) {
                             {movement.notes && <NoteCell note={movement.notes} lines={2} />}
                         </div>
                     )}
+                    <Link
+                        href={`/stock-movements/${movement.id}`}
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border/60 text-sm font-medium transition-colors hover:bg-muted"
+                    >
+                        Ver detalle
+                    </Link>
                 </li>
             ))}
         </ul>
@@ -203,7 +206,7 @@ export function MovementTable({ movements, showProduct, caption }: MovementListP
                             <Link
                                 href={`/stock-movements/${movement.id}`}
                                 title="Ver detalle del movimiento"
-                                className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                className="text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground hover:decoration-solid"
                             >
                                 {formatMovementDate(movement.movement_date)}
                             </Link>

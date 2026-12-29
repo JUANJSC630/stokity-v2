@@ -31,6 +31,12 @@ function inMovementTenant(callable $callback): mixed
     return app(TenantManager::class)->runAs(test()->tenant, $callback);
 }
 
+function enableLots(): void
+{
+    config(['feature_modules.released' => ['batches']]);
+    test()->tenant->forceFill(['features' => ['batches' => true]])->save();
+}
+
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
     $this->tenant = Tenant::create(['name' => 'Acme', 'slug' => 'acme', 'status' => 'active']);
@@ -77,13 +83,17 @@ it('shows everything recorded about the movement', function () {
             ->where('movement.user.id', $this->admin->id)
             ->where('movement.branch.name', 'Centro')
             ->where('movement.supplier.name', 'Joyas SAS')
-            ->where('movement.lots', [])
+            ->where('movement.cost.unit_cost', '8000.00')
+            ->where('movement.cost.total', '96000.00')
+            ->where('movement.lots', null)
+            ->missing('movement.unit_cost')
             ->missing('movement.tenant_id')
             ->missing('movement.user.email')
             ->missing('movement.product.purchase_price'));
 });
 
-it('lists the lots the movement touched', function () {
+it('lists the lots the movement touched while the batches module is on', function () {
+    enableLots();
     $batch = inMovementTenant(fn () => ProductBatch::factory()->create(['product_id' => $this->product->id, 'batch_number' => 'L01AB', 'expires_at' => '2027-03-31']));
     inMovementTenant(fn () => BatchMovement::create([
         'product_batch_id' => $batch->id,
@@ -132,6 +142,7 @@ it('still opens when the product, the user or the supplier were deleted', functi
 });
 
 it('answers without per-lot or per-relation queries', function () {
+    enableLots();
     $batch = inMovementTenant(fn () => ProductBatch::factory()->create(['product_id' => $this->product->id]));
     inMovementTenant(fn () => collect(range(1, 6))->each(fn () => BatchMovement::create([
         'product_batch_id' => $batch->id,
@@ -165,7 +176,7 @@ describe('branch scope', function () {
         $this->actingAs($manager)->get(route('stock-movements.show', $this->movement))->assertOk();
     });
 
-    it('refuses, in Spanish, a movement of another branch to a user tied to one branch', function () {
+    it('answers 404, like another business, for a movement of another branch', function () {
         $other = inMovementTenant(fn () => Branch::factory()->create());
         $foreignMovement = inMovementTenant(fn () => StockMovement::factory()->create([
             'product_id' => $this->product->id, 'branch_id' => $other->id, 'user_id' => $this->admin->id,
@@ -174,8 +185,7 @@ describe('branch scope', function () {
 
         $this->actingAs($manager)
             ->get(route('stock-movements.show', $foreignMovement))
-            ->assertForbidden()
-            ->assertSee('No tienes acceso a este movimiento.');
+            ->assertNotFound();
     });
 
     it('lets an administrator open the movements of any branch', function () {
@@ -205,4 +215,65 @@ it('does not open a movement of another business', function () {
 
 it('does not open a movement that does not exist', function () {
     $this->actingAs($this->admin)->get(route('stock-movements.show', 999999))->assertNotFound();
+});
+
+it('does not load or send lots while the batches module is off', function () {
+    $batch = inMovementTenant(fn () => ProductBatch::factory()->create(['product_id' => $this->product->id]));
+    inMovementTenant(fn () => BatchMovement::create([
+        'product_batch_id' => $batch->id, 'product_id' => $this->product->id, 'stock_movement_id' => $this->movement->id,
+        'type' => BatchMovement::TYPE_RECEIPT, 'quantity' => 12,
+    ]));
+
+    DB::enableQueryLog();
+    $this->actingAs($this->admin)->get(route('stock-movements.show', $this->movement))
+        ->assertInertia(fn (Assert $page) => $page->where('movement.lots', null));
+    $lotQueries = collect(DB::getQueryLog())->filter(fn ($entry) => str_contains($entry['query'], 'product_batches') || str_contains($entry['query'], 'batch_movements'));
+
+    expect($lotQueries)->toBeEmpty();
+});
+
+describe('purchase price', function () {
+    it('hides the cost and its total from a role without products.view_purchase_price', function () {
+        $viewer = movementTestUser($this->tenant, $this->branch, 'custom', ['stock_movements.view']);
+
+        $response = $this->actingAs($viewer)->get(route('stock-movements.show', $this->movement));
+
+        $response->assertOk()->assertInertia(fn (Assert $page) => $page->where('movement.cost', null)->missing('movement.unit_cost'));
+        expect($response->getContent())->not->toContain('8000')->not->toContain('96000');
+    });
+
+    it('shows the cost and the total to a role with the permission', function () {
+        $viewer = movementTestUser($this->tenant, $this->branch, 'custom', ['stock_movements.view', 'products.view_purchase_price']);
+
+        $this->actingAs($viewer)->get(route('stock-movements.show', $this->movement))
+            ->assertInertia(fn (Assert $page) => $page->where('movement.cost.unit_cost', '8000.00')->where('movement.cost.total', '96000.00'));
+    });
+
+    it('treats a recorded cost of zero as zero, not as missing', function () {
+        $this->movement->forceFill(['unit_cost' => 0])->save();
+
+        $this->actingAs($this->admin)->get(route('stock-movements.show', $this->movement))
+            ->assertInertia(fn (Assert $page) => $page->where('movement.cost.unit_cost', '0.00')->where('movement.cost.total', '0.00'));
+    });
+
+    it('has no cost when none was recorded', function () {
+        $this->movement->forceFill(['unit_cost' => null])->save();
+
+        $this->actingAs($this->admin)->get(route('stock-movements.show', $this->movement))
+            ->assertInertia(fn (Assert $page) => $page->where('movement.cost.unit_cost', null)->where('movement.cost.total', null));
+    });
+
+    it('gives no total for an adjustment, whose quantity is the new stock and not a change', function () {
+        $this->movement->forceFill(['type' => 'adjustment', 'quantity' => 15, 'previous_stock' => 3, 'new_stock' => 15, 'unit_cost' => 8000])->save();
+
+        $this->actingAs($this->admin)->get(route('stock-movements.show', $this->movement))
+            ->assertInertia(fn (Assert $page) => $page->where('movement.cost.unit_cost', '8000.00')->where('movement.cost.total', null));
+    });
+
+    it('multiplies exactly, with cents', function () {
+        $this->movement->forceFill(['unit_cost' => 1234.57, 'quantity' => 3])->save();
+
+        $this->actingAs($this->admin)->get(route('stock-movements.show', $this->movement))
+            ->assertInertia(fn (Assert $page) => $page->where('movement.cost.total', '3703.71'));
+    });
 });
