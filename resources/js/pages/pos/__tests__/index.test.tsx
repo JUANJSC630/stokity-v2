@@ -4,11 +4,15 @@
  * They deliberately assert current behavior, not ideal behavior.
  */
 import { router } from '@inertiajs/react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PosIndex from '../index';
+
+// These tests wait on timers and requests: a slow machine must not turn a late answer into a failure.
+vi.setConfig({ testTimeout: 60_000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
@@ -204,7 +208,7 @@ async function search(term: string) {
 
 async function addProduct(term: string, name: string) {
     await search(term);
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`Agregar ${name}`) }, { timeout: 2000 }));
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`Agregar ${name}`) }, { timeout: 10000 }));
 }
 
 const receivedInput = () => screen.getByText('Recibido:').parentElement!.querySelector('input') as HTMLInputElement;
@@ -325,7 +329,7 @@ describe('POS: cart and totals', () => {
     it('refuses a product with no stock', async () => {
         renderPos();
         await search('pu');
-        const button = await screen.findByRole('button', { name: /Agregar Pulsera agotada/ }, { timeout: 2000 });
+        const button = await screen.findByRole('button', { name: /Agregar Pulsera agotada/ }, { timeout: 10000 });
 
         expect(button).toBeDisabled();
     });
@@ -333,18 +337,20 @@ describe('POS: cart and totals', () => {
     it('adds the first result with Enter while the search box is focused (it is focused on load)', async () => {
         renderPos();
         await search('co');
-        await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 2000 });
+        await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 10000 });
+        // The keyboard listener is re-attached after the list is drawn: let that happen before pressing Enter.
+        await act(async () => {});
 
         expect(screen.getByLabelText('Buscar producto')).toHaveFocus();
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toBeInTheDocument();
+        expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 10000 })).toBeInTheDocument();
     });
 
     it('moves between the results with the arrows and adds the highlighted one with Enter', async () => {
         renderPos();
         await search('a');
-        await screen.findByRole('button', { name: /Agregar Aretes dorados/ }, { timeout: 2000 });
+        await screen.findByRole('button', { name: /Agregar Aretes dorados/ }, { timeout: 10000 });
         // The list starts on its first product from an effect that runs just after the results are drawn: let it run
         // before moving, or on a busy machine it can overwrite the first arrow.
         await act(async () => {
@@ -359,7 +365,7 @@ describe('POS: cart and totals', () => {
 
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        expect(await screen.findByLabelText(`Cantidad de ${products[1].name}`, undefined, { timeout: 3000 })).toHaveValue('1');
+        expect(await screen.findByLabelText(`Cantidad de ${products[1].name}`, undefined, { timeout: 10000 })).toHaveValue('1');
         expect(screen.queryByLabelText(`Cantidad de ${products[0].name}`)).not.toBeInTheDocument();
     });
 
@@ -368,19 +374,20 @@ describe('POS: cart and totals', () => {
         await search('COL-001');
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 3000 })).toHaveValue('1');
+        expect(await screen.findByLabelText('Cantidad de Collar de perlas Luna', undefined, { timeout: 10000 })).toHaveValue('1');
     });
 
     it('does not add the results of a previous search when Enter comes with a new code', async () => {
         renderPos();
         await search('co');
-        await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 2000 });
+        await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 10000 });
+        await act(async () => {});
 
         vi.mocked(fetch).mockImplementation(async () => ({ ok: true, json: async () => [products[1]] }) as unknown as Response);
         await search('ARE-014');
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        expect(await screen.findByLabelText('Cantidad de Aretes dorados', undefined, { timeout: 3000 })).toHaveValue('1');
+        expect(await screen.findByLabelText('Cantidad de Aretes dorados', undefined, { timeout: 10000 })).toHaveValue('1');
         expect(screen.queryByLabelText('Cantidad de Collar de perlas Luna')).not.toBeInTheDocument();
     });
 

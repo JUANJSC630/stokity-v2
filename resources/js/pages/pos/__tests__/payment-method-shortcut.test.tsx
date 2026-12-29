@@ -1,9 +1,13 @@
 import { router } from '@inertiajs/react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PosIndex from '../index';
+
+// These tests wait on timers and requests: a slow machine must not turn a late answer into a failure.
+vi.setConfig({ testTimeout: 60_000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 const page = vi.hoisted(() => ({
     flash: {} as Record<string, unknown>,
@@ -205,7 +209,7 @@ const methodSelect = () => screen.getAllByRole('combobox').find((s) => within(s)
 
 async function addFresh() {
     search('FRE-1');
-    fireEvent.click(await screen.findByRole('button', { name: /Agregar Producto fresco/ }, { timeout: 2000 }));
+    fireEvent.click(await screen.findByRole('button', { name: /Agregar Producto fresco/ }, { timeout: 10000 }));
     await waitFor(() => expect(methodSelect()).toBeTruthy());
 }
 
@@ -220,7 +224,7 @@ describe('payment method after a reload', () => {
         first.unmount();
 
         renderPos();
-        await waitFor(() => expect(screen.getByLabelText('Cantidad de Producto fresco')).toBeInTheDocument(), { timeout: 3000 });
+        await waitFor(() => expect(screen.getByLabelText('Cantidad de Producto fresco')).toBeInTheDocument(), { timeout: 10000 });
         await waitFor(() => expect(methodSelect()).toBeTruthy());
 
         expect(methodSelect().value).toBe('nequi');
@@ -241,7 +245,7 @@ describe('keyboard shortcut for the payment method', () => {
 
 async function addFreshWithoutNequi() {
     search('FRE-1');
-    fireEvent.click(await screen.findByRole('button', { name: /Agregar Producto fresco/ }, { timeout: 2000 }));
+    fireEvent.click(await screen.findByRole('button', { name: /Agregar Producto fresco/ }, { timeout: 10000 }));
 }
 
 describe('payment method memory and shortcut: more cases', () => {

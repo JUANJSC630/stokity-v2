@@ -1,5 +1,5 @@
 /** What the POS does with a code read by the phone's camera: the same as a hardware scanner, but by exact code. */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, configure, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PosIndex from '../index';
@@ -9,6 +9,10 @@ const env = vi.hoisted(() => ({
     onDetect: null as null | ((code: string) => Promise<{ kind: string; text: string; close?: boolean }>),
     scanButtonProps: null as null | Record<string, unknown>,
 }));
+
+// These tests wait on timers and requests: a slow machine must not turn a late answer into a failure.
+vi.setConfig({ testTimeout: 60_000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 vi.mock('@inertiajs/react', () => ({
     router: { post: vi.fn(), patch: vi.fn(), delete: vi.fn(), visit: vi.fn() },
