@@ -170,6 +170,7 @@ export default function Categories({ categories, filters = { search: '' } }: Cat
         actions: actionsFor,
         dateLabel: 'Creada',
         dateOf: (category: Category) => category.created_at,
+        detailHref: (category: Category) => `/categories/${category.id}`,
     };
 
     return (

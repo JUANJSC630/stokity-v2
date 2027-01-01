@@ -1,4 +1,13 @@
-import { DateField, FilterSelect, ReportEmpty, ReportFilterPanel, ReportHeader, ReportKpi, ReportTable } from '@/components/reports/report-parts';
+import {
+    DateField,
+    FilterSelect,
+    ProductsSoldNote,
+    ReportEmpty,
+    ReportFilterPanel,
+    ReportHeader,
+    ReportKpi,
+    ReportTable,
+} from '@/components/reports/report-parts';
 import { type ReportFilters, type ReportUser, useReportFilters } from '@/components/reports/use-report-filters';
 import { Section } from '@/components/sales/form-fields';
 import AppLayout from '@/layouts/app-layout';
@@ -154,6 +163,8 @@ export default function ProductsReport({
                         options={categories.map((category) => ({ value: category.id.toString(), label: category.name }))}
                     />
                 </ReportFilterPanel>
+
+                <ProductsSoldNote />
 
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                     <ReportKpi label="Productos Vendidos" icon={<Package className="size-4" />} hint="Productos con ventas">

@@ -165,7 +165,8 @@ describe('Stock movements list', () => {
         const table = within(screen.getByRole('table'));
         expect(table.getByText('COL-001 - Collar Luna (eliminado)')).toBeInTheDocument();
         expect(table.getByText('Producto eliminado')).toBeInTheDocument();
-        expect(table.queryByRole('link')).not.toBeInTheDocument();
+        expect(table.queryByRole('link', { name: /Collar Luna/ })).not.toBeInTheDocument();
+        expect(document.querySelector('a[href="/products/4"]')).toBeNull();
     });
 
     it('says so when there are no movements', () => {

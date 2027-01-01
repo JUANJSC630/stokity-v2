@@ -50,7 +50,7 @@ import { type Branch, type BreadcrumbItem, type CashSession, type Client, type P
 import type { Product } from '@/types/product';
 import { Head, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, ClipboardList, HandCoins, ShoppingCart, Trash2, X } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 
 interface Category {
@@ -147,22 +147,40 @@ const stockErrorProductId = (key: string, message: string, cart: CartItem[]): nu
 
 const dismissSaleErrors = () => SALE_ERROR_TOASTS.forEach((id) => toast.dismiss(id));
 
-const searchProductsByCode = async (query: string): Promise<Product[]> => {
-    const res = await fetch(route('api.products.search') + '?' + new URLSearchParams({ q: query }));
+/** The category and type chosen in the filters of the list; either may be empty. */
+interface SearchFilters {
+    category: string;
+    type: string;
+}
+
+const hasFilters = (filters: SearchFilters): boolean => filters.category !== '' || filters.type !== '';
+
+/** Tells one list apart from another: a list answers for a text and the filters that were on when it was asked. */
+const searchKey = (text: string, filters: SearchFilters): string => `${text}\u0000${filters.category}\u0000${filters.type}`;
+
+const searchProductsByCode = async (query: string, filters?: SearchFilters): Promise<Product[]> => {
+    const params: Record<string, string> = { q: query };
+    if (filters?.category) params.category_id = filters.category;
+    if (filters?.type) params.type = filters.type;
+    const res = await fetch(route('api.products.search') + '?' + new URLSearchParams(params));
     if (!res.ok) throw new Error('search');
     return res.json();
 };
 
 /** The product a code stands for: the one whose code is exactly it or, when there is none and the text is a name, the first the search finds. */
-async function findScannedProduct(code: string, fallbackToName: boolean): Promise<Product | null> {
+async function findScannedProduct(code: string, fallbackToName: boolean, filters?: SearchFilters): Promise<Product | null> {
     let byName: Product[] = [];
     const exact = await resolveScannedProduct<Product>(code, async (query) => {
         const found = await searchProductsByCode(query);
         if (query === code) byName = found;
         return found;
     });
+    if (exact || !fallbackToName) return exact;
+    // A code that matches exactly is found whatever the filters say, as a scanner needs; a name is looked up only among what
+    // the list would show with the filters that were on when Enter was pressed.
+    if (filters && hasFilters(filters)) byName = await searchProductsByCode(code, filters);
 
-    return exact ?? (fallbackToName ? (byName[0] ?? null) : null);
+    return byName[0] ?? null;
 }
 
 type ScanVerdict = { kind: 'problem'; text: string } | { kind: 'needs-price' } | { kind: 'added' };
@@ -280,21 +298,48 @@ export default function PosIndex({
 
     // Search
     const [query, setQuery] = useState('');
-    const [selectedCategory, setSelectedCategory] = useState<string>('');
-    const [selectedType, setSelectedType] = useState<'servicio' | ''>('');
-    const [results, setResults] = useState<Product[]>([]);
-    const [activeIndex, setActiveIndex] = useState(0);
+    const [selectedCategory, setSelectedCategoryState] = useState<string>('');
+    const [selectedType, setSelectedTypeState] = useState<'servicio' | ''>('');
+    // The filters as the keyboard sees them, changed together with the state (like the list and the highlighted row).
+    const filtersRef = useRef<SearchFilters>({ category: '', type: '' });
+    const setSelectedCategory = useCallback((category: string) => {
+        filtersRef.current = { ...filtersRef.current, category };
+        setSelectedCategoryState(category);
+    }, []);
+    const setSelectedType = useCallback((type: 'servicio' | '') => {
+        filtersRef.current = { ...filtersRef.current, type };
+        setSelectedTypeState(type);
+    }, []);
+    const [results, setResultsState] = useState<Product[]>([]);
+    const [activeIndex, setActiveIndexState] = useState(0);
+    // The list and the highlighted row as the keyboard sees them: changed together with the state, so a key pressed before the
+    // screen has been drawn again (an arrow and Enter in a row) still acts on what the arrow just did.
+    const resultsRef = useRef<Product[]>([]);
+    const activeIndexRef = useRef(0);
+    const setResults = useCallback((list: Product[]) => {
+        resultsRef.current = list;
+        activeIndexRef.current = 0;
+        setResultsState(list);
+        setActiveIndexState(0);
+    }, []);
+    const setActiveIndex = useCallback((index: number) => {
+        activeIndexRef.current = index;
+        setActiveIndexState(index);
+    }, []);
     const [searching, setSearching] = useState(false);
     const searchRef = useRef<HTMLInputElement>(null);
     const clientRef = useRef<HTMLInputElement>(null);
     const searchTimeout = useRef<NodeJS.Timeout | null>(null);
     const abortRef = useRef<AbortController | null>(null);
+    // Counts the searches: an answer is used only if it belongs to the latest one.
+    const searchSeq = useRef(0);
+    // A text brought back to the box after a failed lookup: it needs no list search.
+    const noListFor = useRef<string | null>(null);
+    const [restored, setRestored] = useState<string | null>(null);
     // The query the current results belong to.
-    const resultsQueryRef = useRef<string | null>(null);
+    const resultsKeyRef = useRef<string | null>(null);
     // The Enters sent to the scan queue, in order: a text that is not found comes back to the box only if no Enter came after it.
-    // A text brought back to the box to be selected once it is drawn.
-    const selectAfterDraw = useRef<string | null>(null);
-    const sentEnters = useRef({ last: 0, waiting: [] as number[] });
+    const sentEnters = useRef({ last: 0, waiting: [] as { id: number; filters: SearchFilters }[] });
 
     // Credit mini-modal
     const [showCreditModal, setShowCreditModal] = useState(false);
@@ -415,48 +460,62 @@ export default function PosIndex({
         // Run whenever printer connects OR a new sale flash arrives
     }, [flash?.last_sale_id, printer.autoPrint, printer.status, printer.selectedPrinter]);
 
-    useEffect(() => {
-        if (selectAfterDraw.current === null) return;
-        if (searchRef.current?.value === selectAfterDraw.current) searchRef.current.select();
-        selectAfterDraw.current = null;
-    }, [query]);
+    // The text brought back is selected as soon as it is drawn, before the browser can show it or take a key.
+    useLayoutEffect(() => {
+        if (restored === null) return;
+        if (searchRef.current?.value === restored) searchRef.current.select();
+        setRestored(null);
+    }, [restored]);
 
     // --- Product search ---
+    // Each run of the effect is one search: whatever the one before still waits for is dropped at once, and an answer counts only
+    // if no other search (another text, category or type, or an Enter that took the text) has started since.
     useEffect(() => {
         if (searchTimeout.current) clearTimeout(searchTimeout.current);
+        const seq = ++searchSeq.current;
+        abortRef.current?.abort();
+        abortRef.current = null;
+        // The list on screen belongs to the text and filters before this run: Enter must not take a product from it.
+        resultsKeyRef.current = null;
         const hasFilter = selectedType !== '' || selectedCategory !== '';
         if (!query || query.trim().length < 1) {
             if (!hasFilter) {
-                abortRef.current?.abort();
-                resultsQueryRef.current = null;
+                resultsKeyRef.current = null;
                 setResults([]);
                 setSearching(false);
                 return;
             }
         }
+        // A text that was just brought back to the box because nothing matched it needs no list.
+        if (query === noListFor.current) {
+            noListFor.current = null;
+            setSearching(false);
+            return;
+        }
         setSearching(true);
         searchTimeout.current = setTimeout(async () => {
-            if (abortRef.current) abortRef.current.abort();
-            abortRef.current = new AbortController();
+            const controller = new AbortController();
+            abortRef.current = controller;
             try {
                 const params: Record<string, string> = { q: query || '' };
                 if (selectedCategory) params.category_id = selectedCategory;
                 if (selectedType) params.type = selectedType;
                 const res = await fetch(route('api.products.search') + '?' + new URLSearchParams(params), {
-                    signal: abortRef.current.signal,
+                    signal: controller.signal,
                 });
                 if (res.ok) {
                     const data: Product[] = await res.json();
-                    resultsQueryRef.current = query;
+                    if (seq !== searchSeq.current) return;
+                    resultsKeyRef.current = searchKey(query, { category: selectedCategory, type: selectedType });
                     setResults(data);
                 }
             } catch (e) {
                 if ((e as Error).name !== 'AbortError') console.error(e);
             } finally {
-                setSearching(false);
+                if (seq === searchSeq.current) setSearching(false);
             }
         }, 250);
-    }, [query, selectedCategory, selectedType]);
+    }, [query, selectedCategory, selectedType, setResults]);
 
     // --- Cart helpers ---
     const addToCartWithPrice = useCallback(
@@ -486,13 +545,13 @@ export default function PosIndex({
             // A scanned code leaves the box alone: the next code may already be half typed in it.
             if (keepSearch) return;
             setQuery('');
-            resultsQueryRef.current = null;
+            resultsKeyRef.current = null;
             setResults([]);
             setSelectedCategory('');
             setSelectedType('');
             setTimeout(() => searchRef.current?.focus(), 0);
         },
-        [playSound, setCart],
+        [playSound, setCart, setResults, setSelectedCategory, setSelectedType],
     );
 
     const addToCart = useCallback(
@@ -976,18 +1035,25 @@ export default function PosIndex({
     // not exactly a product's code is taken as a name, as when it was typed: the first product found is added.
     const processTypedCode = useCallback(
         async (code: string): Promise<ScanOutcome> => {
-            const enter = sentEnters.current.waiting.shift() ?? 0;
-            const product = await findScannedProduct(code, true);
+            const sent = sentEnters.current.waiting.shift() ?? { id: 0, filters: { category: '', type: '' } };
+            const enter = sent.id;
+            const product = await findScannedProduct(code, true, sent.filters);
 
-            const verdict: ScanVerdict = product ? addScannedProduct(product, true) : { kind: 'problem', text: `No se encontró «${code}»` };
+            const notFound = hasFilters(sent.filters)
+                ? `No hay resultados para «${code}» ${sent.filters.category ? 'en esta categoría' : 'en este tipo de producto'}`
+                : `No se encontró «${code}»`;
+            const verdict: ScanVerdict = product ? addScannedProduct(product, true) : { kind: 'problem', text: notFound };
             if (!product) playSound('error');
             if (verdict.kind !== 'problem') return {};
 
-            // Nothing was found: the text comes back to the box, selected, for the cashier to correct (a scanner's next code
-            // types over it), unless the box was already used again, since the Enter that sent it emptied it.
-            if (enter === sentEnters.current.last && searchRef.current?.value === '') {
-                selectAfterDraw.current = code;
+            // Nothing was found, or the product that a typed name led to cannot be sold: the text comes back to the box, selected,
+            // for the cashier to correct (a scanner's next code types over it), unless the box was already used again, since the
+            // Enter that sent it emptied it. A product found by its exact code has nothing to correct and leaves the box empty.
+            const foundByCode = product !== null && exactScanMatch([product], code) !== null;
+            if (!foundByCode && enter === sentEnters.current.last && searchRef.current?.value === '') {
+                noListFor.current = code;
                 setQuery(code);
+                setRestored(code);
             }
             return { problem: verdict.text };
         },
@@ -1030,110 +1096,99 @@ export default function PosIndex({
     );
 
     // --- Keyboard shortcuts ---
-    useEffect(() => {
-        function onKeyDown(e: KeyboardEvent) {
-            if (isModalOpen()) return;
+    // The listener is attached once, before the first paint, and calls the handler of the latest render: a key pressed right after
+    // the screen changed never meets a handler that still holds the list, the cart or the totals of the render before.
+    const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+    keyHandler.current = onKeyDown;
+    useLayoutEffect(() => {
+        const listener = (e: KeyboardEvent) => keyHandler.current(e);
+        window.addEventListener('keydown', listener);
+        return () => window.removeEventListener('keydown', listener);
+    }, []);
+    function onKeyDown(e: KeyboardEvent) {
+        if (isModalOpen()) return;
 
-            const tag = (e.target as HTMLElement).tagName;
-            const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+        const tag = (e.target as HTMLElement).tagName;
+        const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
-            if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyI') {
-                const highlighted = results[activeIndex];
-                if (drugSheetOn && highlighted?.drug_info) {
-                    e.preventDefault();
-                    openDrugSheet(highlighted, searchRef.current);
-                }
-                return;
-            }
-
-            if (e.key === '/' && !isInput) {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyI') {
+            const highlighted = resultsRef.current[activeIndexRef.current];
+            if (drugSheetOn && highlighted?.drug_info) {
                 e.preventDefault();
-                searchRef.current?.focus();
+                openDrugSheet(highlighted, searchRef.current);
+            }
+            return;
+        }
+
+        if (e.key === '/' && !isInput) {
+            e.preventDefault();
+            searchRef.current?.focus();
+            return;
+        }
+        if (e.key === 'Escape' && showShortcuts) {
+            e.preventDefault();
+            setShowShortcuts(false);
+            return;
+        }
+        if (e.key === 'Escape' && document.activeElement === searchRef.current) {
+            resultsKeyRef.current = null;
+            setQuery('');
+            setResults([]);
+            return;
+        }
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && document.activeElement === searchRef.current && resultsRef.current.length > 0) {
+            e.preventDefault();
+            const last = resultsRef.current.length - 1;
+            setActiveIndex(e.key === 'ArrowDown' ? Math.min(activeIndexRef.current + 1, last) : Math.max(activeIndexRef.current - 1, 0));
+            return;
+        }
+        if (e.key === 'Enter' && document.activeElement === searchRef.current) {
+            e.preventDefault();
+            const typed = searchRef.current?.value ?? query;
+            const list = resultsRef.current;
+            if (resultsKeyRef.current === searchKey(typed, filtersRef.current) && list.length > 0) {
+                // The same text gives the same product whether or not the list had arrived: a code that matches exactly wins.
+                addToCart(exactScanMatch(list, typed) ?? list[activeIndexRef.current] ?? list[0]);
                 return;
             }
-            if (e.key === 'Escape' && showShortcuts) {
-                e.preventDefault();
-                setShowShortcuts(false);
-                return;
-            }
-            if (e.key === 'Escape' && document.activeElement === searchRef.current) {
-                resultsQueryRef.current = null;
+            // Enter often comes before the search answers (a scanner sends it right after the code, then the next code):
+            // the box is emptied at once and the text goes to the queue, which finds it in its turn.
+            if (typed.trim() !== '') {
+                sentEnters.current.last += 1;
+                sentEnters.current.waiting.push({ id: sentEnters.current.last, filters: filtersRef.current });
+                // The queue looks this text up itself: the search for the list would only repeat it.
+                if (searchTimeout.current) clearTimeout(searchTimeout.current);
+                searchSeq.current++;
+                abortRef.current?.abort();
+                abortRef.current = null;
+                setSearching(false);
+                resultsKeyRef.current = null;
                 setQuery('');
                 setResults([]);
-                return;
+                enqueueScan(typed.trim());
             }
-            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && document.activeElement === searchRef.current && results.length > 0) {
-                e.preventDefault();
-                setActiveIndex((current) => (e.key === 'ArrowDown' ? Math.min(current + 1, results.length - 1) : Math.max(current - 1, 0)));
-                return;
-            }
-            if (e.key === 'Enter' && document.activeElement === searchRef.current) {
-                e.preventDefault();
-                const typed = searchRef.current?.value ?? query;
-                if (resultsQueryRef.current === query && results.length > 0) {
-                    // The same text gives the same product whether or not the list had arrived: a code that matches exactly wins.
-                    addToCart(exactScanMatch(results, typed) ?? results[activeIndex] ?? results[0]);
-                    return;
-                }
-                // Enter often comes before the search answers (a scanner sends it right after the code, then the next code):
-                // the box is emptied at once and the text goes to the queue, which finds it in its turn.
-                if (typed.trim() !== '') {
-                    sentEnters.current.last += 1;
-                    sentEnters.current.waiting.push(sentEnters.current.last);
-                    // The queue looks this text up itself: the search for the list would only repeat it.
-                    if (searchTimeout.current) clearTimeout(searchTimeout.current);
-                    abortRef.current?.abort();
-                    setSearching(false);
-                    resultsQueryRef.current = null;
-                    setQuery('');
-                    setResults([]);
-                    enqueueScan(typed.trim());
-                }
-                return;
-            }
-            if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-                e.preventDefault();
-                if (!e.repeat && document.querySelector('[role="listbox"]:not([data-pos-results])') === null) cyclePayment(e.shiftKey ? -1 : 1);
-                return;
-            }
-            if (e.key === 'F2') {
-                e.preventDefault();
-                setMobileTab('cart');
-                clientRef.current?.focus();
-                return;
-            }
-            if (e.key === 'F9') {
-                e.preventDefault();
-                handleSubmit();
-            }
-            if (e.key === '?' && !isInput) {
-                e.preventDefault();
-                setShowShortcuts((v) => !v);
-            }
+            return;
         }
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [
-        query,
-        results,
-        activeIndex,
-        addToCart,
-        cart,
-        paymentMethod,
-        amountPaid,
-        total,
-        handleSubmit,
-        enqueueScan,
-        cyclePayment,
-        drugSheetOn,
-        openDrugSheet,
-        showShortcuts,
-    ]);
-
-    // A new list of results starts on its first product.
-    useEffect(() => {
-        setActiveIndex(0);
-    }, [results]);
+        if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+            if (!e.repeat && document.querySelector('[role="listbox"]:not([data-pos-results])') === null) cyclePayment(e.shiftKey ? -1 : 1);
+            return;
+        }
+        if (e.key === 'F2') {
+            e.preventDefault();
+            setMobileTab('cart');
+            clientRef.current?.focus();
+            return;
+        }
+        if (e.key === 'F9') {
+            e.preventDefault();
+            handleSubmit();
+        }
+        if (e.key === '?' && !isInput) {
+            e.preventDefault();
+            setShowShortcuts((v) => !v);
+        }
+    }
 
     // Auto-focus search on mount
     useEffect(() => {

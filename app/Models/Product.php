@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ProductManufacturing;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\InvalidatesReportCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -42,7 +43,7 @@ use Illuminate\Support\Str;
  */
 class Product extends Model
 {
-    use BelongsToTenant, HasFactory, SoftDeletes;
+    use BelongsToTenant, HasFactory, InvalidatesReportCache, SoftDeletes;
 
     /**
      * Relations the public storefront resource renders.
@@ -507,5 +508,13 @@ class Product extends Model
         return $this->belongsToMany(Supplier::class)
             ->withPivot(['purchase_price', 'supplier_code', 'is_default'])
             ->withTimestamps();
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function reportCacheAttributes(): array
+    {
+        return ['name', 'code', 'category_id', 'purchase_price', 'sale_price', 'tax', 'status', 'type'];
     }
 }

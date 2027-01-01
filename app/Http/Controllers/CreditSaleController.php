@@ -161,7 +161,10 @@ class CreditSaleController extends Controller
             array_map(fn ($item) => ['id' => $item['product_id'], 'quantity' => $item['quantity'], 'price' => $item['unit_price']], $validated['items']),
             errorKeyTemplate: 'items.%d.unit_price',
         );
-        $this->pricing->throwIfAny($priced['errors']);
+        $this->pricing->throwIfAny([
+            ...$priced['errors'],
+            ...($priced['errors'] === [] ? $this->pricing->totalLimitErrors($priced, 'items') : []),
+        ]);
         $validated['items'] = array_map(fn ($line) => [
             'product_id' => $line['id'],
             'quantity' => $line['quantity'],

@@ -124,6 +124,26 @@ describe('ProductSearchPanel', () => {
         expect(free).not.toHaveTextContent('apartadas');
     });
 
+    it('counts the units a Reservado credit holds out of what can be sold, and says so', () => {
+        setup({
+            query: 'dolex',
+            results: [
+                { ...(products[0] as object), id: 8, name: 'Dolex', stock: 10, held_stock: 10, available_stock: 0 },
+                { ...(products[0] as object), id: 9, name: 'Loratadina', stock: 12, held_stock: 5, available_stock: 7 },
+                { ...(products[0] as object), id: 10, name: 'Ibuprofeno', stock: 4, held_stock: 0, available_stock: 4 },
+            ] as never[],
+        });
+
+        const [held, partly, free] = screen.getAllByRole('option', { name: /^Agregar/ });
+        expect(held).toHaveTextContent('Sin stock vendible');
+        expect(held).toHaveTextContent('10 apartadas en créditos');
+        expect(held).toHaveAttribute('aria-disabled', 'true');
+        expect(partly).toHaveTextContent('Stock: 7');
+        expect(partly).toHaveTextContent('5 apartadas en créditos');
+        expect(partly).not.toHaveAttribute('aria-disabled');
+        expect(free).not.toHaveTextContent('apartadas');
+    });
+
     it('is one Tab stop for all the categories, moved with the arrows', () => {
         const { onSelectCategory } = setup({ selectedCategory: '1' });
         const chips = within(screen.getByRole('toolbar', { name: 'Filtrar por categoría' })).getAllByRole('button');

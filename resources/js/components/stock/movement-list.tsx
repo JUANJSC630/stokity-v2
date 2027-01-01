@@ -148,6 +148,12 @@ export function MovementCards({ movements, showProduct }: MovementListProps) {
                             {movement.notes && <NoteCell note={movement.notes} lines={2} />}
                         </div>
                     )}
+                    <Link
+                        href={`/stock-movements/${movement.id}`}
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border/60 text-sm font-medium transition-colors hover:bg-muted"
+                    >
+                        Ver detalle
+                    </Link>
                 </li>
             ))}
         </ul>
@@ -196,7 +202,15 @@ export function MovementTable({ movements, showProduct, caption }: MovementListP
             <tbody className="divide-y divide-border/40">
                 {movements.map((movement) => (
                     <tr key={movement.id} className="transition-colors hover:bg-muted/40">
-                        <td className="px-6 py-3 whitespace-nowrap text-muted-foreground">{formatMovementDate(movement.movement_date)}</td>
+                        <td className="px-6 py-3 whitespace-nowrap">
+                            <Link
+                                href={`/stock-movements/${movement.id}`}
+                                title="Ver detalle del movimiento"
+                                className="text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground hover:decoration-solid"
+                            >
+                                {formatMovementDate(movement.movement_date)}
+                            </Link>
+                        </td>
                         {showProduct && (
                             <td className="max-w-[16rem] px-3 py-3">
                                 <span className="line-clamp-2 font-medium">

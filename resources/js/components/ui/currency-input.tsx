@@ -56,8 +56,16 @@ export const CurrencyInput = forwardRef<HTMLInputElement, CurrencyInputProps>(
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [numeric]);
 
+        const [negativeTyped, setNegativeTyped] = useState(false);
+
         const handleChange = useCallback(
             (e: React.ChangeEvent<HTMLInputElement>) => {
+                // A minus sign is refused, never dropped: "-5" must not turn into 5. The notice stays
+                // (even while valid digits follow) until the field loses focus, so the user sees why.
+                if (e.target.value.includes('-')) {
+                    setNegativeTyped(true);
+                    return;
+                }
                 const num = parse(e.target.value);
                 setDisplay(format(num));
                 onChange?.(num);
@@ -71,7 +79,11 @@ export const CurrencyInput = forwardRef<HTMLInputElement, CurrencyInputProps>(
                 // Show raw digits while editing so cursor behaves naturally
                 setDisplay(numeric > 0 ? String(numeric) : '');
                 // Select all so user can quickly replace the full amount
-                requestAnimationFrame(() => e.target.select());
+                const textAtFocus = numeric > 0 ? String(numeric) : '';
+                requestAnimationFrame(() => {
+                    // Typing right after focusing must not be selected and overwritten by the next key.
+                    if (e.target.value === textAtFocus) e.target.select();
+                });
                 onFocus?.(e);
             },
             [onFocus, numeric],
@@ -80,6 +92,7 @@ export const CurrencyInput = forwardRef<HTMLInputElement, CurrencyInputProps>(
         const handleBlur = useCallback(
             (e: React.FocusEvent<HTMLInputElement>) => {
                 isFocused.current = false;
+                setNegativeTyped(false);
                 // Re-format on blur using the current parent value
                 setDisplay(format(toNumeric(value)));
                 onBlur?.(e);
@@ -88,9 +101,10 @@ export const CurrencyInput = forwardRef<HTMLInputElement, CurrencyInputProps>(
             [onBlur, numeric],
         );
 
-        return (
+        const input = (
             <input
                 {...props}
+                aria-invalid={negativeTyped || props['aria-invalid']}
                 ref={ref}
                 type="text"
                 inputMode="numeric"
@@ -107,6 +121,17 @@ export const CurrencyInput = forwardRef<HTMLInputElement, CurrencyInputProps>(
                     className,
                 )}
             />
+        );
+
+        if (!negativeTyped) return input;
+
+        return (
+            <>
+                {input}
+                <span role="status" aria-live="polite" className="text-destructive mt-1 block text-xs">
+                    No se permiten valores negativos.
+                </span>
+            </>
         );
     },
 );
