@@ -130,6 +130,8 @@ const brokenCodes = new Set<string>();
 const overrides: Record<string, unknown[]> = {};
 const latency = { ms: 50 };
 const delays: Record<string, number> = {};
+// The category each product belongs to, for the searches that are filtered by category.
+const categoryOf: Record<string, number> = { ADVILMAX: 1, ACVCRM: 1, ALKASELT: 2, 'AMBAD-GF': 2, 'AMBPE-MK': 2 };
 // SCAN_RANDOM_LATENCY=1 gives every search an answer time between 0 and 600 ms, to try the orders in which answers can arrive.
 const randomLatency = Boolean(process.env.SCAN_RANDOM_LATENCY);
 const searched: string[] = [];
@@ -213,7 +215,9 @@ beforeEach(() => {
         'fetch',
         vi.fn(async (url: string) => {
             if (String(url).includes('payment-methods')) return { ok: true, json: async () => [] } as unknown as Response;
-            const q = new URL(String(url), 'http://localhost').searchParams.get('q') ?? '';
+            const params = new URL(String(url), 'http://localhost').searchParams;
+            const q = params.get('q') ?? '';
+            const category = params.get('category_id');
             searched.push(q);
             const ticket = Symbol('search');
             inflight.add(ticket);
@@ -223,8 +227,9 @@ beforeEach(() => {
                 );
                 if (overrides[q]) return { ok: true, json: async () => overrides[q] } as unknown as Response;
                 if (brokenCodes.has(q)) throw new TypeError('Failed to fetch');
-                const exact = catalog.filter((p) => p.code === q);
-                const found = exact.length > 0 ? exact : catalog.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
+                const pool = category === null ? catalog : catalog.filter((p) => categoryOf[p.code] === Number(category));
+                const exact = pool.filter((p) => p.code === q);
+                const found = exact.length > 0 ? exact : pool.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
                 return { ok: true, json: async () => found } as unknown as Response;
             } finally {
                 inflight.delete(ticket);
@@ -783,7 +788,7 @@ describe('races between the box, the searches and the queue', () => {
         await waitFor(() => expect(searched.filter((q) => q === 'ADV')).toHaveLength(1));
         delays.ADV = 5;
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: 'Vitaminas' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Analgésicos' }));
             await wait(200);
         });
 
@@ -792,7 +797,7 @@ describe('races between the box, the searches and the queue', () => {
         await settle();
 
         const categories = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), 'http://localhost').searchParams.get('category_id'));
-        expect(categories.filter((c) => c === '2')).toHaveLength(1);
+        expect(categories.filter((c) => c === '1')).toHaveLength(1);
         expect(screen.getAllByRole('button', { name: /^Agregar Producto ADVILMAX/ })).toHaveLength(1);
     });
 
@@ -837,5 +842,75 @@ describe('races between the box, the searches and the queue', () => {
         expect(quantityOf('Producto ADVILMAX')).toBe('1');
         expect(box.value).toBe('');
         expect(screen.queryByRole('button', { name: /^Agregar Producto/ })).toBeNull();
+    });
+});
+
+describe('Enter with a category chosen', () => {
+    const pressCategory = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+    it('adds from the list of the category just chosen, never from the list of the one before', async () => {
+        renderPos(categoryList);
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        await act(async () => {
+            typeInto(box, 'Producto');
+        });
+        // The list without category is on screen; its first product (ADVILMAX) belongs to category 1.
+        await screen.findByRole('button', { name: /^Agregar Producto ADVILMAX/ });
+
+        await act(async () => {
+            pressCategory('Vitaminas');
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(screen.queryByLabelText('Cantidad de Producto ADVILMAX')).toBeNull();
+        expect(quantityOf('Producto ALKASELT')).toBe('1');
+        expect(cartLines()).toBe(1);
+    });
+
+    it('adds from the list of the category when it has already answered', async () => {
+        renderPos(categoryList);
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        await act(async () => {
+            typeInto(box, 'Producto');
+            pressCategory('Vitaminas');
+        });
+        await screen.findByRole('button', { name: /^Agregar Producto ALKASELT/ });
+        await act(async () => {
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(quantityOf('Producto ALKASELT')).toBe('1');
+        expect(cartLines()).toBe(1);
+    });
+
+    it('adds nothing from another category and says there are no results in this one', async () => {
+        renderPos(categoryList);
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        await act(async () => {
+            typeInto(box, 'ADVIL');
+            pressCategory('Vitaminas');
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(cartLines()).toBe(0);
+        expect(toast.error).toHaveBeenCalledWith('No hay resultados para «ADVIL» en esta categoría', expect.anything());
+        expect(box.value).toBe('ADVIL');
+    });
+
+    it('still finds a product by its exact code whatever the category chosen, as a scanner does', async () => {
+        renderPos(categoryList);
+        const box = screen.getByLabelText('Buscar producto') as HTMLInputElement;
+        await act(async () => {
+            pressCategory('Vitaminas');
+            typeInto(box, 'ADVILMAX');
+            fireEvent.keyDown(window, { key: 'Enter' });
+        });
+        await settle();
+
+        expect(quantityOf('Producto ADVILMAX')).toBe('1');
+        expect(box.value).toBe('');
     });
 });

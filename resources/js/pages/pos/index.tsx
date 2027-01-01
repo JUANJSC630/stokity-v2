@@ -135,22 +135,40 @@ const savedQuoteDiscount = (quote: PendingSale) => ({
 const SALE_ERROR_TOASTS = ['pos-discount', 'pos-error', ...Array.from({ length: 10 }, (_, i) => `pos-error-${i}`)];
 const dismissSaleErrors = () => SALE_ERROR_TOASTS.forEach((id) => toast.dismiss(id));
 
-const searchProductsByCode = async (query: string): Promise<Product[]> => {
-    const res = await fetch(route('api.products.search') + '?' + new URLSearchParams({ q: query }));
+/** The category and type chosen in the filters of the list; either may be empty. */
+interface SearchFilters {
+    category: string;
+    type: string;
+}
+
+const hasFilters = (filters: SearchFilters): boolean => filters.category !== '' || filters.type !== '';
+
+/** Tells one list apart from another: a list answers for a text and the filters that were on when it was asked. */
+const searchKey = (text: string, filters: SearchFilters): string => `${text}\u0000${filters.category}\u0000${filters.type}`;
+
+const searchProductsByCode = async (query: string, filters?: SearchFilters): Promise<Product[]> => {
+    const params: Record<string, string> = { q: query };
+    if (filters?.category) params.category_id = filters.category;
+    if (filters?.type) params.type = filters.type;
+    const res = await fetch(route('api.products.search') + '?' + new URLSearchParams(params));
     if (!res.ok) throw new Error('search');
     return res.json();
 };
 
 /** The product a code stands for: the one whose code is exactly it or, when there is none and the text is a name, the first the search finds. */
-async function findScannedProduct(code: string, fallbackToName: boolean): Promise<Product | null> {
+async function findScannedProduct(code: string, fallbackToName: boolean, filters?: SearchFilters): Promise<Product | null> {
     let byName: Product[] = [];
     const exact = await resolveScannedProduct<Product>(code, async (query) => {
         const found = await searchProductsByCode(query);
         if (query === code) byName = found;
         return found;
     });
+    if (exact || !fallbackToName) return exact;
+    // A code that matches exactly is found whatever the filters say, as a scanner needs; a name is looked up only among what
+    // the list would show with the filters that were on when Enter was pressed.
+    if (filters && hasFilters(filters)) byName = await searchProductsByCode(code, filters);
 
-    return exact ?? (fallbackToName ? (byName[0] ?? null) : null);
+    return byName[0] ?? null;
 }
 
 type ScanVerdict = { kind: 'problem'; text: string } | { kind: 'needs-price' } | { kind: 'added' };
@@ -267,8 +285,18 @@ export default function PosIndex({
 
     // Search
     const [query, setQuery] = useState('');
-    const [selectedCategory, setSelectedCategory] = useState<string>('');
-    const [selectedType, setSelectedType] = useState<'servicio' | ''>('');
+    const [selectedCategory, setSelectedCategoryState] = useState<string>('');
+    const [selectedType, setSelectedTypeState] = useState<'servicio' | ''>('');
+    // The filters as the keyboard sees them, changed together with the state (like the list and the highlighted row).
+    const filtersRef = useRef<SearchFilters>({ category: '', type: '' });
+    const setSelectedCategory = useCallback((category: string) => {
+        filtersRef.current = { ...filtersRef.current, category };
+        setSelectedCategoryState(category);
+    }, []);
+    const setSelectedType = useCallback((type: 'servicio' | '') => {
+        filtersRef.current = { ...filtersRef.current, type };
+        setSelectedTypeState(type);
+    }, []);
     const [results, setResultsState] = useState<Product[]>([]);
     const [activeIndex, setActiveIndexState] = useState(0);
     // The list and the highlighted row as the keyboard sees them: changed together with the state, so a key pressed before the
@@ -296,9 +324,9 @@ export default function PosIndex({
     const noListFor = useRef<string | null>(null);
     const [restored, setRestored] = useState<string | null>(null);
     // The query the current results belong to.
-    const resultsQueryRef = useRef<string | null>(null);
+    const resultsKeyRef = useRef<string | null>(null);
     // The Enters sent to the scan queue, in order: a text that is not found comes back to the box only if no Enter came after it.
-    const sentEnters = useRef({ last: 0, waiting: [] as number[] });
+    const sentEnters = useRef({ last: 0, waiting: [] as { id: number; filters: SearchFilters }[] });
 
     // Credit mini-modal
     const [showCreditModal, setShowCreditModal] = useState(false);
@@ -434,10 +462,12 @@ export default function PosIndex({
         const seq = ++searchSeq.current;
         abortRef.current?.abort();
         abortRef.current = null;
+        // The list on screen belongs to the text and filters before this run: Enter must not take a product from it.
+        resultsKeyRef.current = null;
         const hasFilter = selectedType !== '' || selectedCategory !== '';
         if (!query || query.trim().length < 1) {
             if (!hasFilter) {
-                resultsQueryRef.current = null;
+                resultsKeyRef.current = null;
                 setResults([]);
                 setSearching(false);
                 return;
@@ -463,7 +493,7 @@ export default function PosIndex({
                 if (res.ok) {
                     const data: Product[] = await res.json();
                     if (seq !== searchSeq.current) return;
-                    resultsQueryRef.current = query;
+                    resultsKeyRef.current = searchKey(query, { category: selectedCategory, type: selectedType });
                     setResults(data);
                 }
             } catch (e) {
@@ -502,13 +532,13 @@ export default function PosIndex({
             // A scanned code leaves the box alone: the next code may already be half typed in it.
             if (keepSearch) return;
             setQuery('');
-            resultsQueryRef.current = null;
+            resultsKeyRef.current = null;
             setResults([]);
             setSelectedCategory('');
             setSelectedType('');
             setTimeout(() => searchRef.current?.focus(), 0);
         },
-        [playSound, setCart, setResults],
+        [playSound, setCart, setResults, setSelectedCategory, setSelectedType],
     );
 
     const addToCart = useCallback(
@@ -970,10 +1000,14 @@ export default function PosIndex({
     // not exactly a product's code is taken as a name, as when it was typed: the first product found is added.
     const processTypedCode = useCallback(
         async (code: string): Promise<ScanOutcome> => {
-            const enter = sentEnters.current.waiting.shift() ?? 0;
-            const product = await findScannedProduct(code, true);
+            const sent = sentEnters.current.waiting.shift() ?? { id: 0, filters: { category: '', type: '' } };
+            const enter = sent.id;
+            const product = await findScannedProduct(code, true, sent.filters);
 
-            const verdict: ScanVerdict = product ? addScannedProduct(product, true) : { kind: 'problem', text: `No se encontró «${code}»` };
+            const notFound = hasFilters(sent.filters)
+                ? `No hay resultados para «${code}» ${sent.filters.category ? 'en esta categoría' : 'en este tipo de producto'}`
+                : `No se encontró «${code}»`;
+            const verdict: ScanVerdict = product ? addScannedProduct(product, true) : { kind: 'problem', text: notFound };
             if (!product) playSound('error');
             if (verdict.kind !== 'problem') return {};
 
@@ -1057,7 +1091,7 @@ export default function PosIndex({
             return;
         }
         if (e.key === 'Escape' && document.activeElement === searchRef.current) {
-            resultsQueryRef.current = null;
+            resultsKeyRef.current = null;
             setQuery('');
             setResults([]);
             return;
@@ -1072,7 +1106,7 @@ export default function PosIndex({
             e.preventDefault();
             const typed = searchRef.current?.value ?? query;
             const list = resultsRef.current;
-            if (resultsQueryRef.current === typed && list.length > 0) {
+            if (resultsKeyRef.current === searchKey(typed, filtersRef.current) && list.length > 0) {
                 // The same text gives the same product whether or not the list had arrived: a code that matches exactly wins.
                 addToCart(exactScanMatch(list, typed) ?? list[activeIndexRef.current] ?? list[0]);
                 return;
@@ -1081,14 +1115,14 @@ export default function PosIndex({
             // the box is emptied at once and the text goes to the queue, which finds it in its turn.
             if (typed.trim() !== '') {
                 sentEnters.current.last += 1;
-                sentEnters.current.waiting.push(sentEnters.current.last);
+                sentEnters.current.waiting.push({ id: sentEnters.current.last, filters: filtersRef.current });
                 // The queue looks this text up itself: the search for the list would only repeat it.
                 if (searchTimeout.current) clearTimeout(searchTimeout.current);
                 searchSeq.current++;
                 abortRef.current?.abort();
                 abortRef.current = null;
                 setSearching(false);
-                resultsQueryRef.current = null;
+                resultsKeyRef.current = null;
                 setQuery('');
                 setResults([]);
                 enqueueScan(typed.trim());
