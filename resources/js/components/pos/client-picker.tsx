@@ -41,11 +41,11 @@ export function ClientPicker({ clients, value, onChange, disabled, inputRef }: C
                     displayValue={(client: Client | null) => client?.name ?? ''}
                     onChange={(event) => setQuery(event.target.value)}
                     onFocus={(event) => event.target.select()}
-                    className="h-11 w-full truncate rounded-md border border-input bg-background pr-10 pl-3 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:text-sm"
+                    className="h-11 w-full truncate rounded-md border border-input bg-background pr-10 pl-3 text-base focus:ring-2 focus:ring-[var(--brand-primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:h-10 lg:text-sm"
                 />
                 <ComboboxButton
                     aria-label="Ver clientes"
-                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground disabled:opacity-50"
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground disabled:opacity-50 lg:w-10"
                 >
                     <ChevronsUpDown className="size-4" aria-hidden="true" />
                 </ComboboxButton>
@@ -58,7 +58,7 @@ export function ClientPicker({ clients, value, onChange, disabled, inputRef }: C
                     <ComboboxOption
                         key={client.id}
                         value={client}
-                        className="group flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm select-none data-focus:bg-muted md:min-h-9"
+                        className="group flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm select-none data-focus:bg-muted lg:min-h-9"
                     >
                         <span className="min-w-0 flex-1">
                             <span className="block truncate font-medium">{client.name}</span>

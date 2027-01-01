@@ -38,6 +38,95 @@ describe('403', function () {
     })->with([['dark', true], ['light', false], ['system', false]]);
 });
 
+describe('404', function () {
+    it('answers in Spanish with the same self-contained layout as the 403', function () {
+        $this->actingAs($this->seller)->get('/esta-pagina-no-existe')
+            ->assertNotFound()
+            ->assertSee('lang="es"', false)
+            ->assertSee('No encontramos esta página')
+            ->assertDontSee('NOT FOUND')
+            ->assertDontSee('cdn.tailwindcss.com');
+    });
+
+    it('answers a guest in Spanish too, without sending them anywhere', function () {
+        $this->get('/esta-pagina-no-existe')->assertNotFound()->assertSee('No encontramos esta página');
+    });
+
+    it('answers a missing record in Spanish', function () {
+        $this->actingAs($this->seller)->get(route('sales.show', 999999))->assertNotFound()->assertSee('No encontramos esta página');
+    });
+
+    it('keeps a JSON answer for a JSON request', function () {
+        $this->actingAs($this->seller)->getJson('/esta-pagina-no-existe')->assertNotFound()->assertJsonMissing(['No encontramos esta página']);
+    });
+
+    it('follows the appearance the user chose', function () {
+        $html = $this->actingAs($this->seller)->withUnencryptedCookie('appearance', 'dark')->get('/no-existe')->getContent();
+
+        expect(str_contains($html, 'class="dark"'))->toBeTrue();
+    });
+});
+
+describe('500 and 503', function () {
+    it('tells a failure in Spanish without showing what failed', function () {
+        config(['app.debug' => false]);
+        Route::middleware('web')->get('/_broken', fn () => throw new RuntimeException('secret detail'));
+
+        $this->actingAs($this->seller)->get('/_broken')
+            ->assertStatus(500)
+            ->assertSee('Algo salió mal de nuestro lado')
+            ->assertDontSee('secret detail')
+            ->assertDontSee('Server Error');
+    });
+
+    it('tells a maintenance break in Spanish', function () {
+        Route::middleware('web')->get('/_maintenance', fn () => abort(503));
+
+        $this->actingAs($this->seller)->get('/_maintenance')
+            ->assertStatus(503)
+            ->assertSee('Estamos en mantenimiento')
+            ->assertDontSee('Service Unavailable');
+    });
+});
+
+describe('buttons of the error pages', function () {
+    it('offers Recargar on a failed GET and only the way home after a failed write', function () {
+        config(['app.debug' => false]);
+        Route::middleware('web')->get('/_broken', fn () => throw new RuntimeException('x'));
+        Route::middleware('web')->post('/_broken', fn () => throw new RuntimeException('x'));
+
+        $this->actingAs($this->seller)->get('/_broken?page=2')
+            ->assertStatus(500)
+            ->assertSee('Recargar')
+            ->assertSee('/_broken?page=2', false)
+            ->assertSee('Volver al inicio');
+        $this->actingAs($this->seller)->post('/_broken')
+            ->assertStatus(500)
+            ->assertDontSee('Recargar')
+            ->assertDontSee('Intentar de nuevo')
+            ->assertSee('Volver al inicio');
+    });
+
+    it('does the same on a maintenance break', function () {
+        Route::middleware('web')->match(['get', 'delete'], '/_maintenance', fn () => abort(503));
+
+        $this->actingAs($this->seller)->get('/_maintenance')->assertStatus(503)->assertSee('Recargar');
+        $this->actingAs($this->seller)->delete('/_maintenance')->assertStatus(503)->assertDontSee('Recargar')->assertSee('Volver al inicio');
+    });
+
+    it('goes back only to a page of the same site', function () {
+        $this->actingAs($this->seller)->from('https://sitio-externo.test/enlace')->get('/no-existe')
+            ->assertNotFound()
+            ->assertDontSee('sitio-externo.test')
+            ->assertDontSee('Regresar');
+
+        $this->actingAs($this->seller)->from(url('/pos'))->get('/no-existe')
+            ->assertNotFound()
+            ->assertSee('Regresar')
+            ->assertSee(url('/pos'), false);
+    });
+});
+
 describe('419', function () {
     beforeEach(function () {
         Route::middleware('web')->post('/_expired', fn () => throw new TokenMismatchException('CSRF token mismatch.'));

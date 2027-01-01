@@ -208,7 +208,7 @@ async function search(term: string) {
 
 async function addProduct(term: string, name: string) {
     await search(term);
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`Agregar ${name}`) }, { timeout: 10000 }));
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(`Agregar ${name}`) }, { timeout: 10000 }));
 }
 
 const receivedInput = () => screen.getByText('Recibido:').parentElement!.querySelector('input') as HTMLInputElement;
@@ -329,15 +329,17 @@ describe('POS: cart and totals', () => {
     it('refuses a product with no stock', async () => {
         renderPos();
         await search('pu');
-        const button = await screen.findByRole('button', { name: /Agregar Pulsera agotada/ }, { timeout: 10000 });
+        const button = await screen.findByRole('option', { name: /Agregar Pulsera agotada/ }, { timeout: 10000 });
 
-        expect(button).toBeDisabled();
+        expect(button).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(button);
+        expect(screen.queryByLabelText('Cantidad de Pulsera agotada')).not.toBeInTheDocument();
     });
 
     it('adds the first result with Enter while the search box is focused (it is focused on load)', async () => {
         renderPos();
         await search('co');
-        await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 10000 });
+        await screen.findByRole('option', { name: /Agregar Collar de perlas Luna/ }, { timeout: 10000 });
 
         expect(screen.getByLabelText('Buscar producto')).toHaveFocus();
         fireEvent.keyDown(window, { key: 'Enter' });
@@ -348,18 +350,18 @@ describe('POS: cart and totals', () => {
     it('moves between the results with the arrows and adds the highlighted one with Enter', async () => {
         renderPos();
         await search('a');
-        await screen.findByRole('button', { name: /Agregar Aretes dorados/ }, { timeout: 10000 });
+        await screen.findByRole('option', { name: /Agregar Aretes dorados/ }, { timeout: 10000 });
         // The list starts on its first product from an effect that runs just after the results are drawn: let it run
         // before moving, or on a busy machine it can overwrite the first arrow.
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
         });
-        expect(screen.getAllByRole('button', { name: /^Agregar .* al carrito/ })[0]).toHaveAttribute('aria-current', 'true');
+        expect(screen.getAllByRole('option', { name: /^Agregar .* al carrito/ })[0]).toHaveAttribute('aria-selected', 'true');
 
         fireEvent.keyDown(window, { key: 'ArrowDown' });
         fireEvent.keyDown(window, { key: 'ArrowDown' });
         fireEvent.keyDown(window, { key: 'ArrowUp' });
-        expect(screen.getAllByRole('button', { name: /^Agregar .* al carrito/ })[1]).toHaveAttribute('aria-current', 'true');
+        expect(screen.getAllByRole('option', { name: /^Agregar .* al carrito/ })[1]).toHaveAttribute('aria-selected', 'true');
 
         fireEvent.keyDown(window, { key: 'Enter' });
 
@@ -378,7 +380,7 @@ describe('POS: cart and totals', () => {
     it('does not add the results of a previous search when Enter comes with a new code', async () => {
         renderPos();
         await search('co');
-        await screen.findByRole('button', { name: /Agregar Collar de perlas Luna/ }, { timeout: 10000 });
+        await screen.findByRole('option', { name: /Agregar Collar de perlas Luna/ }, { timeout: 10000 });
 
         vi.mocked(fetch).mockImplementation(async () => ({ ok: true, json: async () => [products[1]] }) as unknown as Response);
         await search('ARE-014');

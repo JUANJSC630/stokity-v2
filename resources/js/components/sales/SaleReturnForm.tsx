@@ -23,22 +23,54 @@ interface SaleReturnFormProps {
     onSuccess?: () => void;
 }
 
+const sameLines = (a: Product[], b: Product[]): boolean =>
+    a.length === b.length &&
+    a.every((line, index) => {
+        const other = b[index];
+        return (
+            line.id === other.id &&
+            line.name === other.name &&
+            line.quantity === other.quantity &&
+            line.alreadyReturned === other.alreadyReturned &&
+            Boolean(line.isService) === Boolean(other.isService)
+        );
+    });
+
+const freshLines = (products: Product[]) => products.map((p) => ({ ...p, returnQuantity: 0 }));
+
+/** The lines after the data changed under an open form: what the user typed stays, never above what can still be returned. */
+const carryLines = (typed: { id: number; returnQuantity: number }[], products: Product[]) =>
+    products.map((p) => ({
+        ...p,
+        returnQuantity: Math.max(0, Math.min(typed.find((line) => line.id === p.id)?.returnQuantity ?? 0, p.quantity - p.alreadyReturned)),
+    }));
+
 export default function SaleReturnForm({ saleId, products, open, onClose, onSuccess }: SaleReturnFormProps) {
-    const [formProducts, setFormProducts] = useState(products.map((p) => ({ ...p, returnQuantity: 0 })));
+    // The page hands over a new array on every render (Inertia renders it again with each answer of the server), so the
+    // lines only count as changed when their data is different.
+    const [lines, setLines] = useState(products);
+    if (lines !== products && !sameLines(lines, products)) setLines(products);
+
+    const [formProducts, setFormProducts] = useState(() => freshLines(lines));
     const [reason, setReason] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
+    const [seen, setSeen] = useState({ open: false, lines });
 
-    // Actualizar formProducts cuando cambien los productos o cuando se abra el modal
-    React.useEffect(() => {
-        if (open) {
-            setFormProducts(products.map((p) => ({ ...p, returnQuantity: 0 })));
+    // Opening starts clean. The data changing while it is open (what was already returned) only brings the lines up to date,
+    // and the message of the server stays on screen until the user does something else.
+    if (seen.open !== open || seen.lines !== lines) {
+        setSeen({ open, lines });
+        if (open && !seen.open) {
+            setFormProducts(freshLines(lines));
             setReason('');
             setError(null);
             setSuccess(null);
+        } else if (open) {
+            setFormProducts((current) => carryLines(current, lines));
         }
-    }, [products, open]);
+    }
 
     const handleQuantityChange = (id: number, value: number) => {
         setFormProducts(formProducts.map((p) => (p.id === id ? { ...p, returnQuantity: value } : p)));
@@ -109,7 +141,7 @@ export default function SaleReturnForm({ saleId, products, open, onClose, onSucc
         setReason('');
         setError(null);
         setSuccess(null);
-        setFormProducts(products.map((p) => ({ ...p, returnQuantity: 0 })));
+        setFormProducts(freshLines(lines));
         onClose();
     };
 

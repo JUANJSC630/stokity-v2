@@ -94,7 +94,7 @@ export const signedQuantity = (type: string, quantity: number): string => {
 export const signedMovement = (movement: { type: string; quantity: number; previous_stock: number; new_stock: number }): string => {
     if (typeStyle(movement.type).sign !== 0) return signedQuantity(movement.type, movement.quantity);
     const change = movement.new_stock - movement.previous_stock;
-    const amount = Math.abs(change).toLocaleString();
+    const amount = Math.abs(change).toLocaleString('es-CO');
     return change > 0 ? `+${amount}` : change < 0 ? `−${amount}` : amount;
 };
 

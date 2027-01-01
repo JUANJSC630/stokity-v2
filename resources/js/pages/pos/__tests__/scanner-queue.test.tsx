@@ -457,7 +457,7 @@ describe('scanner queue', () => {
         await act(async () => {
             fireEvent.change(box, { target: { value: 'ADVILMAX' } });
         });
-        await screen.findByRole('button', { name: /Agregar Producto ADVILMAX/ });
+        await screen.findByRole('option', { name: /Agregar Producto ADVILMAX/ });
         await act(async () => {
             fireEvent.keyDown(window, { key: 'Enter' });
         });
@@ -472,7 +472,7 @@ describe('scanner queue', () => {
         await scan('ADVILMAX', 0);
         await settle();
 
-        expect(screen.queryByRole('button', { name: /Agregar Producto ADVILMAX/ })).toBeNull();
+        expect(screen.queryByRole('option', { name: /Agregar Producto ADVILMAX/ })).toBeNull();
     });
 
     it('drops what is still waiting when the page is closed', async () => {
@@ -586,7 +586,7 @@ describe('the same text, the same product', () => {
                 if (!waitForList) fireEvent.keyDown(window, { key: 'Enter' });
             });
             if (waitForList) {
-                await screen.findByRole('button', { name: /Agregar Producto AMBAD-GF/ });
+                await screen.findByRole('option', { name: /Agregar Producto AMBAD-GF/ });
                 await act(async () => {
                     fireEvent.keyDown(window, { key: 'Enter' });
                 });
@@ -607,7 +607,7 @@ describe('the same text, the same product', () => {
         await act(async () => {
             fireEvent.change(box, { target: { value: 'AMB' } });
         });
-        await screen.findByRole('button', { name: /Agregar Producto AMBPE-MK/ });
+        await screen.findByRole('option', { name: /Agregar Producto AMBPE-MK/ });
         await act(async () => {
             fireEvent.keyDown(window, { key: 'ArrowDown' });
         });
@@ -723,7 +723,7 @@ describe('races between the box, the searches and the queue', () => {
         await settle();
 
         expect(box.value).toBe('');
-        expect(screen.queryByRole('button', { name: /^Agregar Producto/ })).toBeNull();
+        expect(screen.queryByRole('option', { name: /^Agregar Producto/ })).toBeNull();
         expect(quantityOf('Producto ADVILMAX')).toBe('1');
     });
 
@@ -766,7 +766,7 @@ describe('races between the box, the searches and the queue', () => {
         await act(async () => {
             typeInto(box, 'AMB');
         });
-        await screen.findByRole('button', { name: /Agregar Producto AMBPE-MK/ });
+        await screen.findByRole('option', { name: /Agregar Producto AMBPE-MK/ });
         await act(async () => {
             fireEvent.keyDown(window, { key: 'ArrowDown' });
             fireEvent.keyDown(window, { key: 'Enter' });
@@ -793,12 +793,12 @@ describe('races between the box, the searches and the queue', () => {
         });
 
         // Nothing of the old category's list may be on screen while the new search has not answered yet.
-        expect(screen.queryByRole('button', { name: /^Agregar Producto ADVILMAX/ })).toBeNull();
+        expect(screen.queryByRole('option', { name: /^Agregar Producto ADVILMAX/ })).toBeNull();
         await settle();
 
         const categories = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), 'http://localhost').searchParams.get('category_id'));
         expect(categories.filter((c) => c === '1')).toHaveLength(1);
-        expect(screen.getAllByRole('button', { name: /^Agregar Producto ADVILMAX/ })).toHaveLength(1);
+        expect(screen.getAllByRole('option', { name: /^Agregar Producto ADVILMAX/ })).toHaveLength(1);
     });
 
     it('keeps showing that it is searching while a newer search waits, after the search an Enter dropped answers', async () => {
@@ -841,7 +841,7 @@ describe('races between the box, the searches and the queue', () => {
 
         expect(quantityOf('Producto ADVILMAX')).toBe('1');
         expect(box.value).toBe('');
-        expect(screen.queryByRole('button', { name: /^Agregar Producto/ })).toBeNull();
+        expect(screen.queryByRole('option', { name: /^Agregar Producto/ })).toBeNull();
     });
 });
 
@@ -855,7 +855,7 @@ describe('Enter with a category chosen', () => {
             typeInto(box, 'Producto');
         });
         // The list without category is on screen; its first product (ADVILMAX) belongs to category 1.
-        await screen.findByRole('button', { name: /^Agregar Producto ADVILMAX/ });
+        await screen.findByRole('option', { name: /^Agregar Producto ADVILMAX/ });
 
         await act(async () => {
             pressCategory('Vitaminas');
@@ -875,7 +875,7 @@ describe('Enter with a category chosen', () => {
             typeInto(box, 'Producto');
             pressCategory('Vitaminas');
         });
-        await screen.findByRole('button', { name: /^Agregar Producto ALKASELT/ });
+        await screen.findByRole('option', { name: /^Agregar Producto ALKASELT/ });
         await act(async () => {
             fireEvent.keyDown(window, { key: 'Enter' });
         });

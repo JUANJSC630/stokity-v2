@@ -74,7 +74,7 @@ export function PrinterWidget({ printer }: { printer: PrinterState }) {
                 aria-expanded={open}
                 aria-label="Configurar impresora"
                 onClick={() => setOpen((value) => !value)}
-                className="flex h-10 items-center sm:h-8"
+                className="flex h-11 items-center lg:h-8"
                 title="Configurar impresora"
             >
                 <PrinterStatusBadge status={printer.status} selectedPrinter={printer.selectedPrinter} onConnect={printer.connect} />
@@ -95,7 +95,7 @@ export function PrinterWidget({ printer }: { printer: PrinterState }) {
 
                     {printer.printers.length > 0 && (
                         <Select value={printer.selectedPrinter} onValueChange={printer.setSelectedPrinter}>
-                            <SelectTrigger className="h-11 w-full text-sm sm:h-9 sm:text-xs">
+                            <SelectTrigger className="h-11 w-full text-sm lg:h-9 lg:text-xs">
                                 <SelectValue placeholder="Selecciona impresora…" />
                             </SelectTrigger>
                             <SelectContent>

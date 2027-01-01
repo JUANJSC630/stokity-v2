@@ -13,16 +13,31 @@ const ROLE_PILL_CLASS: Record<string, string> = {
     vendedor: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
 };
 
-export function RoleBadge({ role, className }: { role: string; className?: string }) {
+function RolePill({ label, tone, className }: { label: string; tone?: string; className?: string }) {
     return (
         <span
             className={cn(
                 'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap',
-                ROLE_PILL_CLASS[role] ?? 'bg-muted text-muted-foreground',
+                tone ?? 'bg-muted text-muted-foreground',
                 className,
             )}
         >
-            {ROLE_LABELS[role] ?? role}
+            {label}
+        </span>
+    );
+}
+
+/** The roles of a user as the business named them, one pill each; the legacy column only when there is no role row. */
+export function RoleBadge({ role, roleNames, className }: { role: string; roleNames?: string[]; className?: string }) {
+    if (!roleNames || roleNames.length === 0) {
+        return <RolePill label={ROLE_LABELS[role] ?? role} tone={ROLE_PILL_CLASS[role]} className={className} />;
+    }
+
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1">
+            {roleNames.map((name) => (
+                <RolePill key={name} label={name} tone={ROLE_PILL_CLASS[name.toLowerCase()]} className={className} />
+            ))}
         </span>
     );
 }

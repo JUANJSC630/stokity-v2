@@ -66,6 +66,8 @@ interface Props {
     currentSession: CashSession | null;
     requireCashSession: boolean;
     discountCap: number;
+    /** The user cannot manage the quotes of others: the list of quotes starts with their own. */
+    quotesOwnOnlyByDefault?: boolean;
 }
 
 interface PendingProduct {
@@ -133,6 +135,16 @@ const savedQuoteDiscount = (quote: PendingSale) => ({
 });
 
 const SALE_ERROR_TOASTS = ['pos-discount', 'pos-error', ...Array.from({ length: 10 }, (_, i) => `pos-error-${i}`)];
+/** The product a stock error of the server is about (`products.N.quantity` or `stock_ID`, saying how many were needed), or null for any other error. */
+const stockErrorProductId = (key: string, message: string, cart: CartItem[]): number | null => {
+    if (!/necesitas \d+/.test(message)) return null;
+    const line = /^products\.(\d+)\.quantity$/.exec(key);
+    if (line) return cart[Number(line[1])]?.product.id ?? null;
+    const byId = /^stock_(\d+)$/.exec(key);
+
+    return byId ? Number(byId[1]) : null;
+};
+
 const dismissSaleErrors = () => SALE_ERROR_TOASTS.forEach((id) => toast.dismiss(id));
 
 /** The category and type chosen in the filters of the list; either may be empty. */
@@ -183,6 +195,7 @@ export default function PosIndex({
     currentSession: initialSession,
     requireCashSession,
     discountCap,
+    quotesOwnOnlyByDefault = false,
 }: Props) {
     const { confirm, dialog } = useConfirm();
     const { auth } = usePage<SharedData>().props;
@@ -597,8 +610,10 @@ export default function PosIndex({
     /**
      * Brings the stock of the cart up to date, and the catalog prices too unless the lines are those of a quote, which
      * keeps the price it was given. A product that cannot be read any more stays as it was: the server has the last word.
+     * Resolves to the ids of the products whose line now shows a stock problem of its own, so the same news is not told
+     * twice; an empty set when the stock could not be read (offline, slow: the notices already on screen stay as they are).
      */
-    const refreshCart = async (items: CartItem[], isQuote: boolean) => {
+    const refreshCart = async (items: CartItem[], isQuote: boolean): Promise<Set<number>> => {
         try {
             const fresh = await fetchProductsById(items.map((i) => i.product.id));
             setCart((prev) =>
@@ -612,8 +627,14 @@ export default function PosIndex({
                     return { ...item, product, subtotal: item.quantity * product.sale_price };
                 }),
             );
+
+            return new Set(
+                items
+                    .filter((item) => exceedsStock({ product: fresh.get(item.product.id) ?? item.product, quantity: item.quantity }))
+                    .map((item) => item.product.id),
+            );
         } catch {
-            // Offline: the cart keeps what it had.
+            return new Set<number>();
         }
     };
 
@@ -734,7 +755,6 @@ export default function PosIndex({
                     setMovementAmount('');
                     setMovementConcept('');
                     setMovementNotes('');
-                    toast.success(movementType === 'cash_in' ? 'Ingreso registrado' : 'Egreso registrado');
                 },
                 onError: async (errors) => {
                     if (errors.over_expected) {
@@ -836,9 +856,9 @@ export default function PosIndex({
             }
         };
 
-        const onError = (errors: Record<string, string>) => {
-            const messages = Object.values(errors).map(String);
-            if (messages.length <= 1) {
+        const showSaleErrors = (messages: string[]) => {
+            if (messages.length === 0) return;
+            if (messages.length === 1) {
                 messages.forEach((msg, i) => toast.error(msg, { id: `pos-error-${i}` }));
             } else {
                 toast.error(
@@ -864,9 +884,24 @@ export default function PosIndex({
                     { id: 'pos-error', duration: 10000 },
                 );
             }
+        };
+
+        const onError = (errors: Record<string, string>) => {
             playSound('error');
-            // Somebody else may have sold the last units, or the price changed: show the cart as it is now.
-            refreshCart(cart, activePendingId !== null);
+            const entries = Object.entries(errors).map(([key, message]) => ({ key, message: String(message) }));
+            showSaleErrors(entries.map((entry) => entry.message));
+            // Somebody else may have sold the last units, or the price changed: show the cart as it is now. A stock notice of the
+            // server goes away once its own line says the same thing; every other notice stays until the cashier fixes it.
+            refreshCart(cart, activePendingId !== null).then((explainedProductIds) => {
+                if (explainedProductIds.size === 0) return;
+                const remaining = entries.filter((entry) => {
+                    const productId = stockErrorProductId(entry.key, entry.message, cart);
+                    return productId === null || !explainedProductIds.has(productId);
+                });
+                if (remaining.length === entries.length) return;
+                dismissSaleErrors();
+                showSaleErrors(remaining.map((entry) => entry.message));
+            });
         };
 
         if (!startSubmit()) return;
@@ -1090,6 +1125,11 @@ export default function PosIndex({
             searchRef.current?.focus();
             return;
         }
+        if (e.key === 'Escape' && showShortcuts) {
+            e.preventDefault();
+            setShowShortcuts(false);
+            return;
+        }
         if (e.key === 'Escape' && document.activeElement === searchRef.current) {
             resultsKeyRef.current = null;
             setQuery('');
@@ -1131,7 +1171,7 @@ export default function PosIndex({
         }
         if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.metaKey) {
             e.preventDefault();
-            if (!e.repeat && document.querySelector('[role="listbox"]') === null) cyclePayment(e.shiftKey ? -1 : 1);
+            if (!e.repeat && document.querySelector('[role="listbox"]:not([data-pos-results])') === null) cyclePayment(e.shiftKey ? -1 : 1);
             return;
         }
         if (e.key === 'F2') {
@@ -1526,7 +1566,7 @@ export default function PosIndex({
                                 <button
                                     type="button"
                                     onClick={() => setShowOpenSessionModal(true)}
-                                    className="h-9 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
+                                    className="h-11 shrink-0 rounded-lg border border-amber-300 px-3 text-xs font-semibold hover:bg-amber-100 lg:h-9 dark:border-amber-700 dark:hover:bg-amber-900/40"
                                 >
                                     Abrir mi caja
                                 </button>
@@ -1605,7 +1645,7 @@ export default function PosIndex({
                                 <button
                                     type="button"
                                     onClick={openPendingPanel}
-                                    className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 md:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                    className="relative flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100 lg:size-10 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
                                     title="Cotizaciones pendientes"
                                     aria-label="Cotizaciones pendientes"
                                 >
@@ -1632,7 +1672,7 @@ export default function PosIndex({
                                     }}
                                     title="Vaciar carrito"
                                     aria-label="Vaciar carrito"
-                                    className="flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 md:size-10 dark:border-red-900 dark:hover:bg-red-950/30"
+                                    className="flex size-11 flex-shrink-0 items-center justify-center rounded-xl border border-red-200 text-red-500 transition-colors hover:bg-red-50 lg:size-10 dark:border-red-900 dark:hover:bg-red-950/30"
                                 >
                                     <Trash2 className="size-4" aria-hidden="true" />
                                 </button>
@@ -1715,7 +1755,7 @@ export default function PosIndex({
                                         <Select value={discountType} onValueChange={(v) => setDiscountType(v as typeof discountType)}>
                                             <SelectTrigger
                                                 aria-label="Tipo de descuento"
-                                                className="h-11 w-36 bg-background text-base md:h-9 md:text-xs"
+                                                className="h-11 w-36 bg-background text-base lg:h-9 lg:text-xs"
                                             >
                                                 <SelectValue />
                                             </SelectTrigger>
@@ -1730,7 +1770,7 @@ export default function PosIndex({
                                                 <CurrencyInput
                                                     value={Number(discountValue) || 0}
                                                     onChange={(v) => setDiscountValue(v > 0 ? String(v) : '0')}
-                                                    className="h-11 w-28 text-base md:h-9 md:text-xs"
+                                                    className="h-11 w-28 text-base lg:h-9 lg:text-xs"
                                                     placeholder="0"
                                                 />
                                             ) : (
@@ -1743,7 +1783,7 @@ export default function PosIndex({
                                                     aria-invalid={discountError !== null}
                                                     value={discountValue === '0' ? '' : discountValue}
                                                     onChange={(e) => setDiscountValue(e.target.value || '0')}
-                                                    className="h-11 w-24 text-base md:h-9 md:text-xs"
+                                                    className="h-11 w-24 text-base lg:h-9 lg:text-xs"
                                                     placeholder="0"
                                                 />
                                             ))}
@@ -1797,7 +1837,7 @@ export default function PosIndex({
                                             label=""
                                             placeholder="Método de pago *"
                                             required
-                                            triggerClassName="h-12 text-base md:h-10 md:text-sm"
+                                            triggerClassName="h-12 text-base lg:h-10 lg:text-sm"
                                         />
                                     </div>
                                 )}
@@ -1853,7 +1893,7 @@ export default function PosIndex({
                                             type="button"
                                             onClick={handleSaveQuote}
                                             disabled={submitting || cart.length === 0 || discountError !== null}
-                                            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-40 md:h-10 md:text-xs dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-40 lg:h-10 lg:text-xs dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
                                         >
                                             <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
                                             <span className="truncate">{activePendingId ? 'Actualizar cotización' : 'Guardar cotización'}</span>
@@ -1874,7 +1914,7 @@ export default function PosIndex({
                                                     setShowCreditModal(true);
                                                 }}
                                                 disabled={submitting || cart.length === 0}
-                                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 transition-colors hover:bg-blue-100 disabled:opacity-40 md:h-10 md:text-xs dark:border-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
+                                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 transition-colors hover:bg-blue-100 disabled:opacity-40 lg:h-10 lg:text-xs dark:border-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
                                             >
                                                 <HandCoins className="size-4 shrink-0" aria-hidden="true" />
                                                 <span className="truncate">Vender a crédito</span>
@@ -1895,6 +1935,7 @@ export default function PosIndex({
                 open={showPendingPanel}
                 loading={loadingPending}
                 quotes={pendingSales}
+                ownOnlyByDefault={quotesOwnOnlyByDefault}
                 onClose={() => setShowPendingPanel(false)}
                 onLoad={(quote) => loadPendingSale(pendingSales.find((sale) => sale.id === quote.id) ?? (quote as PendingSale))}
                 onDelete={async (quote) => {

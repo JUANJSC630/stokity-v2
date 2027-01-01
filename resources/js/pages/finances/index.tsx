@@ -224,12 +224,12 @@ export default function FinancesIndex({
             )}
 
             <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 lg:p-6">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
                     <div>
                         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Finanzas</h1>
                         <p className="text-sm text-muted-foreground">Resumen de ingresos, gastos y rentabilidad del negocio</p>
                     </div>
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                         <PeriodChips value={localPeriod} onChange={handlePeriodChange} />
                         {branches.length > 0 && (
                             <Select value={localBranch} onValueChange={handleBranchChange}>

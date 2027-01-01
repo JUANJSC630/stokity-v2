@@ -43,6 +43,7 @@ class PosController extends Controller
             'currentSession' => $currentSession,
             'requireCashSession' => (bool) $settings->require_cash_session,
             'discountCap' => DiscountCap::percentFor($user),
+            'quotesOwnOnlyByDefault' => ! $user->can('sales.delete_quotes') && ! $user->can('sales.delete'),
         ]);
     }
 }

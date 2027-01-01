@@ -8,7 +8,7 @@ interface AppLayoutProps {
     children: ReactNode;
     breadcrumbs?: BreadcrumbItem[];
     headerActions?: ReactNode;
-    /** For pages that need the whole width of a tablet: the menu starts as icons below 1024 px. */
+    /** The menu starts as icons below 1024 px so tablets keep the width of the page; pass false to opt out. */
     collapseSidebarOnTablet?: boolean;
 }
 

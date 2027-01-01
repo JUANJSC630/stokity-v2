@@ -33,22 +33,23 @@ class UserController extends Controller
 
         $query = User::query();
 
-        $with = ['branch'];
-
-        $query->with($with);
+        $query->with(['branch', 'roles:id,name']);
 
         if ($request->has('search')) {
             $query->where(function ($q) use ($request) {
                 $search = $request->search;
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('role', 'like', "%{$search}%");
+                    ->orWhereHas('roles', fn ($roles) => $roles->where('name', 'like', "%{$search}%"))
+                    ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('roles')->where('role', 'like', "%{$search}%"));
             });
         }
 
         $users = $query->orderBy('created_at', 'desc')
             ->paginate(10)
             ->withQueryString();
+
+        $users->getCollection()->each(fn (User $user) => $user->append('role_names'));
 
         return Inertia::render('users/index', [
             'users' => $users,
@@ -143,7 +144,7 @@ class UserController extends Controller
         abort_unless(auth()->user()->can('users.view'), 403, 'No tienes permisos para ver usuarios.');
 
         return Inertia::render('users/show', [
-            'user' => $user->load('branch'),
+            'user' => $user->load(['branch', 'roles:id,name'])->append('role_names'),
         ]);
     }
 
@@ -157,7 +158,7 @@ class UserController extends Controller
         $branches = Branch::where('status', true)->get();
 
         return Inertia::render('users/edit', [
-            'user' => $user->load('branch'),
+            'user' => $user->load(['branch', 'roles:id,name'])->append('role_names'),
             'branches' => $branches,
             'roles' => $this->assignableRoles(),
             'currentRoleId' => $this->currentRoleId($user),

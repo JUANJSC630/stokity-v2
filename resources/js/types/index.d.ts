@@ -100,6 +100,8 @@ export interface SharedData {
     auth: Auth;
     ziggy: Config & { location: string };
     sidebarOpen: boolean;
+    /** The user chose open or closed at some point: the cookie exists, and the default for a tablet no longer applies. */
+    sidebarSaved?: boolean;
     flash: {
         success?: string | null;
         error?: string | null;
@@ -121,6 +123,7 @@ export interface User {
     name: string;
     email: string;
     role: string;
+    role_names?: string[]; // The Spatie roles as the business named them (users screens only)
     avatar?: string;
     branch_id?: number | null;
     branch?: Branch | null;

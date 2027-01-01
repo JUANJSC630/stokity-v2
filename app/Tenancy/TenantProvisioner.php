@@ -102,7 +102,7 @@ class TenantProvisioner
             'name' => 'Consumidor Final',
             'document' => '0000000000',
             'phone' => '3000000000',
-            'address' => 'Sin direccion',
+            'address' => 'Sin dirección',
             'email' => 'sincorreo@cliente.com',
             'birthdate' => '1990-01-01',
         ]);

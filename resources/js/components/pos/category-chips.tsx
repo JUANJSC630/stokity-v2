@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { type KeyboardEvent, useRef, useState } from 'react';
 
-const CHIP = 'flex h-10 shrink-0 items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:h-8 sm:px-3';
+const CHIP = 'flex h-11 shrink-0 items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-colors lg:h-8 lg:px-3';
 const CHIP_ON = 'border-[var(--brand-primary)]/50 bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]';
 const CHIP_OFF = 'border-border/60 bg-card text-muted-foreground hover:bg-muted';
 
@@ -37,7 +37,7 @@ export function CategoryChips({ chips }: CategoryChipsProps) {
         <div
             role="toolbar"
             aria-label="Filtrar por categoría"
-            className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden"
+            className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] 2xl:mx-0 2xl:flex-wrap 2xl:overflow-visible 2xl:px-0 [&::-webkit-scrollbar]:hidden"
         >
             {chips.map((chip, index) => (
                 <button
