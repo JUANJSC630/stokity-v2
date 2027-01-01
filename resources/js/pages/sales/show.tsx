@@ -12,7 +12,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { usePrinter } from '@/hooks/use-printer';
 import AppLayout from '@/layouts/app-layout';
 import { printTicketHtml } from '@/lib/browser-print';
-import { formatCurrency, formatDateTime } from '@/lib/format';
+import { formatCurrency, formatDateOnly, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Product as ProductType, type Sale, type SaleProduct, type SaleReturn } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -784,6 +784,46 @@ export default function Show({
                                 )}
                             </dl>
                         </Panel>
+
+                        {sale.credit && (
+                            <Panel title="Crédito">
+                                <dl className="flex flex-col gap-2 px-5 pb-5" data-testid="sale-credit">
+                                    <div className="flex items-center justify-between gap-4">
+                                        <dt className="text-sm text-muted-foreground">Código</dt>
+                                        <dd className="text-sm font-medium">
+                                            {can('credits.view') ? (
+                                                <Link
+                                                    href={route('credits.show', sale.credit_sale_id as number)}
+                                                    className="underline underline-offset-2"
+                                                >
+                                                    {sale.credit.code}
+                                                </Link>
+                                            ) : (
+                                                sale.credit.code
+                                            )}
+                                        </dd>
+                                    </div>
+                                    {Math.abs(sale.credit.total - originalTotalValue) >= 1 && (
+                                        <TotalLine label="Total del crédito" value={formatCurrency(sale.credit.total)} />
+                                    )}
+                                    {sale.credit.payments.map((payment) => (
+                                        <TotalLine
+                                            key={payment.id}
+                                            label={`Abono ${formatDateOnly(payment.date)} · ${paymentMethodLabel(payment.method)}`}
+                                            value={formatCurrency(payment.amount)}
+                                        />
+                                    ))}
+                                    <TotalLine label="Abonado" value={formatCurrency(sale.credit.paid)} tone="good" />
+                                    <div className="flex items-center justify-between border-t border-border/40 pt-3">
+                                        <dt className="text-base font-semibold">Saldo</dt>
+                                        <dd className="text-lg font-bold tabular-nums">{formatCurrency(sale.credit.balance)}</dd>
+                                    </div>
+                                    {sale.credit.due_date && sale.credit.balance > 0 && (
+                                        <TotalLine label="Fecha límite" value={formatDateOnly(sale.credit.due_date)} />
+                                    )}
+                                </dl>
+                            </Panel>
+                        )}
 
                         <Panel className="sm:hidden">
                             <div className="flex items-center justify-between gap-4 p-5">

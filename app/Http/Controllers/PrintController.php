@@ -18,6 +18,7 @@ use App\Services\RemoteImageFetcher;
 use App\Services\SaleRefunds;
 use App\Support\PaymentMethodGroup;
 use App\Support\PaymentMethodName;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
@@ -84,7 +85,7 @@ class PrintController extends Controller
         $user = Auth::user();
         abort_if($user->isRestrictedToOwnBranch() && $sale->branch_id !== $user->branch_id, 403, 'No tienes acceso a este recibo.');
 
-        $sale->load(['branch', 'client', 'seller', 'saleProducts.product']);
+        $sale->load(['branch', 'client', 'seller', 'saleProducts.product', 'creditSale']);
         $returned = (float) SaleReturnProduct::query()
             ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_products.sale_return_id')
             ->where('sale_returns.sale_id', $sale->id)
@@ -99,7 +100,7 @@ class PrintController extends Controller
         $printer = $this->createPrinter($connector);
 
         try {
-            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned, $this->electronicDocument(fn () => $this->invoices()->billOf($sale)));
+            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned, $this->electronicDocument(fn () => $this->invoices()->billOf($sale)), $sale->creditSale?->statement());
         } finally {
             $bytes = $connector->getData();
             $printer->close();
@@ -204,8 +205,8 @@ class PrintController extends Controller
             $p->setJustification(Printer::JUSTIFY_LEFT);
 
             $tz = 'America/Bogota';
-            $openedAt = \Carbon\Carbon::parse($session->opened_at)->setTimezone($tz);
-            $closedAt = $session->closed_at ? \Carbon\Carbon::parse($session->closed_at)->setTimezone($tz) : null;
+            $openedAt = Carbon::parse($session->opened_at)->setTimezone($tz);
+            $closedAt = $session->closed_at ? Carbon::parse($session->closed_at)->setTimezone($tz) : null;
 
             $p->setEmphasis(true);
             $p->text('Turno:   ');
@@ -1054,8 +1055,9 @@ class PrintController extends Controller
      * Generate a complete sale receipt on the given Printer.
      *
      * @param  float  $returned  money given back on the sale's returns, printed on a reprint
+     * @param  array<string, mixed>|null  $credit  the statement of the credit the sale belongs to (CreditSale::statement())
      */
-    private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = [], float $returned = 0.0, ?ElectronicDocument $electronic = null): void
+    private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = [], float $returned = 0.0, ?ElectronicDocument $electronic = null, ?array $credit = null): void
     {
         $cfg = array_merge(BusinessSetting::TICKET_DEFAULTS, $config);
 
@@ -1169,6 +1171,10 @@ class PrintController extends Controller
             if ($change > 0) {
                 $this->printTotalRow($p, 'Cambio:', $this->formatMoney($change), $cols);
             }
+        }
+
+        if ($credit !== null) {
+            $this->printCreditStatement($p, $credit, (float) $sale->total, $cols);
         }
 
         if ($sale->notes) {
@@ -1412,6 +1418,49 @@ class PrintController extends Controller
             $p->text($data."\n");
         } catch (\Throwable $e) {
             \Log::warning('printBarcodeBitmap failed: '.$e->getMessage(), ['data' => $data]);
+        }
+    }
+
+    /**
+     * What a credit sale owes after its payments: each abono (the last ones when there are many), what was paid, the
+     * balance and the agreed date. Every amount is a row of its own so it fits 32 and 48 columns alike.
+     *
+     * @param  array<string, mixed>  $credit  CreditSale::statement()
+     */
+    private function printCreditStatement(Printer $p, array $credit, float $saleTotal, int $cols): void
+    {
+        $sep = str_repeat('-', $cols);
+        $shown = 6;
+        $payments = $credit['payments'];
+
+        $p->text($sep."\n");
+        $p->setEmphasis(true);
+        $p->text($this->truncate('Crédito '.$credit['code'], $cols)."\n");
+        $p->setEmphasis(false);
+
+        if (abs($credit['total'] - $saleTotal) >= 1) {
+            $this->printTotalRow($p, 'Total crédito:', $this->formatMoney($credit['total']), $cols);
+        }
+
+        $omitted = array_slice($payments, 0, max(0, count($payments) - $shown));
+        if ($omitted !== []) {
+            $this->printTotalRow($p, 'Anteriores ('.count($omitted).'):', $this->formatMoney(array_sum(array_column($omitted, 'amount'))), $cols);
+        }
+
+        foreach (array_slice($payments, -$shown) as $payment) {
+            $label = Carbon::parse($payment['date'])->format('d/m/y').' '.PaymentMethodName::of($payment['method']);
+            $this->printTotalRow($p, $label, $this->formatMoney($payment['amount']), $cols);
+        }
+
+        $this->printTotalRow($p, 'Abonado:', $this->formatMoney($credit['paid']), $cols);
+        $p->setEmphasis(true);
+        $this->printTotalRow($p, 'Saldo:', $this->formatMoney($credit['balance']), $cols);
+        $p->setEmphasis(false);
+
+        if ($credit['status'] === CreditSale::STATUS_CANCELLED) {
+            $p->text("Crédito cancelado\n");
+        } elseif ($credit['due_date'] !== null && $credit['balance'] > 0) {
+            $this->printTotalRow($p, 'Fecha límite:', Carbon::parse($credit['due_date'])->format('d/m/Y'), $cols);
         }
     }
 

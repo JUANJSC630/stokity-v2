@@ -663,6 +663,10 @@ class ProductController extends Controller
                 default => $previousStock,
             };
 
+            if ($held = $this->batches->withdrawalError($locked, $newStock)) {
+                throw ValidationException::withMessages(['stock' => $held]);
+            }
+
             $quantity = match ($request->operation) {
                 'add' => $request->stock,
                 'subtract' => $previousStock - $newStock,
@@ -900,12 +904,21 @@ class ProductController extends Controller
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$q.'%'])
             ->orderBy('name')
             ->limit(max(50, count($ids)))
-            ->get(['id', 'name', 'code', 'sale_price', 'stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price', 'discount_percent', 'discount_ends_on'])
+            ->get(['id', 'name', 'code', 'sale_price', 'stock', 'reserved_stock', 'image', 'tax', 'category_id', 'branch_id', 'type', 'variable_price', 'discount_percent', 'discount_ends_on'])
             ->each->withSalePromotion();
 
         if ($this->expiry->enabled() || $this->batches->blocksExpired()) {
             $this->attachExpiry($products);
         }
+
+        $products->each(function (Product $product): void {
+            $product->setAttribute('available_stock', $product->isService() ? null : BatchLedger::netOfReserved(
+                (int) ($product->expiry['sellable_stock'] ?? $product->stock),
+                $product,
+            ));
+            $product->setAttribute('held_stock', $product->heldByCredits());
+            $product->makeHidden('reserved_stock');
+        });
 
         if ($this->presentations->enabled()) {
             foreach ($products as $product) {

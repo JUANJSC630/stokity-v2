@@ -135,6 +135,43 @@ class BatchLedger
     }
 
     /**
+     * What a sale may take right now: the sellable units minus those that credits in "Reservado" hold for their
+     * client. The single answer for the POS, quotes and credits.
+     */
+    public function available(Product $product): int
+    {
+        return self::netOfReserved($this->sellable($product), $product);
+    }
+
+    /**
+     * Why the stock of a locked product cannot go down to $newStock: it would leave fewer sellable units than credits in
+     * "Reservado" hold. Units that could never be sold (expired lots) may always go, so writing them off is allowed
+     * while the good units cover what is held, or when the withdrawal takes no good unit.
+     */
+    public function withdrawalError(Product $locked, int $newStock): ?string
+    {
+        $held = (int) $locked->reserved_stock;
+        if ($held <= 0 || $newStock >= $locked->stock || $locked->isService()) {
+            return null;
+        }
+
+        $after = clone $locked;
+        $after->stock = $newStock;
+        $sellableAfter = $this->sellable($after);
+
+        if ($sellableAfter >= $held || $sellableAfter >= $this->sellable($locked)) {
+            return null;
+        }
+
+        return StockMovement::heldByCreditsMessage($newStock, $held);
+    }
+
+    public static function netOfReserved(int $sellable, Product $product): int
+    {
+        return max(0, $sellable - $product->heldByCredits());
+    }
+
+    /**
      * Expired units the lots will hold once reconciled with the stock: when
      * lots add up to more than the stock (it went down while the module was
      * off), reconcile() takes the excess from the lots that expire first —
@@ -176,7 +213,9 @@ class BatchLedger
 
         if ($quantity > $sellable) {
             throw new \RuntimeException(
-                "{$product->name}: solo hay ".max(0, $sellable).' sin vencer. Las unidades de lotes vencidos no se pueden vender.'
+                $expired->sum('quantity_remaining') > 0
+                    ? "{$product->name}: solo hay ".max(0, $sellable).' sin vencer. Las unidades de lotes vencidos no se pueden vender.'
+                    : $product->insufficientStockMessage(max(0, $sellable), mentionHeld: false)
             );
         }
 

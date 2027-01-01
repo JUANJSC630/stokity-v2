@@ -27,6 +27,7 @@ class StockMovementController extends Controller
         private StockMovementService $stockMovements,
         private LotIntake $lotIntake,
         private PresentationService $presentations,
+        private BatchLedger $ledger,
     ) {}
 
     /**
@@ -191,6 +192,10 @@ class StockMovementController extends Controller
                 'adjustment' => $quantity,
                 default => $previousStock,
             };
+
+            if ($held = $this->ledger->withdrawalError($locked, $newStock)) {
+                throw ValidationException::withMessages(['quantity' => $held]);
+            }
 
             $supplierId = $request->supplier_id ? (int) $request->supplier_id : null;
 

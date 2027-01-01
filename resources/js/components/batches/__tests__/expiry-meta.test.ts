@@ -31,3 +31,20 @@ describe('sellableStock', () => {
         ).toBe(8);
     });
 });
+
+describe('sellableStock with credits in Reservado', () => {
+    it('prefers the units the server says are free over the stock and the lots', () => {
+        expect(sellableStock({ stock: 10, available_stock: 4 })).toBe(4);
+        expect(
+            sellableStock({
+                stock: 10,
+                available_stock: 0,
+                expiry: { band: 'green', days: 90, next_batch: 'B', next_band: 'green', next_days: 90, expired_units: 0, sellable_stock: 10 },
+            }),
+        ).toBe(0);
+    });
+
+    it('falls back to the plain stock for a product the server did not net', () => {
+        expect(sellableStock({ stock: 7, available_stock: null })).toBe(7);
+    });
+});

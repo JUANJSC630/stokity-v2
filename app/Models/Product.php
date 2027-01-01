@@ -401,13 +401,51 @@ class Product extends Model
         return $this;
     }
 
+    /**
+     * Locks the rows of these products in id order, whatever order the request lists them in, so two requests that
+     * share products never wait on each other in opposite order.
+     *
+     * @param  array<int, int|string>  $ids
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
+    public static function lockInOrder(array $ids): \Illuminate\Database\Eloquent\Collection
+    {
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+
+        return static::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+    }
+
     public function availableStock(): int
     {
         if ($this->isService()) {
             return PHP_INT_MAX;
         }
 
-        return max(0, $this->stock - ($this->reserved_stock ?? 0));
+        return max(0, $this->stock - $this->heldByCredits());
+    }
+
+    /**
+     * Units that credits in "Reservado" hold, never more than the shelf has.
+     */
+    public function heldByCredits(): int
+    {
+        return $this->isService() ? 0 : min($this->stock, max(0, (int) $this->reserved_stock));
+    }
+
+    /**
+     * " (2 unidades apartadas en créditos reservados)", or nothing when no credit holds units.
+     */
+    public function heldNote(): string
+    {
+        $held = $this->heldByCredits();
+
+        return $held > 0 ? " ({$held} ".($held === 1 ? 'unidad apartada' : 'unidades apartadas').' en créditos reservados)' : '';
+    }
+
+    public function insufficientStockMessage(int $available, bool $mentionHeld = true): string
+    {
+        return "Stock insuficiente para {$this->name}. Disponible: {$available}".($mentionHeld ? $this->heldNote() : '');
     }
 
     public function isLowStock(): bool

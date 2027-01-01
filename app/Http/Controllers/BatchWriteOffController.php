@@ -56,6 +56,10 @@ class BatchWriteOffController extends Controller
                 ]);
             }
 
+            if ($held = $this->ledger->withdrawalError($locked, $locked->stock - $quantity)) {
+                throw ValidationException::withMessages(['quantity' => $held]);
+            }
+
             $previousStock = $locked->stock;
             $locked->stock -= $quantity;
             $locked->save();

@@ -116,9 +116,36 @@ class CreditSale extends Model
         return $this->hasMany(CreditSaleItem::class);
     }
 
+    /**
+     * @return HasMany<CreditPayment, $this>
+     */
     public function payments(): HasMany
     {
         return $this->hasMany(CreditPayment::class);
+    }
+
+    /**
+     * What the client has paid and still owes, as the ticket and the sale screen show it.
+     *
+     * @return array{code: string, status: string, total: float, paid: float, balance: float, due_date: string|null, payments: list<array{id: int, amount: float, method: string, date: string}>}
+     */
+    public function statement(): array
+    {
+        return [
+            'code' => $this->code,
+            'status' => $this->status,
+            'total' => (float) $this->total_amount,
+            'paid' => (float) $this->amount_paid,
+            'balance' => (float) $this->balance,
+            'due_date' => $this->due_date?->toDateString(),
+            'payments' => $this->payments()->orderBy('payment_date')->orderBy('id')->get()
+                ->map(fn (CreditPayment $payment) => [
+                    'id' => $payment->id,
+                    'amount' => (float) $payment->amount,
+                    'method' => $payment->payment_method,
+                    'date' => $payment->payment_date->setTimezone('America/Bogota')->toDateString(),
+                ])->all(),
+        ];
     }
 
     // --- Business logic ---

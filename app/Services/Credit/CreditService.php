@@ -46,7 +46,7 @@ class CreditService
 
         return LockedTransaction::run(function () use ($data, $items, $user, $strategy) {
             // Validate stock availability
-            $this->validateStock($items, $strategy->reservesStock());
+            $this->validateStock($items);
 
             // Calculate total
             $totalAmount = collect($items)->sum('subtotal');
@@ -190,7 +190,7 @@ class CreditService
     /**
      * Validate that there is enough stock for the requested items.
      */
-    private function validateStock(array $items, bool $checkReserved): void
+    private function validateStock(array $items): void
     {
         // One check per product: two lines of the same product must not each
         // pass against the same available units.
@@ -199,22 +199,24 @@ class CreditService
             $quantities[$item['product_id']] = ($quantities[$item['product_id']] ?? 0) + $item['quantity'];
         }
 
+        ksort($quantities);
+        $products = Product::lockInOrder(array_keys($quantities))->keyBy('id');
+
         foreach ($quantities as $productId => $quantity) {
-            $item = ['product_id' => $productId, 'quantity' => $quantity];
-            $product = Product::find($item['product_id']);
+            $product = $products->get($productId);
             if (! $product || $product->isService()) {
                 continue;
             }
 
             // Without the optional "batches" module (or its block_expired
             // option) sellable() is the plain stock and runs no query.
-            $sellable = app(BatchLedger::class)->sellable($product);
-            $available = $checkReserved ? max(0, $sellable - ($product->reserved_stock ?? 0)) : $sellable;
+            $ledger = app(BatchLedger::class);
+            $available = $ledger->available($product);
 
-            if ($available < $item['quantity']) {
+            if ($available < $quantity) {
                 throw new \RuntimeException(
-                    "Stock insuficiente para {$product->name}. Disponible: {$available}"
-                    .($sellable < $product->stock ? ' (sin contar unidades vencidas)' : '')
+                    $product->insufficientStockMessage($available)
+                    .($ledger->sellable($product) < $product->stock ? ' (sin contar unidades vencidas)' : '')
                 );
             }
         }

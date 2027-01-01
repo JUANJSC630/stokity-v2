@@ -296,10 +296,22 @@ export interface ProductDrugInfo {
     sanitary_registration: string | null;
 }
 
+/** What the client has paid and still owes on the credit a sale belongs to (the same figures as its ticket). */
+export interface CreditStatement {
+    code: string;
+    status: CreditStatus;
+    total: number;
+    paid: number;
+    balance: number;
+    due_date: string | null;
+    payments: Array<{ id: number; amount: number; method: string; date: string }>;
+}
+
 export interface Sale {
     id: number;
     branch_id: number;
     credit_sale_id?: number | null;
+    credit?: CreditStatement | null;
     code: string;
     client_id: number;
     seller_id: number;

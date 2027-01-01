@@ -34,8 +34,10 @@ class DeferredSaleStrategy implements CreditStrategyInterface
 
     public function handleStockOnCreate(CreditSale $credit, User $user): void
     {
-        foreach ($credit->items as $item) {
-            $product = Product::lockForUpdate()->find($item->product_id);
+        $products = Product::lockInOrder($credit->items->pluck('product_id')->all())->keyBy('id');
+
+        foreach ($credit->items->sortBy('product_id') as $item) {
+            $product = $products->get($item->product_id);
             if ($product && ! $product->isService()) {
                 $product->reserved_stock += $item->quantity;
                 $product->save();
@@ -50,6 +52,8 @@ class DeferredSaleStrategy implements CreditStrategyInterface
             $credit->items->pluck('product_id')->all(),
             'este abono completaría la entrega sin fórmula médica. Cancela el separado y véndelo desde el punto de venta.',
         );
+
+        $this->assertStockCovers($credit);
 
         // Generate sale code
         do {
@@ -133,11 +137,31 @@ class DeferredSaleStrategy implements CreditStrategyInterface
         $credit->save();
     }
 
+    /**
+     * Nothing is written until every line can be delivered: the shelf must hold what the credit holds.
+     *
+     * @throws \RuntimeException
+     */
+    private function assertStockCovers(CreditSale $credit): void
+    {
+        $quantities = $credit->items->groupBy('product_id')->map(fn ($lines) => (int) $lines->sum('quantity'))->sortKeys();
+        $products = Product::lockInOrder($quantities->keys()->all())->keyBy('id');
+
+        foreach ($quantities as $productId => $quantity) {
+            $product = $products->get($productId);
+            if ($product && ! $product->isService() && $product->stock < $quantity) {
+                throw new \RuntimeException($product->insufficientStockMessage($product->stock, mentionHeld: false));
+            }
+        }
+    }
+
     public function handleCancellation(CreditSale $credit, User $user): void
     {
         // Release reserved stock
+        $products = Product::lockInOrder($credit->items->pluck('product_id')->all())->keyBy('id');
+
         foreach ($credit->items as $item) {
-            $product = Product::lockForUpdate()->find($item->product_id);
+            $product = $products->get($item->product_id);
             if ($product && ! $product->isService()) {
                 $product->reserved_stock = max(0, $product->reserved_stock - $item->quantity);
                 $product->save();

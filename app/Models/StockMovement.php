@@ -129,6 +129,11 @@ class StockMovement extends Model
             : 'No puedes retirar unidades: el producto no tiene stock.';
     }
 
+    public static function heldByCreditsMessage(int $newStock, int $held): string
+    {
+        return "No se puede dejar el stock en {$newStock}: hay {$held} ".($held === 1 ? 'unidad apartada' : 'unidades apartadas').' en créditos; cancela o entrega esos créditos antes.';
+    }
+
     /**
      * Get the movement type label.
      */
