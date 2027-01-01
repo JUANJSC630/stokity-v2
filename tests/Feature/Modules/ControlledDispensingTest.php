@@ -290,13 +290,15 @@ describe('the register', function () {
             ->and($csv(['search' => 'nada']))->not->toContain('Tramadol');
     });
 
-    it('needs its own permission, which only the Administrador has from the start', function () {
-        foreach ([DefaultRoleProvisioner::ENCARGADO, DefaultRoleProvisioner::VENDEDOR] as $name) {
-            $user = dispensingUser([]);
-            inWorld(fn () => $user->syncRoles($name));
-            $this->actingAs($user)->get(route('controlled-drugs.register'))->assertForbidden();
-            $this->actingAs($user)->get(route('controlled-drugs.register.export'))->assertForbidden();
-        }
+    it('needs its own permission, which Administrador and Encargado have from the start and Vendedor does not', function () {
+        $user = dispensingUser([]);
+        inWorld(fn () => $user->syncRoles(DefaultRoleProvisioner::VENDEDOR));
+        $this->actingAs($user)->get(route('controlled-drugs.register'))->assertForbidden();
+        $this->actingAs($user)->get(route('controlled-drugs.register.export'))->assertForbidden();
+
+        $manager = dispensingUser([]);
+        inWorld(fn () => $manager->syncRoles(DefaultRoleProvisioner::ENCARGADO));
+        $this->actingAs($manager)->get(route('controlled-drugs.register'))->assertOk();
 
         $this->actingAs(dispensingUser(['controlled_drugs.view_register']))->get(route('controlled-drugs.register'))->assertOk();
     });
@@ -355,6 +357,7 @@ describe('without the module', function () {
 it('gives the permission to the existing Administrador roles only, without undoing their changes', function () {
     $permissions = fn (string $role) => inWorld(fn () => Role::where('tenant_id', $this->world['tenant']->id)->where('name', $role)->firstOrFail()->permissions()->pluck('name'));
     inWorld(fn () => Role::where('tenant_id', $this->world['tenant']->id)->where('name', 'Administrador')->firstOrFail()->revokePermissionTo(['controlled_drugs.view_register', 'expenses.view']));
+    inWorld(fn () => Role::where('tenant_id', $this->world['tenant']->id)->where('name', 'Encargado')->firstOrFail()->revokePermissionTo('controlled_drugs.view_register'));
 
     $migration = require collect(glob(database_path('migrations/*grant_controlled_register_permission_to_administrators.php')))->sole();
     $migration->up();

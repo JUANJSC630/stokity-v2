@@ -127,7 +127,7 @@ describe('a credit in Reservado holds its units', function () {
         expect($credit->fresh()->status)->toBe(CreditSale::STATUS_COMPLETED)
             ->and($this->product->fresh()->only(['stock', 'reserved_stock']))->toBe(['stock' => 0, 'reserved_stock' => 0])
             ->and(Sale::where('credit_sale_id', $credit->id)->count())->toBe(1)
-            ->and(StockMovement::where('product_id', $this->product->id)->where('type', 'out')->sum('quantity'))->toBe(6);
+            ->and(StockMovement::where('product_id', $this->product->id)->where('type', 'out')->sum('quantity'))->toEqual(6);
     });
 
     it('delivers a held credit even while other free units are sold', function () {
@@ -221,7 +221,7 @@ describe('a credit in Reservado holds its units', function () {
                 $recording = true;
             });
             DB::listen(function ($query) use (&$recording, &$ids) {
-                if ($recording && preg_match('/from "products" where "id" in \(([^)]*)\)/', $query->sql) && str_contains($query->sql, 'order by "id"')) {
+                if ($recording && preg_match('/from ["`]products["`] where ["`]id["`] in \(([^)]*)\)/', $query->sql) && preg_match('/order by ["`]id["`]/', $query->sql)) {
                     $ids[] = $query->bindings;
                 }
             });
@@ -242,7 +242,7 @@ describe('a credit in Reservado holds its units', function () {
 
         expect($creditLocks)->not->toBeEmpty()->and($saleLocks)->not->toBeEmpty();
         foreach ([...$creditLocks, ...$saleLocks] as $bindings) {
-            expect($bindings)->toBe([$low->id, $high->id]);
+            expect(array_map('intval', $bindings))->toBe([$low->id, $high->id]);
         }
     });
 });

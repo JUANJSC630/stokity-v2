@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\VatTreatment;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\InvalidatesReportCache;
 use App\Services\Commissions\CommissionService;
 use App\Tenancy\TenantManager;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -27,7 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class SaleProduct extends Model
 {
-    use BelongsToTenant, HasFactory;
+    use BelongsToTenant, HasFactory, InvalidatesReportCache;
 
     /**
      * Every path that sells (POS, quotes completed, credit sales) creates its lines here, so the commission of a

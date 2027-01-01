@@ -324,13 +324,15 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
 
                 {countsIncome ? (
                     <IncomeNote>
-                        Ingresos Totales suma las ventas completadas y los abonos de crédito; una venta a crédito no suma por sí sola. No resta las
-                        devoluciones{refunded > 0 ? ` del período (${formatCurrency(refunded)})` : ''}: los ingresos después de devoluciones están en
-                        Finanzas.
+                        Ingresos Totales suma las ventas completadas (también las que luego se devolvieron) y los abonos de crédito; una venta a
+                        crédito no suma por sí sola. No resta las devoluciones{refunded > 0 ? ` del período (${formatCurrency(refunded)})` : ''}:
+                        Ingresos Totales menos devoluciones es lo que muestra Finanzas como ingresos netos.
                     </IncomeNote>
                 ) : (
                     <IncomeNote>
-                        Con estos filtros se cuentan solo las ventas, también las que fueron a crédito, sin sumar abonos ni restar devoluciones.
+                        Con estos filtros se cuentan solo las ventas, también las que fueron a crédito, sin sumar abonos ni restar devoluciones. Una
+                        venta devuelta por completo figura como cancelada si filtras por ese estado, y como completada (ingreso de su día) en el
+                        reporte sin filtros.
                     </IncomeNote>
                 )}
 
@@ -357,7 +359,10 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
 
                     <TabsContent value="overview">
                         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                            <Section title="Productos Más Vendidos" description="Top productos por volumen de ventas">
+                            <Section
+                                title="Productos Más Vendidos"
+                                description="Top productos por unidades; cuenta lo vendido, incluidas las ventas a crédito"
+                            >
                                 <RankList>
                                     {dashboardData.top_products.slice(0, 5).map((product) => (
                                         <RankRow
@@ -391,7 +396,10 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                     </TabsContent>
 
                     <TabsContent value="products">
-                        <Section title="Productos Más Vendidos" description="Top 20 productos con mayor volumen de ventas">
+                        <Section
+                            title="Productos Más Vendidos"
+                            description="Top 20 productos por unidades; cuenta lo vendido, incluidas las ventas a crédito"
+                        >
                             <RankList>
                                 {dashboardData.top_products.map((product) => (
                                     <RankRow
@@ -424,7 +432,10 @@ export default function ReportsIndex({ dashboardData, filters, branches, categor
                     </TabsContent>
 
                     <TabsContent value="sellers">
-                        <Section title="Vendedores" description="Lo que vendió cada persona, incluidas las ventas a crédito y sin contar abonos">
+                        <Section
+                            title="Vendedores"
+                            description="Ingresos de cada persona: sus ventas, y las ventas a crédito que dio suman por sus abonos"
+                        >
                             <RankList>
                                 {dashboardData.sales_by_seller.map((seller) => (
                                     <RankRow

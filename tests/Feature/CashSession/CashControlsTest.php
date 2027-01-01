@@ -123,17 +123,17 @@ describe('withdrawals above the cash in the drawer', function () {
 });
 
 describe('drawers of other people', function () {
-    it('lists the open ones to who can close any, and never the closed ones', function () {
+    it('lists those of its own branch to who can close any and review them, never those of another branch', function () {
         controlsSession($this->admin, ['status' => 'closed', 'closed_at' => now()]);
         controlsSession(vendedorUser(Branch::factory()->create()));
 
         $this->actingAs($this->manager)->get(route('cash-sessions.index'))
-            ->assertInertia(fn ($page) => $page->where('sessions.total', 1)->where('sessions.data.0.id', $this->session->id));
+            ->assertInertia(fn ($page) => $page->where('sessions.total', 2));
         $this->actingAs($this->manager)->get(route('cash-sessions.show', $this->session))
             ->assertOk()->assertInertia(fn ($page) => $page->where('canClose', true));
 
         $this->session->update(['status' => 'closed', 'closed_at' => now(), 'closed_by_user_id' => $this->seller->id]);
-        $this->actingAs($this->manager)->get(route('cash-sessions.show', $this->session))->assertForbidden();
+        $this->actingAs($this->manager)->get(route('cash-sessions.show', $this->session))->assertOk();
     });
 
     it('closes one of them and still sees its result', function () {
@@ -186,7 +186,7 @@ describe('what the drawer count says about other methods', function () {
         expect($this->session->fresh())
             ->total_sales_transfer->toEqual(1200)
             ->total_sales_other->toEqual(0)
-            ->total_sales_card->toEqual(21800)
+            ->total_sales_card->toEqual(20000)
             ->discrepancy->toEqual(0);
     });
 
@@ -219,6 +219,7 @@ describe('what the drawer count says about other methods', function () {
         $ticket = base64_decode($this->actingAs($this->admin)->get("/print/cash-session/{$this->session->id}")->json('data'));
 
         expect($ticket)->toContain('Tarjeta')->toContain('21.800')->toContain('- Dev. tarjeta:')->toContain('1.800')
+            ->toContain('OTROS METODOS (NETO)')->toContain('20.000')
             ->toContain('ABONOS')->toContain('3.000');
     });
 });

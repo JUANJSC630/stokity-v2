@@ -173,6 +173,7 @@ class ProductController extends Controller
                 ? Supplier::whereIn('branch_id', $branches->pluck('id'))->where('status', true)->orderBy('name')->get(['id', 'name', 'nit', 'branch_id'])
                 : [],
             'userBranchId' => $user->branch_id,
+            'lotExpiryRequired' => $this->lotIntake->expiryRequired(),
             ...$this->presentationProps(),
         ]);
     }
@@ -210,7 +211,7 @@ class ProductController extends Controller
 
         $validated['purchase_price'] ??= 0;
         $suppliers = $this->pullSuppliers($validated);
-        $lot = $validated['stock'] > 0 ? $this->lotIntake->receipt($request) : null;
+        $lot = $this->lotIntake->recordsOpeningLot($validated['type'] ?? null, $validated['stock']) ? $this->lotIntake->receipt($request) : null;
         unset($validated['batch_number'], $validated['expires_at'], $validated['confirm_lot']);
 
         if ($request->hasFile('image')) {

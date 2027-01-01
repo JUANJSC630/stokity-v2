@@ -352,4 +352,60 @@ describe('the medicine sheet from the POS search', () => {
 
         expect(screen.getByText('Alt + I')).toBeInTheDocument();
     });
+
+    it('opens the sheet of the row the arrows highlighted, and of the new row after the list changed', async () => {
+        const second = {
+            ...base,
+            id: 403,
+            name: 'Aspirina 100',
+            code: 'ASP-1',
+            drug_info: { active_ingredients: 'Ácido acetilsalicílico', concentration: '100 mg' },
+        };
+        const third = {
+            ...base,
+            id: 404,
+            name: 'Loratadina 10',
+            code: 'LOR-1',
+            drug_info: { active_ingredients: 'Loratadina', concentration: '10 mg' },
+        };
+        vi.mocked(fetch).mockImplementation((async (url: string) => {
+            const u = String(url);
+            if (u.includes('payment-methods')) return answer(methods);
+            if (u.includes('drug-sheet')) return answer(sheet);
+            const q = new URL(u, 'http://localhost').searchParams.get('q');
+            return answer(q === 'lor' ? [third] : [advil, second]);
+        }) as never);
+        renderPos();
+        search('ibu');
+        await screen.findByRole('button', { name: /Agregar Aspirina 100/ }, { timeout: 2000 });
+        const box = screen.getByLabelText('Buscar producto');
+        box.focus();
+
+        fireEvent.keyDown(box, { key: 'ArrowDown' });
+        fireEvent.keyDown(window, { key: 'i', code: 'KeyI', altKey: true });
+        await screen.findByRole('dialog');
+        expect(
+            vi
+                .mocked(fetch)
+                .mock.calls.filter(([url]) => String(url).includes('drug-sheet'))
+                .map(([url]) => url),
+        ).toEqual(['/pos.drug-sheet/403']);
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+        search('lor');
+        await screen.findByRole('button', { name: /Agregar Loratadina 10/ }, { timeout: 2000 });
+        await waitFor(() => expect(screen.queryByRole('button', { name: /Agregar Aspirina 100/ })).toBeNull());
+        box.focus();
+        fireEvent.keyDown(window, { key: 'i', code: 'KeyI', altKey: true });
+
+        await waitFor(() =>
+            expect(
+                vi
+                    .mocked(fetch)
+                    .mock.calls.filter(([url]) => String(url).includes('drug-sheet'))
+                    .map(([url]) => url),
+            ).toEqual(['/pos.drug-sheet/403', '/pos.drug-sheet/404']),
+        );
+    });
 });
