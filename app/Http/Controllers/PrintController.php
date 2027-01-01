@@ -12,6 +12,7 @@ use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnProduct;
 use App\Services\CashSessionTotals;
+use App\Services\ControlledDispensingService;
 use App\Services\Einvoicing\ElectronicInvoiceService;
 use App\Services\Printing\PrintProfile;
 use App\Services\RemoteImageFetcher;
@@ -100,7 +101,7 @@ class PrintController extends Controller
         $printer = $this->createPrinter($connector);
 
         try {
-            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned, $this->electronicDocument(fn () => $this->invoices()->billOf($sale)), $sale->creditSale?->statement());
+            $this->printReceipt($printer, $sale, $business, $charsPerLine, $config, $returned, $this->electronicDocument(fn () => $this->invoices()->billOf($sale)), $sale->creditSale?->statement(), app(ControlledDispensingService::class)->ticketLines($sale, $user));
         } finally {
             $bytes = $connector->getData();
             $printer->close();
@@ -1056,8 +1057,9 @@ class PrintController extends Controller
      *
      * @param  float  $returned  money given back on the sale's returns, printed on a reprint
      * @param  array<string, mixed>|null  $credit  the statement of the credit the sale belongs to (CreditSale::statement())
+     * @param  array<int, list<string>>  $controlled  what each controlled line says (ControlledDispensingService::ticketLines), by sale line id
      */
-    private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = [], float $returned = 0.0, ?ElectronicDocument $electronic = null, ?array $credit = null): void
+    private function printReceipt(Printer $p, object $sale, BusinessSetting $biz, int $cols, array $config = [], float $returned = 0.0, ?ElectronicDocument $electronic = null, ?array $credit = null, array $controlled = []): void
     {
         $cfg = array_merge(BusinessSetting::TICKET_DEFAULTS, $config);
 
@@ -1126,6 +1128,9 @@ class PrintController extends Controller
                 $cols,
                 $item->list_price !== null ? (float) $item->list_price : null,
             );
+            if (isset($item->id, $controlled[$item->id])) {
+                $this->printControlledLine($p, $controlled[$item->id], $cols);
+            }
         }
 
         $p->text($sep."\n");
@@ -1502,6 +1507,21 @@ class PrintController extends Controller
         if ($listPrice !== null && $listPrice > $unitPrice && $unitPrice >= 0) {
             $percent = rtrim(rtrim(number_format((1 - $unitPrice / $listPrice) * 100, 1, ',', '.'), '0'), ',');
             $p->text($this->truncate("  Dcto {$percent} % (antes ".$this->formatMoney($listPrice).')', $cols)."\n");
+        }
+    }
+
+    /**
+     * Under a controlled product: its prescription and lot lines, wrapped to the paper and never shortened, since what
+     * identifies a prescription or a lot must be read whole.
+     *
+     * @param  list<string>  $lines
+     */
+    private function printControlledLine(Printer $p, array $lines, int $cols): void
+    {
+        foreach ($lines as $line) {
+            foreach ($this->wrapLines($this->stripControlBytes($line), $cols - 2, PHP_INT_MAX) as $piece) {
+                $p->text('  '.$piece."\n");
+            }
         }
     }
 

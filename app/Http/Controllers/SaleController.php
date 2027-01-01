@@ -679,7 +679,7 @@ class SaleController extends Controller
         $business = \App\Models\BusinessSetting::getSettings();
 
         return Inertia::render('sales/show', [
-            'sale' => $this->buildSaleData($sale),
+            'sale' => $this->buildSaleData($sale, $user),
             'businessName' => $business->name,
             'businessNit' => $business->nit,
             'businessAddress' => $business->address,
@@ -868,7 +868,7 @@ class SaleController extends Controller
         $business = \App\Models\BusinessSetting::getSettings();
 
         return Inertia::render('sales/show', [
-            'sale' => $this->buildSaleData($sale),
+            'sale' => $this->buildSaleData($sale, $user),
             'deleted' => true,
             'businessName' => $business->name,
             'businessNit' => $business->nit,
@@ -883,9 +883,14 @@ class SaleController extends Controller
     /**
      * Build the serializable sale data array shared by show() and deletedShow().
      * Always includes deleted_at (null for active sales).
+     *
+     * The prescription number and lots of controlled lines follow ControlledDispensingService::ticketLines: only to
+     * whoever reads the register and to the seller of the sale.
      */
-    private function buildSaleData(Sale $sale): array
+    private function buildSaleData(Sale $sale, User $user): array
     {
+        $controlled = $this->dispensings->ticketLines($sale, $user);
+
         return [
             'id' => $sale->id,
             'branch_id' => $sale->branch_id,
@@ -930,6 +935,7 @@ class SaleController extends Controller
                 'price' => $sp->price,
                 'list_price' => $sp->list_price,
                 'subtotal' => $sp->subtotal,
+                'controlled_lines' => $controlled[$sp->id] ?? null,
                 'product' => $sp->product ? [
                     'id' => $sp->product->id,
                     'name' => $sp->product->name,

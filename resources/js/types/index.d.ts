@@ -380,6 +380,8 @@ export interface SaleProduct {
     /** The list price at the time of the sale when the product was sold with its promotion. */
     list_price?: number | null;
     subtotal: number;
+    /** The prescription and lot lines the ticket prints under a controlled product, built by the server; null when there are none or this person may not read them. */
+    controlled_lines?: string[] | null;
     product?: Product | null;
 }
 

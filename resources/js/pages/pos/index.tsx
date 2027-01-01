@@ -10,6 +10,7 @@ import { CashTender } from '@/components/pos/cash-tender';
 import { ClientPicker } from '@/components/pos/client-picker';
 import { ControlledDispensingFields } from '@/components/pos/controlled-dispensing-fields';
 import { CreditSaleDialog } from '@/components/pos/credit-sale-dialog';
+import { DrugSheetPanel, type DrugSheetProduct } from '@/components/pos/drug-sheet-panel';
 import { MobileTabs } from '@/components/pos/mobile-tabs';
 import { PendingQuotesSheet } from '@/components/pos/pending-quotes-sheet';
 import { PrinterWidget } from '@/components/pos/printer-widget';
@@ -346,6 +347,16 @@ export default function PosIndex({
     const [now, setNow] = useState(() => Date.now());
     const [staleSessionDismissed, setStaleSessionDismissed] = useState(() => readStaleSessionDismissed(initialSession?.id));
     const [showShortcuts, setShowShortcuts] = useState(false);
+    const [drugSheetProduct, setDrugSheetProduct] = useState<DrugSheetProduct | null>(null);
+    const [drugSheetOpen, setDrugSheetOpen] = useState(false);
+    const searchAfterSheet = useRef(false);
+    const sheetOpener = useRef<HTMLElement | null>(null);
+    const drugSheetOn = moduleEnabled('drug_info');
+    const openDrugSheet = useCallback((product: Product, opener: HTMLElement | null) => {
+        sheetOpener.current = opener;
+        setDrugSheetProduct({ id: product.id, name: product.name });
+        setDrugSheetOpen(true);
+    }, []);
     const [openingAmount, setOpeningAmount] = useState('');
     const [openingNotes, setOpeningNotes] = useState('');
     const [submittingSession, setSubmittingSession] = useState(false);
@@ -1065,6 +1076,15 @@ export default function PosIndex({
         const tag = (e.target as HTMLElement).tagName;
         const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyI') {
+            const highlighted = resultsRef.current[activeIndexRef.current];
+            if (drugSheetOn && highlighted?.drug_info) {
+                e.preventDefault();
+                openDrugSheet(highlighted, searchRef.current);
+            }
+            return;
+        }
+
         if (e.key === '/' && !isInput) {
             e.preventDefault();
             searchRef.current?.focus();
@@ -1550,6 +1570,7 @@ export default function PosIndex({
                             activeIndex={activeIndex}
                             onActiveIndexChange={setActiveIndex}
                             onAdd={addToCart}
+                            onOpenDrugSheet={drugSheetOn ? (product, opener) => openDrugSheet(product, opener) : undefined}
                             scanner={
                                 <ScanButton
                                     mode="continuous"
@@ -1879,6 +1900,23 @@ export default function PosIndex({
                 onDelete={async (quote) => {
                     const accepted = await confirm({ title: '¿Eliminar esta cotización?', confirmLabel: 'Eliminar' });
                     if (accepted) deletePendingSale(quote.id);
+                }}
+            />
+            <DrugSheetPanel
+                product={drugSheetProduct}
+                open={drugSheetOpen}
+                onOpenChange={setDrugSheetOpen}
+                onSearch={(name) => {
+                    searchAfterSheet.current = true;
+                    setDrugSheetOpen(false);
+                    setQuery(name);
+                }}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    const opener = sheetOpener.current;
+                    const target = !searchAfterSheet.current && opener?.isConnected ? opener : searchRef.current;
+                    searchAfterSheet.current = false;
+                    target?.focus();
                 }}
             />
             <CreditSaleDialog

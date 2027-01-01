@@ -1,5 +1,6 @@
 import { Section } from '@/components/sales/form-fields';
 import { formatCurrency } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { type Product, type ProductDrugInfo } from '@/types';
 import { Link } from '@inertiajs/react';
 
@@ -15,23 +16,36 @@ const FIELDS: { key: keyof ProductDrugInfo; label: string }[] = [
     { key: 'sanitary_registration', label: 'Registro sanitario' },
 ];
 
+/** The filled fields of a medicine, one per row. Shared by the product page and the sheet the POS opens. */
+export function DrugInfoList({ drugInfo, className = 'px-5 pb-2' }: { drugInfo?: ProductDrugInfo | null; className?: string }) {
+    const filled = FIELDS.filter(({ key }) => drugInfo?.[key]);
+
+    if (filled.length === 0) {
+        return null;
+    }
+
+    return (
+        <dl className={cn('divide-y divide-border/50', className)}>
+            {filled.map(({ key, label }) => (
+                <div key={key} className="flex items-center justify-between gap-4 py-3">
+                    <dt className="text-sm text-muted-foreground">{label}</dt>
+                    <dd className="text-right text-sm font-medium break-words">{drugInfo?.[key]}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
 /** Medicine data and same-ingredient alternatives (optional "drug_info" module). */
 export function DrugInfoSummary({ drugInfo, sameIngredient }: { drugInfo?: ProductDrugInfo | null; sameIngredient: SameIngredientProduct[] }) {
-    const filled = FIELDS.filter(({ key }) => drugInfo?.[key]);
+    const hasData = FIELDS.some(({ key }) => drugInfo?.[key]);
 
     return (
         <Section title="Ficha del medicamento">
-            {filled.length === 0 ? (
-                <p className="px-5 pb-5 text-sm text-muted-foreground">Sin datos del medicamento. Puedes agregarlos al editar el producto.</p>
+            {hasData ? (
+                <DrugInfoList drugInfo={drugInfo} />
             ) : (
-                <dl className="divide-y divide-border/50 px-5 pb-2">
-                    {filled.map(({ key, label }) => (
-                        <div key={key} className="flex items-center justify-between gap-4 py-3">
-                            <dt className="text-sm text-muted-foreground">{label}</dt>
-                            <dd className="text-right text-sm font-medium break-words">{drugInfo?.[key]}</dd>
-                        </div>
-                    ))}
-                </dl>
+                <p className="px-5 pb-5 text-sm text-muted-foreground">Sin datos del medicamento. Puedes agregarlos al editar el producto.</p>
             )}
             {sameIngredient.length > 0 && (
                 <div className="border-t border-border/50 px-5 py-4">

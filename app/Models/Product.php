@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ProductManufacturing;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\InvalidatesReportCache;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -195,6 +196,18 @@ class Product extends Model
     public function control(): HasOne
     {
         return $this->hasOne(ProductControl::class);
+    }
+
+    /**
+     * The products the POS may offer to a person: the active ones, and for someone limited to a branch, those of their
+     * branch. The one rule of the POS search, of the sheet it opens and of the alternatives that sheet lists.
+     *
+     * @param  Builder<Product>  $query
+     */
+    public function scopeVisibleInPos(Builder $query, User $user): void
+    {
+        $query->where('status', true)
+            ->when($user->isRestrictedToOwnBranch() && $user->branch_id, fn (Builder $branch) => $branch->where('branch_id', $user->branch_id));
     }
 
     /**

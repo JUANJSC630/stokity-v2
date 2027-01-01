@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\Einvoicing\BillPayloadBuilder;
+use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -120,6 +121,53 @@ class ControlledDispensingService
                 'dispensed_at' => now(),
             ]);
         }
+    }
+
+    /**
+     * The lines a ticket prints under each controlled product of a sale: the prescription number, one line per lot the
+     * units left from (as dispensed) and, after a return, how many came back. Nothing of the patient. Built here once, so
+     * the thermal ticket and the one printed from the browser say the same; each only wraps them to its paper.
+     *
+     * A product line has one entry; if a line was registered twice, the latest one that was not annulled speaks.
+     * Empty while the module is off and for whoever may not read them: the prescription number is health data, so only
+     * who reads the register (controlled_drugs.view_register) and the seller of the sale, who hands over the ticket,
+     * get it. Every way out (thermal receipt, sale page, browser ticket) comes through here; the rest of the ticket is
+     * printed as usual.
+     *
+     * @return array<int, list<string>> sale line id => lines
+     */
+    public function ticketLines(Sale $sale, User $user): array
+    {
+        if (! $this->controls->enabled() || ! ($user->can('controlled_drugs.view_register') || $sale->seller_id === $user->id)) {
+            return [];
+        }
+
+        return ControlledDispensing::query()
+            ->where('sale_id', $sale->id)
+            ->whereNull('annulled_at')
+            ->whereNotNull('sale_product_id')
+            ->orderByDesc('id')
+            ->get(['id', 'sale_product_id', 'quantity', 'returned_quantity', 'prescription_number', 'lots'])
+            ->unique('sale_product_id')
+            ->mapWithKeys(fn (ControlledDispensing $entry) => [$entry->sale_product_id => $this->ticketTextOf($entry)])
+            ->all();
+    }
+
+    /** @return list<string> */
+    private function ticketTextOf(ControlledDispensing $entry): array
+    {
+        $lines = ['Fórmula: '.$entry->prescription_number];
+
+        foreach ($entry->lots ?? [] as $lot) {
+            $lines[] = 'Lote: '.$lot['batch_number'].' x'.number_format($lot['quantity'], 0, ',', '.')
+                .($lot['expires_at'] !== null ? ' vence '.Carbon::parse($lot['expires_at'])->format('d/m/y') : '');
+        }
+
+        if ($entry->returned_quantity > 0) {
+            $lines[] = 'Devuelto: '.number_format($entry->returned_quantity, 0, ',', '.').' de '.number_format($entry->quantity, 0, ',', '.');
+        }
+
+        return $lines;
     }
 
     /** Notes on the entry the units of a product that came back. */

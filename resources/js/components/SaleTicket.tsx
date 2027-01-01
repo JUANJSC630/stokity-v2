@@ -58,6 +58,7 @@ interface SaleTicketProps {
             quantity: number;
             price: number;
             subtotal?: number;
+            controlled_lines?: string[] | null;
             product?: { name: string } | null;
         }>;
         net: number;
@@ -228,12 +229,19 @@ const SaleTicket: React.FC<SaleTicketProps> = ({
 
             {/* ── Products ── */}
             {sale.saleProducts.map((sp) => (
-                <div key={sp.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '0 8px', ...mono }}>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sp.product?.name ?? 'Eliminado'}</span>
-                    <span style={{ textAlign: 'right' }}>{sp.quantity}</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(sp.price)}</span>
-                    <span style={{ textAlign: 'right' }}>{fmt(sp.subtotal ?? sp.price * sp.quantity)}</span>
-                </div>
+                <React.Fragment key={sp.id}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '0 8px', ...mono }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sp.product?.name ?? 'Eliminado'}</span>
+                        <span style={{ textAlign: 'right' }}>{sp.quantity}</span>
+                        <span style={{ textAlign: 'right' }}>{fmt(sp.price)}</span>
+                        <span style={{ textAlign: 'right' }}>{fmt(sp.subtotal ?? sp.price * sp.quantity)}</span>
+                    </div>
+                    {sp.controlled_lines?.map((line, index) => (
+                        <div key={index} style={{ ...mono, paddingLeft: '2ch', overflowWrap: 'anywhere' }}>
+                            {line}
+                        </div>
+                    ))}
+                </React.Fragment>
             ))}
 
             <Sep />

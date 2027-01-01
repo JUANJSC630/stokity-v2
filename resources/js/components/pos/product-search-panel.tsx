@@ -5,7 +5,7 @@ import { useOnBrandColor } from '@/hooks/use-on-brand-color';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/types/product';
-import { ImageOff, Keyboard, Plus, Search, ShoppingCart, X } from 'lucide-react';
+import { ImageOff, Info, Keyboard, Plus, Search, ShoppingCart, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 
 interface Category {
@@ -29,6 +29,8 @@ interface ProductSearchPanelProps {
     activeIndex: number;
     onActiveIndexChange: (index: number) => void;
     onAdd: (product: Product) => void;
+    /** Opens the medicine sheet of a result; given only while the "drug_info" module is on. */
+    onOpenDrugSheet?: (product: Product, opener: HTMLElement) => void;
     /** Nothing in the cart yet: the empty state invites to search. */
     cartIsEmpty: boolean;
     showShortcuts: boolean;
@@ -41,6 +43,7 @@ const SHORTCUTS: [string, string][] = [
     ['Buscar producto', '/'],
     ['Moverse entre productos', '↑ ↓'],
     ['Agregar producto resaltado', 'Enter'],
+    ['Ver la ficha del producto resaltado', 'Alt + I'],
     ['Limpiar búsqueda', 'Esc'],
     ['Elegir cliente', 'F2'],
     ['Cambiar método de pago', 'F4'],
@@ -67,6 +70,7 @@ export function ProductSearchPanel({
     activeIndex,
     onActiveIndexChange,
     onAdd,
+    onOpenDrugSheet,
     cartIsEmpty,
     showShortcuts,
     onShowShortcuts,
@@ -185,7 +189,7 @@ export function ProductSearchPanel({
                             </button>
                         </div>
                         <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
-                            {SHORTCUTS.map(([label, key]) => (
+                            {SHORTCUTS.filter(([, key]) => key !== 'Alt + I' || onOpenDrugSheet !== undefined).map(([label, key]) => (
                                 <div key={key} className="flex justify-between">
                                     <span className="text-muted-foreground">{label}</span>
                                     <kbd className="rounded border px-1.5 font-mono">{key}</kbd>
@@ -211,100 +215,116 @@ export function ProductSearchPanel({
                         const isService = product.type === 'servicio';
                         const sellable = sellableStock(product);
                         const outOfStock = !isService && sellable <= 0;
+                        const hasSheet = onOpenDrugSheet !== undefined && Boolean(product.drug_info);
                         return (
-                            <button
+                            <div
                                 key={product.id}
-                                type="button"
-                                onClick={() => onAdd(product)}
                                 onMouseMove={() => index !== activeIndex && onActiveIndexChange(index)}
-                                data-result-index={index}
-                                aria-current={index === activeIndex ? 'true' : undefined}
-                                disabled={outOfStock}
-                                aria-label={`Agregar ${product.name} al carrito, ${formatPrice(product.sale_price)}${product.list_price ? `, con ${Number(product.discount_percent)} % de descuento` : ''}`}
-                                className={cn(
-                                    'flex min-h-[4.5rem] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 active:bg-muted disabled:opacity-50',
-                                    index === activeIndex && 'bg-[var(--brand-primary-soft)]/60',
-                                )}
+                                className={cn('flex items-stretch', index === activeIndex && 'bg-[var(--brand-primary-soft)]/60')}
                             >
-                                {product.image_url ? (
-                                    <img
-                                        src={product.image_url}
-                                        alt=""
-                                        className="size-12 shrink-0 rounded-xl border border-border/60 object-cover"
-                                    />
-                                ) : (
-                                    <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted text-sm font-bold text-muted-foreground">
-                                        {product.name ? product.name.charAt(0).toUpperCase() : <ImageOff className="size-5" aria-hidden="true" />}
-                                    </span>
-                                )}
-                                <span className="min-w-0 flex-1">
-                                    <span className="line-clamp-2 text-[15px] leading-snug font-medium">{product.name}</span>
-                                    <span className="block truncate font-mono text-xs text-muted-foreground">{product.code}</span>
-                                    <ControlPills control={product.control} className="mt-0.5" />
-                                    {product.expiry?.next_batch && product.expiry.next_band && (
-                                        <span className="block text-xs text-muted-foreground">
-                                            Sale del lote {product.expiry.next_batch} ·{' '}
-                                            <span className={`font-semibold ${BAND[product.expiry.next_band].text}`}>
-                                                {daysLabel(product.expiry.next_days).toLowerCase()}
-                                            </span>
-                                        </span>
-                                    )}
-                                    {product.drug_info?.active_ingredients && (
-                                        <span className="block truncate text-xs text-muted-foreground">
-                                            {[product.drug_info.active_ingredients, product.drug_info.concentration].filter(Boolean).join(' · ')}
-                                        </span>
-                                    )}
-                                </span>
-                                <span className="flex shrink-0 flex-col items-end gap-1">
-                                    {product.list_price != null && (
-                                        <span className="flex items-center gap-1.5">
-                                            <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-[11px] font-semibold text-green-800 dark:bg-green-950/40 dark:text-green-300">
-                                                −{Number(product.discount_percent)} %
-                                            </span>
-                                            <s className="text-xs text-muted-foreground tabular-nums">{formatPrice(product.list_price)}</s>
-                                        </span>
-                                    )}
-                                    <span className="text-base font-bold tabular-nums">
-                                        {isService && product.variable_price ? 'A cotizar' : formatPrice(product.sale_price)}
-                                    </span>
-                                    {isService ? (
-                                        <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
-                                            Servicio
-                                        </span>
-                                    ) : (
-                                        <span
-                                            className={cn(
-                                                'rounded-full px-2 py-0.5 text-[11px] font-medium',
-                                                sellable > 0
-                                                    ? 'bg-muted text-muted-foreground'
-                                                    : 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
-                                            )}
-                                        >
-                                            {sellable <= 0 && product.stock > 0 ? 'Sin stock vendible' : `Stock: ${sellable}`}
-                                        </span>
-                                    )}
-                                    {!isService && (product.held_stock ?? 0) > 0 && (
-                                        <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                                            {product.held_stock} apartadas en créditos
-                                        </span>
-                                    )}
-                                    {!isService && (product.expiry?.expired_units ?? 0) > 0 && (
-                                        <span className={`block text-[11px] font-semibold ${BAND.expired.text}`}>
-                                            {product.expiry?.expired_units} vencidas
-                                        </span>
-                                    )}
-                                </span>
-                                <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
-                                        outOfStock ? 'bg-muted text-muted-foreground' : 'bg-[var(--brand-primary)]',
-                                    )}
-                                    style={outOfStock ? undefined : { color: onBrand.hex }}
+                                <button
+                                    type="button"
+                                    onClick={() => onAdd(product)}
+                                    data-result-index={index}
+                                    aria-current={index === activeIndex ? 'true' : undefined}
+                                    disabled={outOfStock}
+                                    aria-label={`Agregar ${product.name} al carrito, ${formatPrice(product.sale_price)}${product.list_price ? `, con ${Number(product.discount_percent)} % de descuento` : ''}`}
+                                    className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none focus-visible:ring-inset active:bg-muted disabled:opacity-50 disabled:hover:bg-transparent"
                                 >
-                                    <Plus className="size-5" />
-                                </span>
-                            </button>
+                                    {product.image_url ? (
+                                        <img
+                                            src={product.image_url}
+                                            alt=""
+                                            className="size-12 shrink-0 rounded-xl border border-border/60 object-cover"
+                                        />
+                                    ) : (
+                                        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted text-sm font-bold text-muted-foreground">
+                                            {product.name ? product.name.charAt(0).toUpperCase() : <ImageOff className="size-5" aria-hidden="true" />}
+                                        </span>
+                                    )}
+                                    <span className="min-w-0 flex-1">
+                                        <span className="line-clamp-2 text-[15px] leading-snug font-medium">{product.name}</span>
+                                        <span className="block truncate font-mono text-xs text-muted-foreground">{product.code}</span>
+                                        <ControlPills control={product.control} className="mt-0.5" />
+                                        {product.expiry?.next_batch && product.expiry.next_band && (
+                                            <span className="block text-xs text-muted-foreground">
+                                                Sale del lote {product.expiry.next_batch} ·{' '}
+                                                <span className={`font-semibold ${BAND[product.expiry.next_band].text}`}>
+                                                    {daysLabel(product.expiry.next_days).toLowerCase()}
+                                                </span>
+                                            </span>
+                                        )}
+                                        {product.drug_info?.active_ingredients && (
+                                            <span className="block truncate text-xs text-muted-foreground">
+                                                {[product.drug_info.active_ingredients, product.drug_info.concentration].filter(Boolean).join(' · ')}
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span className="flex shrink-0 flex-col items-end gap-1">
+                                        {product.list_price != null && (
+                                            <span className="flex items-center gap-1.5">
+                                                <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-[11px] font-semibold text-green-800 dark:bg-green-950/40 dark:text-green-300">
+                                                    −{Number(product.discount_percent)} %
+                                                </span>
+                                                <s className="text-xs text-muted-foreground tabular-nums">{formatPrice(product.list_price)}</s>
+                                            </span>
+                                        )}
+                                        <span className="text-base font-bold tabular-nums">
+                                            {isService && product.variable_price ? 'A cotizar' : formatPrice(product.sale_price)}
+                                        </span>
+                                        {isService ? (
+                                            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
+                                                Servicio
+                                            </span>
+                                        ) : (
+                                            <span
+                                                className={cn(
+                                                    'rounded-full px-2 py-0.5 text-[11px] font-medium',
+                                                    sellable > 0
+                                                        ? 'bg-muted text-muted-foreground'
+                                                        : 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
+                                                )}
+                                            >
+                                                {sellable <= 0 && product.stock > 0 ? 'Sin stock vendible' : `Stock: ${sellable}`}
+                                            </span>
+                                        )}
+                                        {!isService && (product.held_stock ?? 0) > 0 && (
+                                            <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                                                {product.held_stock} apartadas en créditos
+                                            </span>
+                                        )}
+                                        {!isService && (product.expiry?.expired_units ?? 0) > 0 && (
+                                            <span className={`block text-[11px] font-semibold ${BAND.expired.text}`}>
+                                                {product.expiry?.expired_units} vencidas
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span
+                                        aria-hidden="true"
+                                        className={cn(
+                                            'flex size-10 shrink-0 items-center justify-center rounded-xl',
+                                            outOfStock ? 'bg-muted text-muted-foreground' : 'bg-[var(--brand-primary)]',
+                                        )}
+                                        style={outOfStock ? undefined : { color: onBrand.hex }}
+                                    >
+                                        <Plus className="size-5" />
+                                    </span>
+                                </button>
+                                {hasSheet && (
+                                    <div className="flex shrink-0 items-center border-l border-border/50 px-1">
+                                        <button
+                                            type="button"
+                                            onClick={(event) => onOpenDrugSheet(product, event.currentTarget)}
+                                            aria-label={`Ver ficha de ${product.name}`}
+                                            aria-keyshortcuts="Alt+I"
+                                            title="Ficha del medicamento (Alt + I con el producto resaltado)"
+                                            className="flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none active:bg-muted"
+                                        >
+                                            <Info className="size-5" aria-hidden="true" />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
                         );
                     })}
                 </div>
